@@ -22,7 +22,7 @@ Spring Boot and Spring Cloud BOMs own their transitive versions.
 | Bucket4j | 8.21.0 | [Official project](https://github.com/bucket4j/bucket4j). Preserve Redis rate limits; JDK 17 artifacts support Java 21. |
 | ShedLock | 7.10.1 | [Compatibility](https://github.com/lukas-krecan/ShedLock). Supports Spring 7; retain distributed scheduler locks. |
 | Caffeine | 3.3.0 | [Releases](https://github.com/ben-manes/caffeine/releases). Preserve existing eviction/loading semantics. |
-| Testcontainers | 2.0.5, Boot managed | [Documentation](https://java.testcontainers.org/). Renamed 2.x artifacts; unused Mongo, Kafka and Elasticsearch test modules removed. |
+| Testcontainers | 2.0.5, Boot managed | [Documentation](https://java.testcontainers.org/). Renamed 2.x artifacts; unused Mongo and Kafka test modules removed. |
 | JaCoCo | 0.8.15 | [Changes](https://www.jacoco.org/jacoco/trunk/doc/changes.html). Coverage thresholds remain unchanged. |
 | Spotless | 3.10.4 | [Maven documentation](https://github.com/diffplug/spotless/blob/main/plugin-maven/README.md). Formatting remains enforced during compilation. |
 | Google Java Format | 1.36.1 | [Release](https://github.com/google/google-java-format/releases/tag/v1.36.1). 1.37 changes its Style enum to a record, incompatible with [Spotless's adapter](https://raw.githubusercontent.com/diffplug/spotless/main/lib/src/googleJavaFormat/java/com/diffplug/spotless/glue/java/GoogleJavaFormatFormatterFunc.java). Revisit when supported. |
@@ -52,7 +52,6 @@ published BOM, rather than independent version overrides.
 | MongoDB | [Spring Data](https://docs.spring.io/spring-data/mongodb/reference/), [Java driver](https://www.mongodb.com/docs/drivers/java/sync/current/) | Retain aggregates and legacy UUID representation. |
 | Redis / Lettuce | [Redis](https://docs.spring.io/spring-data/redis/reference/redis/template.html), [Lettuce](https://github.com/redis/lettuce) | Retain caches, revocation, rate limits and distributed locks. |
 | Kafka | [Serialization](https://docs.spring.io/spring-kafka/reference/kafka/serdes.html) | Jackson 3 serializers preserve event envelopes and type headers. |
-| Elasticsearch | [Version matrix](https://docs.spring.io/spring-data/elasticsearch/reference/elasticsearch/versions.html) | Spring Data 6.1 requires matching Elasticsearch 9.4.5. |
 | Metrics / tracing | [Micrometer](https://docs.micrometer.io/micrometer/reference/) | Preserve metrics, propagation and OTLP with BOM-managed dependencies. |
 | Actuator / Prometheus | [Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html) | Retain existing scrape endpoints and metric names. |
 | Mail | [Boot mail support](https://docs.spring.io/spring-boot/reference/io/email.html) | Retain JavaMailSender and existing delivery/retry adapters; external delivery needs provider verification. |
@@ -120,22 +119,13 @@ gateway prefixes cannot configure Boot 4 correctly. Virtual threads remain
 disabled by default; existing scheduler and heartbeat executors are retained.
 Follow the [Java 21 runtime validation guide](java21-migration.md).
 
-Compose's Elasticsearch 9 service uses a new `elasticsearch_data_v9` volume.
-Existing Elasticsearch 8 data is neither mounted into 9.x nor deleted. Rebuild
-local search indexes from Mongo after starting the upgraded stack. For valuable
-indexes follow Elastic's [upgrade preparation](https://www.elastic.co/docs/deploy-manage/upgrade/prepare-to-upgrade)
-and [Upgrade Assistant](https://www.elastic.co/docs/deploy-manage/upgrade/prepare-to-upgrade/upgrade-assistant).
-Do not switch a data volume directly from 8.17 to 9.4.5; take snapshots and confirm
-index compatibility. This change does not migrate existing indexes.
-
 Coordinate the Stripe webhook endpoint/API version with `2026-09-30.endive`.
 The SDK rejects incompatible typed event versions. Signed raw-body tests cover
 validation and processing; external endpoint settings, credentials and sandbox
 provider behavior require separate verification.
 
 Rollback requires prior Boot 3 artifacts and matching Config Server files.
-Restore the previous Elasticsearch image/volume association using the previous
-Compose file; never attach a 9.x-written volume to 8.x. Coordinate external Stripe
+Coordinate external Stripe
 version changes separately. Applied SQL migrations and Mongo formats are unchanged.
 
 ## Verification
@@ -151,7 +141,7 @@ Local verification on Java 21.0.8 and Docker Desktop arm64:
 - Final `./mvnw -B -ntp -fae clean verify`: 725 tests, zero failures/errors,
   four opt-in tests skipped in the ordinary run. All 12 backend modules passed.
 - Coverage baseline and critical-class thresholds passed without baseline edits.
-- Explicit product Mongo/Elasticsearch 9, cart Mongo and notification Mongo suites
+- Explicit product Mongo, cart Mongo and notification Mongo suites
   passed with all their opt-in tests enabled.
 - All eight business jars contain generated server APIs and exclude generated
   test clients and Jackson nullable support.
@@ -164,17 +154,4 @@ Local verification on Java 21.0.8 and Docker Desktop arm64:
   in disposable containers with no application network or persistent volumes.
 
 The application stack was not redeployed and its existing data was not modified.
-External Stripe/OAuth/SMTP endpoints, an existing Elasticsearch 8 index migration,
-and representative production load remain unverified.
-
-The production search configuration has an opt-in Elasticsearch 9 regression:
-
-```bash
-PRODUCT_ELASTICSEARCH_INTEGRATION=true \
-  ./mvnw -B -ntp -pl services/product-service -am verify
-```
-
-It creates an isolated index and checks document read/write, UUID/decimal/enum
-mapping, flattened attributes, search/count and deletion. CI enables it alongside
-the product Mongo suite. It does not test migration of existing Elasticsearch 8
-indexes.
+External Stripe/OAuth/SMTP endpoints and representative production load remain unverified.

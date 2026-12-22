@@ -22,7 +22,6 @@ import com.project.product_service.generated.model.ProductResponse;
 import com.project.product_service.model.Product;
 import com.project.product_service.model.ProductApprovalStatus;
 import com.project.product_service.repository.ProductRepository;
-import com.project.product_service.search.ProductSearchRepository;
 import com.project.product_service.service.CategoryService;
 import com.project.product_service.service.ProductEventPublisher;
 import com.project.product_service.service.ProductService;
@@ -126,18 +125,13 @@ class ProductControllerSecurityTest {
 
     assertThrows(
         ForbiddenOperationException.class,
-        () ->
-            service(products, mock(ProductSearchRepository.class))
-                .updateStock("product-1", 7, UUID.randomUUID(), false));
+        () -> service(products).updateStock("product-1", 7, UUID.randomUUID(), false));
   }
 
   @Test
-  void publicSearchDoesNotRouteThroughTheStaleIndexAndKeepsTheAuthoritativeMongoPage() {
+  void publicSearchKeepsTheAuthoritativeTotalWhenVisibleProductsSpanPages() {
     ProductRepository products = mock(ProductRepository.class);
-    ProductSearchRepository search = mock(ProductSearchRepository.class);
     PageRequest pageable = PageRequest.of(0, 2);
-    when(search.search("desk", pageable))
-        .thenThrow(new AssertionError("public search must not route through the stale index"));
     when(products.searchByText("desk", pageable))
         .thenReturn(
             new org.springframework.data.domain.PageImpl<>(
@@ -147,7 +141,7 @@ class ProductControllerSecurityTest {
                 pageable,
                 5));
 
-    Page<ProductResponse> result = service(products, search).searchProducts("desk", pageable);
+    Page<ProductResponse> result = service(products).searchProducts("desk", pageable);
 
     assertEquals(
         List.of("first", "second"),
@@ -164,7 +158,7 @@ class ProductControllerSecurityTest {
 
     assertThrows(
         com.project.common.exception.ResourceNotFoundException.class,
-        () -> service(products, mock(ProductSearchRepository.class)).getProduct("legacy"));
+        () -> service(products).getProduct("legacy"));
   }
 
   @Test
@@ -174,7 +168,7 @@ class ProductControllerSecurityTest {
         .thenReturn(Optional.of(product("inactive", false, ProductApprovalStatus.APPROVED)));
     when(products.findById("pending"))
         .thenReturn(Optional.of(product("pending", true, ProductApprovalStatus.PENDING)));
-    ProductServiceImpl service = service(products, mock(ProductSearchRepository.class));
+    ProductServiceImpl service = service(products);
 
     assertThrows(
         com.project.common.exception.ResourceNotFoundException.class,
@@ -197,33 +191,7 @@ class ProductControllerSecurityTest {
                 pageable,
                 5));
 
-    Page<ProductResponse> result =
-        service(products, mock(ProductSearchRepository.class)).getAllActiveProducts(pageable);
-
-    assertEquals(
-        List.of("first", "second"),
-        result.getContent().stream().map(ProductResponse::getId).toList());
-    assertEquals(5, result.getTotalElements());
-    assertEquals(3, result.getTotalPages());
-  }
-
-  @Test
-  void mongoSearchFallbackKeepsTheAuthoritativeTotalWhenVisibleProductsSpanPages() {
-    ProductRepository products = mock(ProductRepository.class);
-    ProductSearchRepository search = mock(ProductSearchRepository.class);
-    PageRequest pageable = PageRequest.of(0, 2);
-    when(search.search("desk", pageable))
-        .thenThrow(new IllegalStateException("Elasticsearch unavailable"));
-    when(products.searchByText("desk", pageable))
-        .thenReturn(
-            new org.springframework.data.domain.PageImpl<>(
-                List.of(
-                    product("first", true, ProductApprovalStatus.APPROVED),
-                    product("second", true, ProductApprovalStatus.APPROVED)),
-                pageable,
-                5));
-
-    Page<ProductResponse> result = service(products, search).searchProducts("desk", pageable);
+    Page<ProductResponse> result = service(products).getAllActiveProducts(pageable);
 
     assertEquals(
         List.of("first", "second"),
@@ -246,8 +214,7 @@ class ProductControllerSecurityTest {
                 5));
 
     Page<ProductResponse> result =
-        service(products, mock(ProductSearchRepository.class))
-            .getProductsByPriceRange(BigDecimal.ZERO, BigDecimal.TEN, pageable);
+        service(products).getProductsByPriceRange(BigDecimal.ZERO, BigDecimal.TEN, pageable);
 
     assertEquals(
         List.of("first", "second"),
@@ -291,12 +258,10 @@ class ProductControllerSecurityTest {
     assertNull(cache.get("product-1"));
   }
 
-  private static ProductServiceImpl service(
-      ProductRepository products, ProductSearchRepository search) {
+  private static ProductServiceImpl service(ProductRepository products) {
     return new ProductServiceImpl(
         products,
         mock(ProductEventPublisher.class),
-        search,
         Mappers.getMapper(ProductMapper.class),
         new ProductAccessValidator(),
         new CategoryIntegrityValidator(

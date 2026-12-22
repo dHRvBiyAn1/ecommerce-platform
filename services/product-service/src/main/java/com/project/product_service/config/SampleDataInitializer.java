@@ -5,8 +5,6 @@ import com.project.product_service.model.Category;
 import com.project.product_service.model.Product;
 import com.project.product_service.repository.CategoryRepository;
 import com.project.product_service.repository.ProductRepository;
-import com.project.product_service.search.ProductDocument;
-import com.project.product_service.search.ProductSearchRepository;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +26,6 @@ public class SampleDataInitializer implements CommandLineRunner {
 
   private final CategoryRepository categoryRepository;
   private final ProductRepository productRepository;
-  private final ProductSearchRepository productSearchRepository;
 
   @Value("${seed.enabled:false}")
   private boolean seedEnabled;
@@ -79,25 +76,7 @@ public class SampleDataInitializer implements CommandLineRunner {
       // immediately. Real seller-listed products go through PENDING moderation.
       product.setApprovalStatus(com.project.product_service.model.ProductApprovalStatus.APPROVED);
       product.setReviewedAt(java.time.LocalDateTime.now());
-      product = productRepository.save(product);
-
-      // Best-effort ES sync; OK if ES is down at boot.
-      try {
-        ProductDocument doc = new ProductDocument();
-        doc.setId(product.getId());
-        doc.setName(product.getName());
-        doc.setDescription(product.getDescription());
-        doc.setCategoryId(product.getCategoryId());
-        doc.setPrice(product.getPrice());
-        doc.setStockQuantity(product.getStockQuantity());
-        doc.setImageUrls(null);
-        doc.setSellerId(product.getSellerId());
-        doc.setActive(true);
-        productSearchRepository.save(doc);
-      } catch (Exception e) {
-        log.warn(
-            "ES sync failed for {} (will reconcile later): {}", product.getId(), e.getMessage());
-      }
+      productRepository.save(product);
     }
     log.info("Seeded {} products", SampleIds.PRODUCTS.size());
   }

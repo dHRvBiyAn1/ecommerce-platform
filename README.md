@@ -47,7 +47,6 @@ Compose-published host ports (left side of each mapping):
 | PostgreSQL           | `5433:5432` | Database |
 | MongoDB              | `27017:27017` | Database |
 | Redis                | `6379:6379` | Cache and rate-limit store |
-| Elasticsearch        | `9200:9200` | Product search |
 | Kafka                | `29092:29092` | Host listener; services use `kafka:9092` |
 | Prometheus           | `9090:9090` | Metrics |
 | Grafana              | `3000:3000` | Dashboards |
@@ -157,7 +156,7 @@ verification instructions are in [Agents.md](Agents.md).
   [Spring Boot 4 dependency migration](docs/spring-boot4-migration.md).
 - PostgreSQL with Flyway owns authentication and coupon records. MongoDB stores
   catalog, inventory, cart, order, payment, and notification documents; product
-  search uses Elasticsearch with MongoDB fallback. Redis supports token
+  search uses a MongoDB text index. Redis supports token
   revocation and caching; Kafka carries domain events. Order/payment idempotency
   is persisted with their durable Mongo workflows.
 - Services own authorization and validate RS256 bearer tokens against auth-service
