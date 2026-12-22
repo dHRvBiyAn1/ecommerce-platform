@@ -72,7 +72,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus,gateway
+        include: health,info,gateway
 
 logging:
   level:

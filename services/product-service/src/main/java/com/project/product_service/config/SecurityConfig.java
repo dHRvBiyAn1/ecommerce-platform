@@ -42,11 +42,10 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             auth ->
                 auth
-                    // Health, OpenAPI, JWKS, prometheus
+                    // Health, OpenAPI, JWKS
                     .requestMatchers(
                         "/actuator/health/**",
                         "/actuator/info",
-                        "/actuator/prometheus",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
                         "/swagger-ui.html")

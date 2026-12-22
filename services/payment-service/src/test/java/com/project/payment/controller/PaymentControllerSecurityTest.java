@@ -117,7 +117,7 @@ class PaymentControllerSecurityTest {
     // The MVC slice omits actuator handlers; 404 proves SecurityConfig allowed each route through.
     mockMvc.perform(get("/actuator/health")).andExpect(status().isNotFound());
     mockMvc.perform(get("/actuator/health/liveness")).andExpect(status().isNotFound());
-    mockMvc.perform(get("/actuator/prometheus")).andExpect(status().isNotFound());
+    mockMvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
   }
 
   @Test
