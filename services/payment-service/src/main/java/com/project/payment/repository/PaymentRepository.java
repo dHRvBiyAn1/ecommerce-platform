@@ -5,11 +5,11 @@ import com.project.payment.model.PaymentStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface PaymentRepository extends MongoRepository<Payment, String> {
+public interface PaymentRepository extends JpaRepository<Payment, String> {
   Optional<Payment> findByPaymentReference(String paymentReference);
 
   Optional<Payment> findByOrderId(String orderId);

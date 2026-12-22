@@ -54,7 +54,10 @@ class PaymentServiceImplTest {
   @BeforeEach
   void setUp() {
     lenient()
-        .when(operationRepository.insert(any(PaymentOperation.class)))
+        .when(operationRepository.save(any(PaymentOperation.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    lenient()
+        .when(operationRepository.saveAndFlush(any(PaymentOperation.class)))
         .thenAnswer(
             invocation -> {
               PaymentOperation operation = invocation.getArgument(0);
@@ -62,7 +65,7 @@ class PaymentServiceImplTest {
               return operation;
             });
     lenient()
-        .when(receiptRepository.insert(any(com.project.payment.model.WebhookReceipt.class)))
+        .when(receiptRepository.saveAndFlush(any(com.project.payment.model.WebhookReceipt.class)))
         .thenAnswer(
             invocation -> {
               com.project.payment.model.WebhookReceipt receipt = invocation.getArgument(0);
@@ -216,7 +219,7 @@ class PaymentServiceImplTest {
                     .totalAmount(new BigDecimal("125.50"))
                     .currency("USD")));
     when(paymentRepository.findByOrderId("order-1")).thenReturn(Optional.empty());
-    when(paymentRepository.insert(any(Payment.class)))
+    when(paymentRepository.saveAndFlush(any(Payment.class)))
         .thenAnswer(
             invocation -> {
               Payment payment = invocation.getArgument(0);
@@ -271,7 +274,7 @@ class PaymentServiceImplTest {
                     .totalAmount(new BigDecimal("100.00"))
                     .currency("USD")));
     when(paymentRepository.findByOrderId("order-1")).thenReturn(Optional.empty());
-    when(paymentRepository.insert(any(Payment.class)))
+    when(paymentRepository.saveAndFlush(any(Payment.class)))
         .thenAnswer(
             invocation -> {
               Payment payment = invocation.getArgument(0);
@@ -303,7 +306,7 @@ class PaymentServiceImplTest {
     assertThat(response.getClientSecret()).isEqualTo("client-secret");
     org.mockito.ArgumentCaptor<PaymentOperation> operation =
         org.mockito.ArgumentCaptor.forClass(PaymentOperation.class);
-    verify(operationRepository).insert(operation.capture());
+    verify(operationRepository).saveAndFlush(operation.capture());
     assertThat(operation.getValue().getIdempotencyKey()).isNotBlank().isNotEqualTo("   ");
   }
 
@@ -323,7 +326,7 @@ class PaymentServiceImplTest {
     service.cancelPaymentByOrderId("order-1");
 
     verify(paymentRepository, never()).save(any(Payment.class));
-    verify(operationRepository, never()).insert(any(PaymentOperation.class));
+    verify(operationRepository, never()).saveAndFlush(any(PaymentOperation.class));
   }
 
   @Test
@@ -347,7 +350,7 @@ class PaymentServiceImplTest {
     assertThat(response.getStatus())
         .isEqualTo(com.project.payment.generated.model.PaymentStatus.FAILED);
     assertThat(payment.getFailureReason()).isEqualTo("declined");
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
   }
 
   @Test
@@ -468,7 +471,7 @@ class PaymentServiceImplTest {
     service.cancelPaymentByOrderId("order-1");
 
     assertThat(payment.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
   }
 
   @Test
@@ -488,7 +491,7 @@ class PaymentServiceImplTest {
     service.cancelPaymentByOrderId("order-1");
 
     assertThat(payment.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
   }
 
   @Test
@@ -687,7 +690,8 @@ class PaymentServiceImplTest {
         .isInstanceOf(PaymentException.class)
         .hasMessage("Webhook payment reference mismatch");
 
-    verify(receiptRepository, never()).insert(any(com.project.payment.model.WebhookReceipt.class));
+    verify(receiptRepository, never())
+        .saveAndFlush(any(com.project.payment.model.WebhookReceipt.class));
   }
 
   @Test
@@ -718,7 +722,7 @@ class PaymentServiceImplTest {
             .build();
     when(paymentRepository.findByOrderId("order-1"))
         .thenReturn(Optional.empty(), Optional.of(winner));
-    when(paymentRepository.insert(any(Payment.class)))
+    when(paymentRepository.saveAndFlush(any(Payment.class)))
         .thenThrow(new org.springframework.dao.DuplicateKeyException("race"));
 
     var response =
@@ -758,7 +762,7 @@ class PaymentServiceImplTest {
             .paymentId("payment-1")
             .status("GATEWAY_STARTED")
             .build();
-    when(operationRepository.insert(any(PaymentOperation.class)))
+    when(operationRepository.saveAndFlush(any(PaymentOperation.class)))
         .thenThrow(new org.springframework.dao.DuplicateKeyException("replay"));
     when(operationRepository.findByOperationAndUserIdAndIdempotencyKey(
             "CREATE", userId, "create-key"))
@@ -783,7 +787,7 @@ class PaymentServiceImplTest {
             "create-key");
 
     assertThat(response.getPayment().getId()).isEqualTo("payment-1");
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
     verify(gateway, never()).createIntent(any());
   }
 
@@ -816,7 +820,7 @@ class PaymentServiceImplTest {
             .payload("{\"type\":\"INITIATED\"}")
             .transitionSequence(1L)
             .build();
-    when(operationRepository.insert(any(PaymentOperation.class)))
+    when(operationRepository.saveAndFlush(any(PaymentOperation.class)))
         .thenThrow(new org.springframework.dao.DuplicateKeyException("replay"));
     when(operationRepository.findByOperationAndUserIdAndIdempotencyKey(
             "CREATE", userId, "snapshot-key"))
@@ -836,7 +840,7 @@ class PaymentServiceImplTest {
         "customer@example.com",
         "snapshot-key");
 
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
     verify(gateway, never()).createIntent(any());
   }
 
@@ -865,7 +869,7 @@ class PaymentServiceImplTest {
             .paymentId("payment-1")
             .status("GATEWAY_STARTED")
             .build();
-    when(operationRepository.insert(any(PaymentOperation.class)))
+    when(operationRepository.saveAndFlush(any(PaymentOperation.class)))
         .thenThrow(new org.springframework.dao.DuplicateKeyException("replay"));
     when(operationRepository.findByOperationAndUserIdAndIdempotencyKey(
             "CREATE", userId, "failed-key"))
@@ -891,7 +895,7 @@ class PaymentServiceImplTest {
 
     assertThat(response.getPayment().getStatus())
         .isEqualTo(com.project.payment.generated.model.PaymentStatus.FAILED);
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
     verify(gateway, never()).createIntent(any());
   }
 
@@ -908,7 +912,7 @@ class PaymentServiceImplTest {
     when(paymentRepository.findById("payment-1")).thenReturn(Optional.of(payment));
     when(paymentRepository.save(any(Payment.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(receiptRepository.insert(any(com.project.payment.model.WebhookReceipt.class)))
+    when(receiptRepository.saveAndFlush(any(com.project.payment.model.WebhookReceipt.class)))
         .thenThrow(new org.springframework.dao.DuplicateKeyException("duplicate"));
     com.project.payment.model.WebhookReceipt receipt =
         com.project.payment.model.WebhookReceipt.builder()
@@ -962,7 +966,7 @@ class PaymentServiceImplTest {
     when(paymentRepository.findById("payment-1")).thenReturn(Optional.of(payment));
     when(paymentRepository.save(any(Payment.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(operationRepository.insert(any(PaymentOperation.class)))
+    when(operationRepository.saveAndFlush(any(PaymentOperation.class)))
         .thenThrow(new org.springframework.dao.DuplicateKeyException("replay"));
     when(operationRepository.findByOperationAndUserIdAndIdempotencyKey(
             "REFUND", userId, "refund-key"))
@@ -974,7 +978,7 @@ class PaymentServiceImplTest {
 
     assertThat(response.getStatus())
         .isEqualTo(com.project.payment.generated.model.PaymentStatus.PARTIALLY_REFUNDED);
-    verify(outboxRepository).insert(any(com.project.payment.model.PaymentOutboxEvent.class));
+    verify(outboxRepository).saveAndFlush(any(com.project.payment.model.PaymentOutboxEvent.class));
     verify(gateway, never()).refund(any(), any(), any(), any());
   }
 

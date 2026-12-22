@@ -26,7 +26,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -56,9 +55,6 @@ class PaymentControllerHttpContractTest {
   @MockitoBean private PaymentAccessValidator accessValidator;
 
   @MockitoBean private JwtDecoder jwtDecoder;
-
-  @MockitoBean(name = "mongoMappingContext")
-  private MongoMappingContext mongoMappingContext;
 
   @Test
   void foreignOrderCreateReturnsCommon403BeforeGatewayOrSecret() throws Exception {
