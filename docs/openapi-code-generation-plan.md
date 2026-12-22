@@ -262,9 +262,6 @@ bash scripts/test-openapi-contracts.sh
 ./mvnw -B -ntp -fae clean verify
 python3 scripts/check-openapi-artifacts.py
 bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json
-./mvnw -B -ntp -pl services/product-service -am verify
-./mvnw -B -ntp -pl services/cart-service -am verify
-./mvnw -B -ntp -pl services/notification-service -am verify -Dnotification.mongo.integration=true
 bash scripts/test-active-service-routes.sh
 bash scripts/smoke-release.test.sh
 ```
