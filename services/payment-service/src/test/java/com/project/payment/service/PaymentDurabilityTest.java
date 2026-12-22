@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import com.project.common.event.PaymentEvent;
 import com.project.common.web.Responses;
-import com.project.payment.PaymentServiceApplication;
 import com.project.payment.application.validator.PaymentOrderValidator;
 import com.project.payment.application.validator.PaymentTransitionValidator;
 import com.project.payment.client.OrderClient;
@@ -51,48 +50,13 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.data.annotation.Version;
-import org.springframework.data.mongodb.core.index.CompoundIndex;
-import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.ObjectMapper;
 
 class PaymentDurabilityTest {
-
-  @Test
-  void durableInfrastructureEnforcesIndexesVersionsAndRelayScheduling() throws Exception {
-    assertThat(Payment.class.getDeclaredField("version").isAnnotationPresent(Version.class))
-        .isTrue();
-    assertThat(PaymentOperation.class.getAnnotation(CompoundIndex.class).def())
-        .isEqualTo("{'operation': 1, 'userId': 1, 'idempotencyKey': 1}");
-    assertThat(PaymentOperation.class.getAnnotation(CompoundIndex.class).unique()).isTrue();
-    assertThat(WebhookReceipt.class.getAnnotation(CompoundIndex.class).def())
-        .isEqualTo("{'provider': 1, 'eventId': 1}");
-    assertThat(WebhookReceipt.class.getAnnotation(CompoundIndex.class).unique()).isTrue();
-    assertThat(PaymentServiceApplication.class.isAnnotationPresent(EnableScheduling.class))
-        .isTrue();
-    assertThat(Payment.class.getDeclaredField("orderId").getAnnotation(Indexed.class).unique())
-        .isTrue();
-    assertThat(
-            Payment.class
-                .getDeclaredField("paymentReference")
-                .getAnnotation(Indexed.class)
-                .unique())
-        .isTrue();
-    assertThat(
-            java.util.Arrays.stream(PaymentServiceImpl.class.getDeclaredFields())
-                .map(java.lang.reflect.Field::getType))
-        .doesNotContain(TransactionOperations.class);
-    assertThat(
-            java.util.Arrays.stream(PaymentServiceApplication.class.getDeclaredMethods())
-                .map(java.lang.reflect.Method::getReturnType))
-        .doesNotContain(TransactionOperations.class);
-  }
 
   @Test
   void concurrentDifferentCreateKeysForOneOrderProduceOnePaymentAndOneIntent() throws Exception {

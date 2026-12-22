@@ -8,15 +8,15 @@ import com.project.product_service.repository.ProductRepository;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.mongodb.test.autoconfigure.DataMongoTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 @DataMongoTest
-@EnabledIfEnvironmentVariable(named = "PRODUCT_MONGO_INTEGRATION", matches = "true")
+@Testcontainers(disabledWithoutDocker = true)
 class ProductMongoAuditingTest {
 
   static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7.0");

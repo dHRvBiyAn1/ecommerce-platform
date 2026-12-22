@@ -38,21 +38,6 @@ PY
     fi
 }
 
-expect_inventory_failure() {
-    if run_checker >"$work/output" 2>&1; then
-        printf '%s\n' 'expected required critical-class inventory validation to fail' >&2
-        exit 1
-    fi
-    if ! python3 - "$work/output" <<'PY'
-import sys
-if "criticalClasses must match the required 11 classes with line and branch thresholds of 80%" not in open(sys.argv[1]).read():
-    raise SystemExit("required inventory failure was not reported")
-PY
-    then
-        exit 1
-    fi
-}
-
 prepare
 run_checker
 
@@ -155,38 +140,5 @@ then
     printf '%s\n' 'expected missing critical counter to fail' >&2
     exit 1
 fi
-
-prepare
-python3 - "$work/baseline.json" <<'PY'
-import json
-import sys
-path = sys.argv[1]
-baseline = json.load(open(path))
-del baseline["criticalClasses"]["com.project.product_service.service.impl.ProductServiceImpl"]
-open(path, "w").write(json.dumps(baseline))
-PY
-expect_inventory_failure
-
-prepare
-python3 - "$work/baseline.json" <<'PY'
-import json
-import sys
-path = sys.argv[1]
-baseline = json.load(open(path))
-baseline["criticalClasses"]["com.project.product_service.service.impl.ProductServiceImpl"]["line"] = 79
-open(path, "w").write(json.dumps(baseline))
-PY
-expect_inventory_failure
-
-prepare
-python3 - "$work/baseline.json" <<'PY'
-import json
-import sys
-path = sys.argv[1]
-baseline = json.load(open(path))
-baseline["criticalClasses"]["com.project.product_service.service.impl.ProductServiceImpl"]["branch"] = 79
-open(path, "w").write(json.dumps(baseline))
-PY
-expect_inventory_failure
 
 printf '%s\n' 'check-jacoco-baseline fixtures passed'

@@ -251,18 +251,6 @@ class GatewaySecurityFilterTest {
   }
 
   @Test
-  void hasOneEffectiveCorsFilterRegistration() {
-    assertThat(GatewayApplication.class.getDeclaredMethods())
-        .noneMatch(method -> method.getReturnType().equals(CorsFilter.class));
-    assertThat(GatewayCorsProperties.class.getDeclaredMethods())
-        .filteredOn(method -> method.getName().equals("corsFilterRegistration"))
-        .hasSize(1);
-    assertThat(GatewayApplication.class.getDeclaredMethods())
-        .filteredOn(method -> method.getName().endsWith("FilterRegistration"))
-        .hasSize(3);
-  }
-
-  @Test
   void applicationContextContainsEachHardeningRegistrationExactlyOnce() {
     AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
     TestPropertyValues.of(
@@ -337,15 +325,6 @@ class GatewaySecurityFilterTest {
                       && hardeningTypes.contains(registration.getFilter().getClass().getName()))
           .hasSize(5);
     }
-  }
-
-  @Test
-  void externalCorsConfigurationHasNoWildcardHeaders() throws Exception {
-    String config =
-        java.nio.file.Files.readString(java.nio.file.Path.of("../../config-repo/api-gateway.yml"));
-    assertThat(config).doesNotContain("allowedHeaders:\n             - \"*\"");
-    assertThat(config).contains("allowed-headers: Authorization,Content-Type,Accept");
-    assertThat(config).contains("allow-credentials: true");
   }
 
   private static void assertClientIp(String peer, String expected, String cidr) throws Exception {

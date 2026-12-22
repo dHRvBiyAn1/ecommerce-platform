@@ -24,10 +24,8 @@ Spring Boot and Spring Cloud BOMs own their transitive versions.
 | Caffeine | 3.3.0 | [Releases](https://github.com/ben-manes/caffeine/releases). Preserve existing eviction/loading semantics. |
 | Testcontainers | 2.0.5, Boot managed | [Documentation](https://java.testcontainers.org/). Renamed 2.x artifacts; unused Mongo, Kafka and Elasticsearch test modules removed. |
 | JaCoCo | 0.8.15 | [Changes](https://www.jacoco.org/jacoco/trunk/doc/changes.html). Coverage thresholds remain unchanged. |
-| CycloneDX Maven | 2.9.3 | [Official plugin](https://github.com/CycloneDX/cyclonedx-maven-plugin). Retain SBOM generation. |
 | Spotless | 3.10.4 | [Maven documentation](https://github.com/diffplug/spotless/blob/main/plugin-maven/README.md). Formatting remains enforced during compilation. |
 | Google Java Format | 1.36.1 | [Release](https://github.com/google/google-java-format/releases/tag/v1.36.1). 1.37 changes its Style enum to a record, incompatible with [Spotless's adapter](https://raw.githubusercontent.com/diffplug/spotless/main/lib/src/googleJavaFormat/java/com/diffplug/spotless/glue/java/GoogleJavaFormatFormatterFunc.java). Revisit when supported. |
-| Sonar Maven scanner | 5.8.0.7211 | [Documentation](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/scanners/sonarscanner-for-maven). Already current; unchanged. |
 
 The [Boot dependency coordinates](https://docs.spring.io/spring-boot/appendix/dependency-versions/coordinates.html)
 own Framework, Security, Data, Kafka, Hibernate, validation, database drivers,
@@ -143,11 +141,10 @@ version changes separately. Applied SQL migrations and Mongo formats are unchang
 ## Verification
 
 Run full Maven verification, checked-in coverage baselines, OpenAPI/Spectral,
-routing, threading, environment, Dockerfile and Sonar regression scripts. Run the
-documented product/cart/notification Mongo opt-ins, build service images and
+routing and environment regression scripts. Build service images and
 inspect Java versions and Boot layers. Verify runtime jars exclude generated
 test clients and nullable test support. Local tests do not establish external
-provider compatibility, production load behavior or a hosted Sonar quality gate.
+provider compatibility or production load behavior.
 
 Local verification on Java 21.0.8 and Docker Desktop arm64:
 
@@ -160,22 +157,20 @@ Local verification on Java 21.0.8 and Docker Desktop arm64:
   test clients and Jackson nullable support.
 - Deterministic bundle checks and 13 bundler regressions passed. Strict Spectral
   produced zero diagnostics for the root and service contracts.
-- Routing, virtual-thread configuration, Java 21 Dockerfiles, Sonar integration,
+- Routing, virtual-thread configuration, Java 21 Dockerfiles,
   environment/release smoke fixtures and coverage-checker fixtures passed.
-- The actual Maven Sonar scanner's offline dump verified both reactor modes,
-  coverage locations and Java test classification; no hosted analysis was run.
 - All eleven images built from the final POMs and reported Java 21. Config Server
   and discovery reached healthy status through their real Docker entry points
   in disposable containers with no application network or persistent volumes.
 
 The application stack was not redeployed and its existing data was not modified.
 External Stripe/OAuth/SMTP endpoints, an existing Elasticsearch 8 index migration,
-representative production load and a hosted Sonar quality gate remain unverified.
+and representative production load remain unverified.
 
 The production search configuration has an opt-in Elasticsearch 9 regression:
 
 ```bash
-PRODUCT_MONGO_INTEGRATION=true PRODUCT_ELASTICSEARCH_INTEGRATION=true \
+PRODUCT_ELASTICSEARCH_INTEGRATION=true \
   ./mvnw -B -ntp -pl services/product-service -am verify
 ```
 

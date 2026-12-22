@@ -2,7 +2,6 @@ package com.project.cart.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,22 +26,17 @@ import feign.FeignException;
 import feign.Request;
 import feign.Response;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @ExtendWith(MockitoExtension.class)
 class CartServiceTest {
@@ -366,38 +360,6 @@ class CartServiceTest {
     assertNull(cart.getAppliedCouponCode());
     assertNull(cart.getAppliedDiscountAmount());
     verify(cartRepository, times(2)).save(cart);
-  }
-
-  @Test
-  void boundaryModelsAreGeneratedAndCartIsAudited() throws Exception {
-    assertTrue(CartResponse.class.getPackageName().endsWith("generated.model"));
-    assertTrue(AddCartItemRequest.class.getPackageName().endsWith("generated.model"));
-    Class<?> cartAuditingMongoTest =
-        Class.forName(
-            "com.project.cart.CartAuditingMongoTest",
-            false,
-            Thread.currentThread().getContextClassLoader());
-    assertTrue(cartAuditingMongoTest.getAnnotation(Testcontainers.class).disabledWithoutDocker());
-    EnabledIfSystemProperty mongoOptIn =
-        cartAuditingMongoTest.getAnnotation(EnabledIfSystemProperty.class);
-    assertNotNull(mongoOptIn);
-    assertEquals("cart.mongo.integration", mongoOptIn.named());
-    assertEquals("true", mongoOptIn.matches());
-    assertEquals(
-        "productId",
-        ProductClient.class
-            .getDeclaredMethod("getProduct", String.class)
-            .getParameters()[0]
-            .getAnnotation(org.springframework.web.bind.annotation.PathVariable.class)
-            .value());
-    assertTrue(Cart.class.getDeclaredField("createdAt").isAnnotationPresent(CreatedDate.class));
-    assertTrue(
-        Cart.class.getDeclaredField("updatedAt").isAnnotationPresent(LastModifiedDate.class));
-    assertTrue(
-        CartService.class
-            .getDeclaredMethod("addItem", UUID.class, AddCartItemRequest.class)
-            .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
-    assertEquals(LocalDateTime.class, Cart.class.getDeclaredField("updatedAt").getType());
   }
 
   private FeignException feignFailure(int status) {

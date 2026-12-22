@@ -14,7 +14,6 @@ import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
 import com.project.order.client.InventoryClient;
 import com.project.order.client.ProductClient;
-import com.project.order.constant.OrderPricing;
 import com.project.order.exception.OrderValidationException;
 import com.project.order.generated.integration.coupon.model.CouponReservationRequest;
 import com.project.order.generated.integration.coupon.model.CouponTransitionRequest;
@@ -40,8 +39,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
 import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(MockitoExtension.class)
@@ -213,23 +210,6 @@ class OrderServiceImplTest {
     assertThatThrownBy(() -> new OrderRequestValidator().validateCreate(new OrderRequest(), null))
         .isInstanceOf(OrderValidationException.class)
         .hasMessage("Order request and user are required");
-  }
-
-  @Test
-  void orderUsesCentralPricingConstants() {
-    assertThat(OrderPricing.DEFAULT_CURRENCY).isEqualTo("INR");
-    assertThat(OrderPricing.TAX_RATE).isEqualByComparingTo("0.18");
-    assertThat(OrderPricing.SHIPPING_COST).isEqualByComparingTo("49.00");
-    assertThat(OrderPricing.FREE_SHIPPING_THRESHOLD).isEqualByComparingTo("499.00");
-  }
-
-  @Test
-  void orderTimestampsAreMongoAudited() throws NoSuchFieldException {
-    assertThat(Order.class.getDeclaredField("createdAt").isAnnotationPresent(CreatedDate.class))
-        .isTrue();
-    assertThat(
-            Order.class.getDeclaredField("updatedAt").isAnnotationPresent(LastModifiedDate.class))
-        .isTrue();
   }
 
   @Test
@@ -628,6 +608,22 @@ class OrderServiceImplTest {
 
     verify(inventoryClient, never()).release(any(), any());
     verify(orderRepository, never()).save(any());
+  }
+
+  @Test
+  void checkoutTotalAddsTaxAndShippingAndSubtractsTheCoupon() {
+    UUID userId = UUID.randomUUID();
+    AtomicReference<Order> persisted = stubCheckoutDependencies(userId);
+
+    service.createOrder(orderRequest(), userId, "customer@example.com", null);
+
+    Order order = persisted.get();
+    assertThat(order.getSubtotal()).isEqualByComparingTo("100.00");
+    assertThat(order.getTaxAmount()).isEqualByComparingTo("18.00");
+    assertThat(order.getShippingCost()).isEqualByComparingTo("49.00");
+    assertThat(order.getDiscountAmount()).isEqualByComparingTo("10.00");
+    assertThat(order.getTotalAmount()).isEqualByComparingTo("157.00");
+    assertThat(order.getCurrency()).isEqualTo("INR");
   }
 
   @Test

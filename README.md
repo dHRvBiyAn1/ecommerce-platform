@@ -295,11 +295,6 @@ and configured live health/OpenAPI probes. A smoke unit test verifies the probe
 script; it does not establish a successful deployed smoke result. Record which
 checks ran and distinguish local validation from production readiness.
 
-SonarQube Cloud consumes JaCoCo/LCOV reports, builds analysis bytecode, and waits
-for the quality gate on supported CI events. See [Sonar setup](docs/sonar.md).
-Configure a valid `SONAR_TOKEN` and disable project Automatic Analysis; a skipped
-analysis job does not establish quality-gate success.
-
 ### Java 21 development
 
 Use Oracle JDK 21.0.8 and Maven 3.9.12, matching the migration's recorded local

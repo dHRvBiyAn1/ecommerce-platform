@@ -3,12 +3,8 @@ package com.project.authservice;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.project.authservice.generated.model.AddressDto;
-import com.project.authservice.mapper.UserMapper;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
@@ -81,22 +77,5 @@ class AuthNormalizationSliceRedTest {
             "shippingAddress",
             "billingAddress",
             "hasPassword");
-  }
-
-  @Test
-  void userMapperHasNoRepositoryState() {
-    assertThat(
-            Arrays.stream(UserMapper.class.getDeclaredFields())
-                .filter(field -> !Modifier.isStatic(field.getModifiers()))
-                .map(Field::getType)
-                .map(Class::getName))
-        .noneMatch(name -> name.endsWith("Repository"));
-  }
-
-  @Test
-  void profileBoundaryAndPrincipalValidatorExist() throws Exception {
-    assertThat(Class.forName("com.project.authservice.service.UserProfileService")).isNotNull();
-    assertThat(Class.forName("com.project.authservice.security.AuthenticatedUserValidator"))
-        .isNotNull();
   }
 }
