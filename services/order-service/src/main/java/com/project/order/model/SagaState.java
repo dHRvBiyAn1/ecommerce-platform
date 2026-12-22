@@ -36,6 +36,7 @@ public class SagaState {
 
   public enum Workflow {
     CHECKOUT,
+    CHECKOUT_FAILURE,
     PAYMENT_COMPLETION,
     PAYMENT_FAILURE
   }

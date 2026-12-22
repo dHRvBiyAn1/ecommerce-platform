@@ -205,6 +205,16 @@ class OrderServiceImplTest {
   }
 
   @Test
+  void validatorRejectsTheSameProductTwice() {
+    OrderItemRequest line = new OrderItemRequest("product-1", 1);
+    OrderRequest request = new OrderRequest(List.of(line, line), null, null, null, null, "CARD");
+
+    assertThatThrownBy(() -> new OrderRequestValidator().validateCreate(request, UUID.randomUUID()))
+        .isInstanceOf(OrderValidationException.class)
+        .hasMessage("Each product can appear only once in an order");
+  }
+
+  @Test
   void validatorRequiresAnAuthenticatedUserWhenRequestIsPresent() {
     assertThatThrownBy(() -> new OrderRequestValidator().validateCreate(new OrderRequest(), null))
         .isInstanceOf(OrderValidationException.class)
@@ -212,7 +222,7 @@ class OrderServiceImplTest {
   }
 
   @Test
-  void inventoryFailureRetainsCompletedCouponReservationForRetry() {
+  void inventoryFailureSchedulesTheReservedCouponForRelease() {
     UUID userId = UUID.randomUUID();
     AtomicReference<Order> persisted = stubCheckoutDependencies(userId);
     when(inventoryClient.reserve(
@@ -228,8 +238,15 @@ class OrderServiceImplTest {
     verify(couponClient, never()).release(any());
     assertThat(persisted.get().getSagaState().getStage())
         .isEqualTo(com.project.order.model.SagaState.Stage.RETRYABLE);
-    assertThat(persisted.get().getSagaState().getOperations().get(0).getStatus())
-        .isEqualTo(com.project.order.model.SagaState.OperationStatus.COMPLETED);
+    assertThat(persisted.get().getSagaState().getOperations())
+        .extracting("resourceType", "action")
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple(
+                com.project.order.model.SagaState.ResourceType.COUPON,
+                com.project.order.model.SagaState.Action.RELEASE),
+            org.assertj.core.groups.Tuple.tuple(
+                com.project.order.model.SagaState.ResourceType.INVENTORY,
+                com.project.order.model.SagaState.Action.RELEASE));
   }
 
   @Test

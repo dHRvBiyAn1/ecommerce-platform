@@ -130,11 +130,22 @@ class InventoryPostgresIntegrationTest {
   }
 
   @Test
+  void aReserveCallThatArrivesAfterItsReleaseIsRejected() {
+    create("product-1", 10);
+
+    service.releaseStock("product-1", 4, "order-1");
+
+    assertThatThrownBy(() -> service.reserveStock("product-1", 4, "order-1"))
+        .isInstanceOf(ValidationException.class);
+    assertStock("product-1", 10, 0);
+  }
+
+  @Test
   void rejectsUnknownOrMismatchedReservations() {
     create("product-1", 10);
     service.reserveStock("product-1", 4, "order-1");
 
-    assertThatThrownBy(() -> service.releaseStock("product-1", 4, "order-2"))
+    assertThatThrownBy(() -> service.commitStock("product-1", 4, "order-2"))
         .hasMessageContaining("No active reservation");
     assertThatThrownBy(() -> service.commitStock("product-1", 3, "order-1"))
         .hasMessageContaining("does not match");
