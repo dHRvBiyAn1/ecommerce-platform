@@ -1,14 +1,17 @@
 package com.project.gateway.filter;
 
+import com.project.common.logging.TraceId;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+@Slf4j
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class GatewayErrorResponseFilter extends OncePerRequestFilter {
   public static final int FILTER_ORDER = Ordered.LOWEST_PRECEDENCE;
@@ -25,6 +28,7 @@ public class GatewayErrorResponseFilter extends OncePerRequestFilter {
         writeError(response, response.getStatus());
       }
     } catch (Exception exception) {
+      log.error("Gateway failed at {} {}", request.getMethod(), request.getRequestURI(), exception);
       if (!response.isCommitted()) {
         response.resetBuffer();
         writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -47,6 +51,14 @@ public class GatewayErrorResponseFilter extends OncePerRequestFilter {
         status >= 500
             ? "An unexpected error occurred."
             : "The gateway could not complete the request.";
-    response.getWriter().write("{\"error\":\"" + error + "\",\"message\":\"" + message + "\"}");
+    response
+        .getWriter()
+        .write(
+            "{\"error\":\""
+                + error
+                + "\",\"message\":\""
+                + message
+                + (TraceId.current() == null ? "" : "\",\"traceId\":\"" + TraceId.current())
+                + "\"}");
   }
 }

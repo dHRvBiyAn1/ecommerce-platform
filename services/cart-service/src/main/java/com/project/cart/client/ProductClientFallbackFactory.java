@@ -17,7 +17,7 @@ public class ProductClientFallbackFactory implements FallbackFactory<ProductClie
       if (isNotFound(cause)) {
         throw new ResourceNotFoundException("Product", productId);
       }
-      log.warn("Product service unavailable for product {}: {}", productId, cause.getMessage());
+      log.warn("Product service unavailable for product {}", productId, cause);
       throw new ProductServiceUnavailableException(cause);
     };
   }

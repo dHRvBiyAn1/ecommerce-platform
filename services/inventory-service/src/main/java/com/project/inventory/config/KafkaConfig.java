@@ -3,6 +3,7 @@ package com.project.inventory.config;
 import com.project.common.kafka.KafkaConsumerProps;
 import com.project.common.kafka.KafkaErrorHandlerFactory;
 import com.project.common.kafka.KafkaProducerProps;
+import com.project.common.kafka.TraceIdRecordInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,7 @@ public class KafkaConfig {
     ConcurrentKafkaListenerContainerFactory<String, Object> factory =
         new ConcurrentKafkaListenerContainerFactory<>();
     factory.setConsumerFactory(consumerFactory());
+    factory.setRecordInterceptor(new TraceIdRecordInterceptor<>());
     factory.setCommonErrorHandler(KafkaErrorHandlerFactory.dltAwareErrorHandler(kafkaTemplate()));
     return factory;
   }

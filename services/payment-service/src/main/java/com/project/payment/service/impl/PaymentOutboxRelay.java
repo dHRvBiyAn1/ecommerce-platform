@@ -96,7 +96,7 @@ public class PaymentOutboxRelay {
         event.setPublishedAt(now);
         event.setNextAttemptAt(null);
       } else {
-        log.error("Failed to relay payment outbox event {}: {}", eventId, error.getMessage());
+        log.error("Failed to relay payment outbox event {}", eventId, error);
         event.setNextAttemptAt(
             now.plus(RETRY_DELAY.multipliedBy(Math.max(1, event.getAttempts()))));
       }

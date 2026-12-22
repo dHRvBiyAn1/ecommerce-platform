@@ -55,7 +55,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return;
       }
     } catch (Exception e) {
-      log.warn("Blacklist check failed; rejecting request");
+      log.warn("Blacklist check failed; rejecting request", e);
       SecurityContextHolder.clearContext();
       response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
       return;

@@ -181,10 +181,10 @@ public class NotificationDeliveryWorker {
         notificationRepository.save(notification);
       }
       log.warn(
-          "Notification delivery failed id={} attempt={}: {}",
+          "Notification delivery failed id={} attempt={}",
           owned.getNotificationId(),
           owned.getAttempts(),
-          exception.getMessage());
+          exception);
     }
   }
 
@@ -258,9 +258,7 @@ public class NotificationDeliveryWorker {
     } catch (Exception exception) {
       ownershipLost.set(true);
       log.warn(
-          "Notification delivery heartbeat failed id={}: {}",
-          claim.getNotificationId(),
-          exception.getMessage());
+          "Notification delivery heartbeat failed id={}", claim.getNotificationId(), exception);
     }
   }
 

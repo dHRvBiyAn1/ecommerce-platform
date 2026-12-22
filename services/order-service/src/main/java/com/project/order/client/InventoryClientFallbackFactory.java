@@ -24,11 +24,11 @@ public class InventoryClientFallbackFactory implements FallbackFactory<Inventory
       @Override
       public InventoryResponse reserve(String productId, StockReservationRequest command) {
         log.error(
-            "Resilience4j Circuit Breaker / Timeout triggered for stock reservation of product={}, quantity={} in order={}. Cause: {}",
+            "Resilience4j Circuit Breaker / Timeout triggered for stock reservation of product={}, quantity={} in order={}",
             productId,
             command.getQuantity(),
             command.getOrderId(),
-            cause.getMessage());
+            cause);
         // Throw an exception so OrderServiceImpl catches it and aborts the checkout cleanly
         throw new IllegalStateException(
             "Inventory service is currently unavailable. Checkout aborted to prevent overselling.");
@@ -37,11 +37,11 @@ public class InventoryClientFallbackFactory implements FallbackFactory<Inventory
       @Override
       public InventoryResponse release(String productId, StockReservationRequest command) {
         log.error(
-            "Resilience4j Circuit Breaker / Timeout triggered for stock release of product={}, quantity={} in order={}. Compensation failed! Cause: {}",
+            "Resilience4j Circuit Breaker / Timeout triggered for stock release of product={}, quantity={} in order={}. Compensation failed!",
             productId,
             command.getQuantity(),
             command.getOrderId(),
-            cause.getMessage());
+            cause);
         // Log and return a dummy failure state so that OrderServiceImpl logs the compensation error
         throw new IllegalStateException(
             "Compensation release failed due to inventory service outage.");
@@ -50,11 +50,11 @@ public class InventoryClientFallbackFactory implements FallbackFactory<Inventory
       @Override
       public InventoryResponse commit(String productId, StockReservationRequest command) {
         log.error(
-            "Inventory commit failed for product={}, quantity={} in order={}. Cause: {}",
+            "Inventory commit failed for product={}, quantity={} in order={}",
             productId,
             command.getQuantity(),
             command.getOrderId(),
-            cause.getMessage());
+            cause);
         throw new IllegalStateException("Inventory commit failed due to inventory service outage.");
       }
     };

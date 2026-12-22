@@ -69,6 +69,7 @@ public class StripeGateway implements PaymentGateway {
       PaymentIntent intent = PaymentIntent.create(params, opts);
       return new IntentResult(intent.getId(), intent.getClientSecret());
     } catch (StripeException e) {
+      log.error("Stripe createIntent failed", e);
       throw new PaymentException("Stripe createIntent failed: " + e.getMessage());
     }
   }
@@ -101,6 +102,7 @@ public class StripeGateway implements PaymentGateway {
               .build();
       Refund.create(params, opts);
     } catch (StripeException e) {
+      log.error("Stripe refund failed", e);
       throw new PaymentException("Stripe refund failed: " + e.getMessage());
     }
   }

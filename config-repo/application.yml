@@ -47,7 +47,13 @@ seed:
   enabled: ${SEED_ENABLED}
 
 logging:
+  structured:
+    format:
+      console: ecs
+    json:
+      customizer: com.project.common.logging.EmailMaskingCustomizer
   level:
+    org.apache.kafka: WARN
     com.project: INFO
     org.springframework.cloud.config: INFO
     org.springframework.cloud.netflix.eureka: WARN

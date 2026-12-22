@@ -36,7 +36,7 @@ public class EmailService {
       mailSender.send(message);
       log.info("Email sent to {} subject='{}'", to, subject);
     } catch (Exception e) {
-      log.error("Email send failed to={} subject='{}': {}", to, subject, e.getMessage());
+      log.error("Email send failed to={} subject='{}'", to, subject, e);
       throw new RuntimeException("Failed to send email", e);
     }
   }

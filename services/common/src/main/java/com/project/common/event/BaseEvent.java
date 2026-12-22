@@ -1,6 +1,7 @@
 package com.project.common.event;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.project.common.logging.TraceId;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -13,8 +14,7 @@ import lombok.NoArgsConstructor;
  *
  * <p>Note: no {@code @Builder} on this abstract class — Lombok would try to instantiate the
  * abstract base directly. Subclass builders cover their own fields; the inherited fields here are
- * populated by the no-args constructor's field initializers (eventId, schemaVersion, timestamp).
- * Set {@code traceId} explicitly with the standard setter when you have one.
+ * populated by the no-args constructor's field initializers.
  */
 @Data
 @NoArgsConstructor
@@ -27,8 +27,8 @@ public abstract class BaseEvent {
   /** Schema version. Bump when event shape changes. */
   private int schemaVersion = 1;
 
-  /** Distributed trace id propagated from the producer. */
-  private String traceId;
+  /** Trace id of the request that caused this event. */
+  private String traceId = TraceId.current();
 
   /** Wall-clock time the event was produced. */
   private Instant timestamp = Instant.now();

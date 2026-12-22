@@ -79,8 +79,7 @@ public class ProductEventPublisher {
         .send(Topics.PRODUCT_EVENTS, p.getId(), event)
         .whenComplete(
             (res, ex) -> {
-              if (ex != null)
-                log.error("Failed publishing product event {}: {}", type, ex.getMessage());
+              if (ex != null) log.error("Failed publishing product event {}", type, ex);
             });
   }
 }
