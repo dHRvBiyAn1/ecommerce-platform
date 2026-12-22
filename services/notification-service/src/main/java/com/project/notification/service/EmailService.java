@@ -34,9 +34,9 @@ public class EmailService {
         message.setHeader("Message-ID", "<notification-" + messageId + "@ecommerce.local>");
       }
       mailSender.send(message);
-      log.info("Email sent to {} subject='{}'", to, subject);
+      log.info("Email sent, subject='{}'", subject);
     } catch (Exception e) {
-      log.error("Email send failed to={} subject='{}'", to, subject, e);
+      log.error("Email send failed, subject='{}'", subject, e);
       throw new RuntimeException("Failed to send email", e);
     }
   }

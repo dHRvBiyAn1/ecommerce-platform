@@ -192,7 +192,7 @@ public class DataInitializer implements CommandLineRunner {
       return;
     }
     if (userRepository.existsByEmail(adminEmail)) {
-      log.info("Bootstrap admin {} already exists", adminEmail);
+      log.info("Bootstrap admin already exists");
       return;
     }
     User user = new User();
@@ -208,7 +208,7 @@ public class DataInitializer implements CommandLineRunner {
     cred.setPasswordHash(passwordEncoder.encode(adminPassword));
     userCredentialRepository.save(cred);
 
-    log.info("Bootstrap admin created: {}", adminEmail);
+    log.info("Bootstrap admin created with id {}", user.getId());
   }
 
   /**

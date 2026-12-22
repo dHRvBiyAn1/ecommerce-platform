@@ -18,11 +18,7 @@ public class UserEventHandler {
   @KafkaListener(topics = Topics.USER_EVENTS, containerFactory = "kafkaListenerContainerFactory")
   public void handle(UserEvent event) {
     if (event == null || event.getType() == null) return;
-    log.info(
-        "UserEvent received: {} userId={} email={}",
-        event.getType(),
-        event.getUserId(),
-        event.getEmail());
+    log.info("UserEvent received: {} userId={}", event.getType(), event.getUserId());
 
     switch (event.getType()) {
       case CREATED ->

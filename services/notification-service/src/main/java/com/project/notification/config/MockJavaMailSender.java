@@ -30,19 +30,7 @@ public class MockJavaMailSender implements JavaMailSender {
   @Override
   public void send(MimeMessage mimeMessage) throws MailException {
     try {
-      String from = "unknown";
-      if (mimeMessage.getFrom() != null && mimeMessage.getFrom().length > 0) {
-        from = mimeMessage.getFrom()[0].toString();
-      }
-      String to = "unknown";
-      if (mimeMessage.getAllRecipients() != null && mimeMessage.getAllRecipients().length > 0) {
-        to = mimeMessage.getAllRecipients()[0].toString();
-      }
-      log.info(
-          "[SPRING MAIL MOCK] Outbound email intercepted: from='{}', to='{}', subject='{}'",
-          from,
-          to,
-          mimeMessage.getSubject());
+      log.info("[SPRING MAIL MOCK] Outbound email, subject='{}'", mimeMessage.getSubject());
     } catch (Exception e) {
       log.error("Failed to intercept MimeMessage in Mock JavaMailSender", e);
     }
@@ -75,13 +63,7 @@ public class MockJavaMailSender implements JavaMailSender {
 
   @Override
   public void send(SimpleMailMessage simpleMessage) throws MailException {
-    log.info(
-        "[SPRING MAIL MOCK] Outbound simple email intercepted: from='{}', to='{}', subject='{}'",
-        simpleMessage.getFrom(),
-        simpleMessage.getTo() != null && simpleMessage.getTo().length > 0
-            ? simpleMessage.getTo()[0]
-            : "unknown",
-        simpleMessage.getSubject());
+    log.info("[SPRING MAIL MOCK] Outbound simple email, subject='{}'", simpleMessage.getSubject());
   }
 
   @Override
