@@ -130,10 +130,7 @@ public class SellerApplicationService {
     app.setReviewedAt(LocalDateTime.now());
     app.setReviewedBy(adminId);
     log.info(
-        "Seller application {} approved by {} for user {}",
-        applicationId,
-        adminId,
-        user.getEmail());
+        "Seller application {} approved by {} for user {}", applicationId, adminId, user.getId());
     return toResponse(repository.save(app));
   }
 
