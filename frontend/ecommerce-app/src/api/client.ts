@@ -80,15 +80,12 @@ client.interceptors.response.use(
     const original = err.config as AxiosRequestConfig & { _retry?: boolean };
     const status = err.response?.status ?? 0;
 
-    if (
-      (status === 401 || status === 403) &&
-      original &&
-      !original._retry
-    ) {
+    // 403 means "signed in but not allowed", so it must not sign the user out.
+    if (status === 401 && original && !original._retry) {
       original._retry = true;
 
-      // Try silently refreshing the token if it was an unauthorized error (401)
-      if (status === 401 && !original.url?.includes("/auth/token")) {
+      // Try silently refreshing the token
+      if (!original.url?.includes("/auth/token")) {
         const fresh = await refreshAccessToken();
         if (fresh) {
           original.headers = {
@@ -99,7 +96,7 @@ client.interceptors.response.use(
         }
       }
 
-      // If refresh failed or it was a forbidden (403) error, clear local auth state
+      // If refresh failed, clear local auth state
       useAuthStore.getState().clear();
 
       // If this is a public GET request, fallback to guest by stripping the invalid token and retrying

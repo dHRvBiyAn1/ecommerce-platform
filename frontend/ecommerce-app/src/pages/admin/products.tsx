@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProductArt } from "@/components/product-art";
 import { DataTable } from "@/components/ui/data-table";
-import { deleteProduct, myProducts, listProducts, setProductActive } from "@/api/products";
+import { deleteProduct, myProducts, listByApprovalStatus, setProductActive } from "@/api/products";
 import { useAuthStore } from "@/stores/auth";
 import type { Product } from "@/api/types";
 import { toast } from "sonner";
@@ -57,9 +57,11 @@ export const AdminProductsPage: React.FC = () => {
   const qc = useQueryClient();
   const isAdmin = useAuthStore((s) => s.isAdmin());
 
+  // Admins need deactivated products too, which the public list hides.
+  // Pending and rejected ones are on the approvals page.
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "my-products", isAdmin ? "all" : "mine"],
-    queryFn: () => (isAdmin ? listProducts({ size: 200 }) : myProducts({ size: 200 })),
+    queryFn: () => (isAdmin ? listByApprovalStatus("APPROVED", { size: 200 }) : myProducts({ size: 200 })),
   });
 
   const remove = useMutation({
@@ -90,7 +92,7 @@ export const AdminProductsPage: React.FC = () => {
           const p = row.original;
           return (
             <Link to={`/admin/products/${p.id}`} className="flex items-center gap-3">
-              <ProductArt seed={p.sku || p.id} ratio="square" className="h-10 w-10" />
+              <ProductArt seed={p.sku || p.id} imageUrl={p.imageUrls?.[0]} ratio="square" className="h-10 w-10" />
               <span className="font-medium hover:text-accent">{p.name}</span>
             </Link>
           );

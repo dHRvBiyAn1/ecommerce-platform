@@ -44,16 +44,22 @@ public class ProductServiceImpl implements ProductService {
   @Override
   @Cacheable(value = "products", key = "#id")
   public ProductResponse getProduct(String id) {
+    return getProduct(id, null, false);
+  }
+
+  // Not cached: the "products" cache holds public reads only.
+  @Override
+  public ProductResponse getProduct(String id, UUID userId, boolean isAdmin) {
     Product product =
         productRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Product", id));
-    if (!product.isActive()) throw new ResourceNotFoundException("Product", id);
-    // Public reads only see APPROVED. Owner / admin views go through other paths.
-    if (product.getApprovalStatus()
-        != com.project.product_service.model.ProductApprovalStatus.APPROVED) {
-      throw new ResourceNotFoundException("Product", id);
-    }
+    boolean isOwner = userId != null && userId.equals(product.getSellerId());
+    boolean isPublic =
+        product.isActive()
+            && product.getApprovalStatus()
+                == com.project.product_service.model.ProductApprovalStatus.APPROVED;
+    if (!isPublic && !isOwner && !isAdmin) throw new ResourceNotFoundException("Product", id);
     return productMapper.toResponse(product);
   }
 
@@ -137,15 +143,18 @@ public class ProductServiceImpl implements ProductService {
     product.setCategoryId(request.getCategoryId());
     product.setPrice(request.getPrice());
     product.setStockQuantity(request.getStockQuantity());
+    if (request.getImageUrls() != null) {
+      product.setImageUrls(request.getImageUrls());
+    }
     if (request.getAttributes() != null) {
       product.setAttributes(request.getAttributes());
     }
 
-    // Seller edits to APPROVED listings revert them to PENDING for re-review.
+    // Seller edits to APPROVED or REJECTED listings send them (back) to review.
     // Admins can edit without resetting approval.
     if (!isAdmin
         && product.getApprovalStatus()
-            == com.project.product_service.model.ProductApprovalStatus.APPROVED) {
+            != com.project.product_service.model.ProductApprovalStatus.PENDING) {
       product.setApprovalStatus(com.project.product_service.model.ProductApprovalStatus.PENDING);
       product.setRejectionReason(null);
       product.setReviewedAt(null);

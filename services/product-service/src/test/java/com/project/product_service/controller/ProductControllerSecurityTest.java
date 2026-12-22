@@ -110,6 +110,27 @@ class ProductControllerSecurityTest {
   }
 
   @Test
+  void onlySignedInSellersGetTheOwnerViewOfAProduct() throws Exception {
+    when(jwtDecoder.decode("seller-token"))
+        .thenReturn(
+            org.springframework.security.oauth2.jwt.Jwt.withTokenValue("seller-token")
+                .header("alg", "none")
+                .subject(SELLER_ID.toString())
+                .claim("token_type", "user")
+                .claim("roles", List.of("ROLE_SELLER"))
+                .build());
+    when(productService.getProduct("pending"))
+        .thenThrow(
+            new com.project.common.exception.ResourceNotFoundException("Product", "pending"));
+    when(productService.getProduct("pending", SELLER_ID, false)).thenReturn(new ProductResponse());
+
+    mockMvc.perform(get("/api/v1/products/pending")).andExpect(status().isNotFound());
+    mockMvc
+        .perform(get("/api/v1/products/pending").header("Authorization", "Bearer seller-token"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void anonymousCallCannotReadAnotherSellersPrivateCatalog() throws Exception {
     mockMvc
         .perform(get("/api/v1/products/seller/{sellerId}", SELLER_ID))

@@ -144,9 +144,11 @@ export default function App() {
         <Route path="/admin/products/:id" element={<AdminProductFormPage />} />
         <Route path="/admin/inventory" element={<AdminInventoryPage />} />
         <Route path="/admin/orders" element={<AdminOrdersPage />} />
-        <Route path="/admin/users" element={<AdminUsersPage />} />
-        <Route path="/admin/seller-applications" element={<AdminSellerApplicationsPage />} />
-        <Route path="/admin/product-approvals" element={<AdminProductApprovalsPage />} />
+        <Route element={<ProtectedRoute roles={["ADMIN"]}><Outlet /></ProtectedRoute>}>
+          <Route path="/admin/users" element={<AdminUsersPage />} />
+          <Route path="/admin/seller-applications" element={<AdminSellerApplicationsPage />} />
+          <Route path="/admin/product-approvals" element={<AdminProductApprovalsPage />} />
+        </Route>
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />

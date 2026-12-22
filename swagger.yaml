@@ -3984,7 +3984,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/product_ProductResponse'
-      description: Get a public product.
+      description: Get a public product. Its seller and admins also see it while it is
+        inactive or not approved.
     put:
       tags:
       - 'product: Products'

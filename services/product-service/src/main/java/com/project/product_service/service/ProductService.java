@@ -17,6 +17,9 @@ public interface ProductService {
 
   ProductResponse getProduct(String id);
 
+  /** Like {@link #getProduct(String)}, but the owner and admins also see hidden products. */
+  ProductResponse getProduct(String id, UUID userId, boolean isAdmin);
+
   Page<ProductResponse> getProductsBySeller(UUID sellerId, Pageable pageable);
 
   ProductResponse createProduct(ProductRequest request);

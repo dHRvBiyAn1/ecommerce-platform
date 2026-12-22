@@ -49,6 +49,10 @@ public class ProductController implements ProductsApi {
 
   @Override
   public ResponseEntity<ProductResponse> getProduct(String id) {
+    if (CurrentUser.isAdmin() || CurrentUser.hasRole("ROLE_SELLER")) {
+      return ResponseEntity.ok(
+          productService.getProduct(id, CurrentUser.requireId(), CurrentUser.isAdmin()));
+    }
     return ResponseEntity.ok(productService.getProduct(id));
   }
 

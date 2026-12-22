@@ -20,15 +20,12 @@ import type { Order, OrderStatus } from "@/api/types";
 import { useAuthStore } from "@/stores/auth";
 import { formatDate, formatMoney } from "@/lib/utils";
 
-const STATUSES: OrderStatus[] = [
-  "PENDING",
-  "CONFIRMED",
-  "PROCESSING",
-  "SHIPPED",
-  "DELIVERED",
-  "CANCELLED",
-  "REFUNDED",
-];
+/** The only status changes order-service accepts from an admin. */
+const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
+  CONFIRMED: "PROCESSING",
+  PROCESSING: "SHIPPED",
+  SHIPPED: "DELIVERED",
+};
 
 const PAYMENT_VARIANT: Record<string, any> = {
   PENDING: "warning",
@@ -126,7 +123,7 @@ export const AdminOrdersPage: React.FC = () => {
         accessorKey: "status",
         header: "Status",
         cell: ({ row }) =>
-          isAdmin ? (
+          isAdmin && NEXT_STATUS[row.original.status] ? (
             <Select
               value={row.original.status}
               onValueChange={(v) =>
@@ -137,7 +134,7 @@ export const AdminOrdersPage: React.FC = () => {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {STATUSES.map((s) => (
+                {[row.original.status, NEXT_STATUS[row.original.status]!].map((s) => (
                   <SelectItem key={s} value={s}>
                     {s}
                   </SelectItem>
@@ -177,7 +174,7 @@ export const AdminOrdersPage: React.FC = () => {
           columns={columns}
           data={data?.content ?? []}
           searchColumn="orderNumber"
-          searchPlaceholder="Search order # or customer…"
+          searchPlaceholder="Search order #…"
           pageSize={20}
           emptyState="No orders match your search."
         />

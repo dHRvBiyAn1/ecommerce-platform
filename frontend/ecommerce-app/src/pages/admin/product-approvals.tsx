@@ -76,7 +76,7 @@ export const AdminProductApprovalsPage: React.FC = () => {
           const p = row.original;
           return (
             <Link to={`/admin/products/${p.id}`} className="flex items-center gap-3">
-              <ProductArt seed={p.sku || p.id} ratio="square" className="h-10 w-10" />
+              <ProductArt seed={p.sku || p.id} imageUrl={p.imageUrls?.[0]} ratio="square" className="h-10 w-10" />
               <div>
                 <div className="font-medium hover:text-accent">{p.name}</div>
                 <div className="text-[11px] text-muted-foreground">SKU {p.sku}</div>
