@@ -589,89 +589,6 @@ services:
     networks:
       - ecommerce-network
 
-  # ---------- Observability stack (lightweight) ----------
-  prometheus:
-    image: prom/prometheus:v3.11.3@sha256:e4254400b85610324913f0dc4acf92603d9984e7519414c5a12811aa6146acc3
-    container_name: prometheus
-    ports: ["9090:9090"]
-    volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    deploy:
-      resources:
-        limits:
-          memory: 300M
-    restart: unless-stopped
-    networks:
-      - ecommerce-network
-    healthcheck:
-      # FIX: added -O /dev/null so wget doesn't write to stdout and exits cleanly
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/ready"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-
-  grafana:
-    image: grafana/grafana:11.6.14@sha256:ebe075cd4c4520f9d3af2403a1ddc830651ca7d009cbdfdcf21032db574dc3a7
-    container_name: grafana
-    ports: ["3000:3000"]
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes:
-      - grafana_data:/var/lib/grafana
-    deploy:
-      resources:
-        limits:
-          memory: 300M
-    restart: unless-stopped
-    networks:
-      - ecommerce-network
-    healthcheck:
-      # FIX: added -O /dev/null for consistent wget behaviour
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-
-  loki:
-    image: grafana/loki:3.7.2@sha256:191d4fdfb7264f16989f0a57f320872620a5a7c2ceeec6229212c4190ec49b86
-    container_name: loki
-    ports: ["3100:3100"]
-    command: ["-config.file=/etc/loki/local-config.yaml"]
-    deploy:
-      resources:
-        limits:
-          memory: 300M
-    restart: unless-stopped
-    networks:
-      - ecommerce-network
-    # The upstream image is distroless and has no shell or HTTP client. Its
-    # readiness endpoint remains available at http://localhost:3100/ready for
-    # host-side monitoring.
-
-  tempo:
-    image: grafana/tempo:2.10.5@sha256:ee21727732c7a7199cb71c3eee9153bbf23f9b0b87619f0555a0cf21a67f1a33
-    container_name: tempo
-    command: ["-config.file=/etc/tempo.yaml"]
-    ports:
-      - "3200:3200"
-      - "4317:4317"
-      - "4318:4318"
-    volumes:
-      - ./tempo.yaml:/etc/tempo.yaml:ro
-      - tempo_data:/var/tempo
-    deploy:
-      resources:
-        limits:
-          memory: 300M
-    restart: unless-stopped
-    networks:
-      - ecommerce-network
-    # The upstream image is distroless and has no shell or HTTP client. Its
-    # readiness endpoint remains available at http://localhost:3200/ready for
-    # host-side monitoring.
-
 secrets:
   auth-private.pem:
     file: ./.secrets/keys/private.pem
@@ -681,8 +598,6 @@ secrets:
 volumes:
   postgres_data:
   mongo_data:
-  grafana_data:
-  tempo_data:
   kafka_data:
 
 networks:

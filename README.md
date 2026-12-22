@@ -48,14 +48,12 @@ Compose-published host ports (left side of each mapping):
 | MongoDB              | `27017:27017` | Database |
 | Redis                | `6379:6379` | Cache and rate-limit store |
 | Kafka                | `29092:29092` | Host listener; services use `kafka:9092` |
-| Prometheus           | `9090:9090` | Metrics |
-| Grafana              | `3000:3000` | Dashboards |
-| Loki                 | `3100:3100` | Log aggregation; readiness `/ready` |
-| Tempo                | `3200:3200` | Tracing; OTLP ports `4317`, `4318` |
 
 Spring-service health checks use `/actuator/health`; Compose polls them every
-30 seconds after a 45-second startup allowance (data services have their own
-health checks). The frontend image exposes `/health`. Configured gateway routes
+30 seconds after a startup allowance of 120 seconds (45 for discovery-server and
+config-server; data services have their own health checks). Set
+`NEW_RELIC_LICENSE_KEY` in `.env` to send traces, errors and logs of the business
+services to New Relic; leave it empty to turn that off. The frontend image exposes `/health`. Configured gateway routes
 forward these deployed API prefixes without rewriting them:
 
 | Gateway path | Service |
@@ -379,8 +377,6 @@ ecommerce-platform/
 │   └── gen-keys.sh
 ├── config-repo/                 # Spring Cloud Config
 ├── docker-compose.yml
-├── prometheus.yml
-├── tempo.yaml
 └── services/
     ├── common/                  # shared security, generated response models, events, and Kafka utilities
     ├── api-gateway/
