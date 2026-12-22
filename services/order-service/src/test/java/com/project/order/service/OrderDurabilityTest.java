@@ -42,7 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -294,6 +294,27 @@ class OrderDurabilityTest {
               assertThat(recovered.getLeaseUntil()).isNull();
             });
     verify(inventory).reserve(any(), any());
+  }
+
+  @Test
+  void aStepFinishedByAnotherWorkerJustBeforeTheClaimIsNotRepeated() {
+    Order seenFirst = recoverableOrder();
+    Order finishedMeanwhile = recoverableOrder();
+    finishedMeanwhile
+        .getSagaState()
+        .getOperations()
+        .get(0)
+        .setStatus(SagaState.OperationStatus.COMPLETED);
+    OrderRepository repository = mock(OrderRepository.class);
+    when(repository.findOrdersWithRecoverableSaga(any())).thenReturn(List.of(seenFirst));
+    when(repository.findById("order-1"))
+        .thenReturn(Optional.of(seenFirst), Optional.of(finishedMeanwhile));
+    InventoryClient inventory = mock(InventoryClient.class);
+
+    service(repository, availableProduct(), inventory).recoverOrders();
+
+    verify(inventory, org.mockito.Mockito.never()).reserve(any(), any());
+    verify(repository, org.mockito.Mockito.never()).save(any());
   }
 
   @Test
@@ -578,46 +599,6 @@ class OrderDurabilityTest {
   }
 
   @Test
-  @SuppressWarnings("unchecked")
-  void legacyCreatedOutboxWithoutPayloadIsSnapshottedAndPublishedOnce() {
-    RepositoryHarness persistence = new RepositoryHarness();
-    Order legacy = pendingOrder();
-    legacy.getOutboxEvents().get(0).setPayload(null);
-    persistence.persist(legacy);
-    KafkaTemplate<String, Object> kafkaTemplate = mock(KafkaTemplate.class);
-    when(kafkaTemplate.send(any(), any(), any()))
-        .thenReturn(CompletableFuture.completedFuture(null));
-
-    new OutboxEventRelay(
-            persistence.repository(), new OrderEventPublisher(kafkaTemplate, objectMapper()))
-        .relayEvents();
-
-    OutboxEvent migrated = persistence.stored().getOutboxEvents().get(0);
-    assertThat(migrated.getPayload()).contains("\"orderId\":\"order-1\"");
-    assertThat(migrated.getPublishedAt()).isNotNull();
-  }
-
-  @Test
-  @SuppressWarnings("unchecked")
-  void legacyMutableEventWithoutPayloadIsMarkedForManualHandling() {
-    RepositoryHarness persistence = new RepositoryHarness();
-    Order legacy = pendingOrder();
-    legacy.getOutboxEvents().get(0).setEventType("STATUS_CHANGED");
-    legacy.getOutboxEvents().get(0).setPayload(null);
-    persistence.persist(legacy);
-    KafkaTemplate<String, Object> kafkaTemplate = mock(KafkaTemplate.class);
-
-    new OutboxEventRelay(
-            persistence.repository(), new OrderEventPublisher(kafkaTemplate, objectMapper()))
-        .relayEvents();
-
-    OutboxEvent manual = persistence.stored().getOutboxEvents().get(0);
-    assertThat(manual.getStatus()).isEqualTo("MANUAL");
-    assertThat(manual.getNextAttemptAt()).isNull();
-    assertThat(manual.getProcessedAt()).isNotNull();
-  }
-
-  @Test
   void sagaStateWriteRetriesAfterOptimisticConflict() {
     RepositoryHarness persistence = new RepositoryHarness();
     InventoryClient inventory = mock(InventoryClient.class);
@@ -704,26 +685,6 @@ class OrderDurabilityTest {
 
   @Test
   @SuppressWarnings("unchecked")
-  void duplicateLegacyDeliveryIdsArePersistedAsDistinctRelayIdentities() {
-    RepositoryHarness persistence = new RepositoryHarness();
-    Order order = orderWithTwoOrderedEvents();
-    order.getOutboxEvents().forEach(event -> event.setDeliveryId("legacy-delivery"));
-    persistence.persist(order);
-    KafkaTemplate<String, Object> kafkaTemplate = mock(KafkaTemplate.class);
-
-    new OutboxEventRelay(
-            persistence.repository(), new OrderEventPublisher(kafkaTemplate, objectMapper()))
-        .relayEvents();
-
-    assertThat(persistence.stored().getOutboxEvents())
-        .extracting(OutboxEvent::getDeliveryId)
-        .doesNotHaveDuplicates()
-        .doesNotContainNull();
-    verify(kafkaTemplate, org.mockito.Mockito.never()).send(any(), any(), any());
-  }
-
-  @Test
-  @SuppressWarnings("unchecked")
   void terminalOutboxEventIsNotRelayedAgain() {
     RepositoryHarness persistence = new RepositoryHarness();
     Order order = pendingOrder();
@@ -743,7 +704,7 @@ class OrderDurabilityTest {
   @Test
   void relaySkipsAnOrderRemovedAfterThePendingQuery() {
     OrderRepository repository = mock(OrderRepository.class);
-    Order candidate = new Order();
+    Order candidate = pendingOrder();
     candidate.setId("removed-order");
     when(repository.findOrdersWithPendingEvents("PENDING")).thenReturn(List.of(candidate));
     when(repository.findById("removed-order")).thenReturn(Optional.empty());
@@ -759,7 +720,7 @@ class OrderDurabilityTest {
   @Test
   void relaySkipsAnOrderWhoseEventsWereRemovedAfterThePendingQuery() {
     OrderRepository repository = mock(OrderRepository.class);
-    Order candidate = new Order();
+    Order candidate = pendingOrder();
     candidate.setId("empty-order");
     when(repository.findOrdersWithPendingEvents("PENDING")).thenReturn(List.of(candidate));
     Order reloaded = new Order();
@@ -916,6 +877,7 @@ class OrderDurabilityTest {
     OutboxEvent event =
         OutboxEvent.builder()
             .id("event-1")
+            .deliveryId("delivery-1")
             .eventType("CREATED")
             .payload("{\"type\":\"CREATED\",\"orderId\":\"order-1\"}")
             .status("PENDING")
@@ -970,6 +932,7 @@ class OrderDurabilityTest {
     OutboxEvent second =
         OutboxEvent.builder()
             .id("event-2")
+            .deliveryId("delivery-2")
             .eventType("CREATED")
             .payload("{\"type\":\"CREATED\",\"orderId\":\"order-1\"}")
             .status("PENDING")
@@ -1032,28 +995,23 @@ class OrderDurabilityTest {
                       : Optional.empty();
                 }
               });
-      when(repository.insert(any(Order.class)))
-          .thenAnswer(
-              invocation -> {
-                synchronized (this) {
-                  Order candidate = copy(invocation.getArgument(0));
-                  if (stored != null
-                      && candidate.getUserId().equals(stored.getUserId())
-                      && candidate.getIdempotencyKey().equals(stored.getIdempotencyKey())) {
-                    throw new DuplicateKeyException("userId_1_idempotencyKey_1");
-                  }
-                  candidate.setId("order-" + (++insertedOrders));
-                  candidate.setVersion(0L);
-                  stored = copy(candidate);
-                  saveHistory.add(copy(candidate));
-                  return copy(candidate);
-                }
-              });
       when(repository.save(any(Order.class)))
           .thenAnswer(
               invocation -> {
                 synchronized (this) {
                   Order candidate = copy(invocation.getArgument(0));
+                  if (candidate.getId() == null) {
+                    if (stored != null
+                        && candidate.getUserId().equals(stored.getUserId())
+                        && candidate.getIdempotencyKey().equals(stored.getIdempotencyKey())) {
+                      throw new DataIntegrityViolationException("uq_orders_user_idempotency_key");
+                    }
+                    candidate.setId("order-" + (++insertedOrders));
+                    candidate.setVersion(0L);
+                    stored = copy(candidate);
+                    saveHistory.add(copy(candidate));
+                    return copy(candidate);
+                  }
                   if (failNextSave) {
                     failNextSave = false;
                     stored.setVersion(stored.getVersion() + 1);

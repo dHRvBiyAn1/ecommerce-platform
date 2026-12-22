@@ -1,8 +1,10 @@
 package com.project.order.model;
 
+import jakarta.persistence.Embeddable;
 import java.time.LocalDateTime;
 import lombok.*;
 
+@Embeddable
 @Getter
 @Setter
 @NoArgsConstructor

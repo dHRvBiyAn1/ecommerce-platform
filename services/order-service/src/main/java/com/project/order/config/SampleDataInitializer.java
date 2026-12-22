@@ -89,6 +89,7 @@ public class SampleDataInitializer implements CommandLineRunner {
           unit.multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
       items.add(
           OrderItem.builder()
+              .lineId(UUID.randomUUID().toString())
               .productId(p.id())
               .sku(p.sku())
               .productName(p.name())
@@ -113,7 +114,6 @@ public class SampleDataInitializer implements CommandLineRunner {
     LocalDateTime created = LocalDateTime.now().minusDays(seq - 1000L);
 
     Order o = new Order();
-    o.setId(UUID.randomUUID().toString());
     o.setOrderNumber("ORD-SEED-" + seq);
     o.setUserId(customer.id());
     o.setUserEmail(customer.email());

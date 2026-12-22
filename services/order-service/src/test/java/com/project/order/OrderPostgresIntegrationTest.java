@@ -1,0 +1,254 @@
+package com.project.order;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.project.order.application.mapper.OrderMapperImpl;
+import com.project.order.application.validator.OrderRequestValidator;
+import com.project.order.client.CouponClient;
+import com.project.order.client.InventoryClient;
+import com.project.order.client.ProductClient;
+import com.project.order.exception.OrderValidationException;
+import com.project.order.generated.integration.product.model.ProductResponse;
+import com.project.order.generated.model.OrderItemRequest;
+import com.project.order.generated.model.OrderRequest;
+import com.project.order.generated.model.OrderResponse;
+import com.project.order.generated.model.ShippingAddressRequest;
+import com.project.order.kafka.OrderEventPublisher;
+import com.project.order.model.Order;
+import com.project.order.model.OrderStatus;
+import com.project.order.model.OutboxEvent;
+import com.project.order.model.PaymentStatus;
+import com.project.order.model.SagaState;
+import com.project.order.repository.OrderRepository;
+import com.project.order.service.impl.OrderServiceImpl;
+import com.project.order.service.impl.OutboxEventRelay;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@Testcontainers
+@DataJpaTest(
+    properties = {
+      "spring.cloud.config.enabled=false",
+      "spring.jpa.hibernate.ddl-auto=validate",
+      "spring.jpa.properties.hibernate.jdbc.time_zone=UTC"
+    })
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED) // every save commits, as in production
+class OrderPostgresIntegrationTest {
+
+  @Container
+  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
+
+  @DynamicPropertySource
+  static void database(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", POSTGRES::getUsername);
+    registry.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Autowired private OrderRepository orders;
+  @Autowired private JdbcTemplate jdbc;
+
+  private final ProductClient products = mock(ProductClient.class);
+  private final InventoryClient inventory = mock(InventoryClient.class);
+  private final OrderEventPublisher publisher = mock(OrderEventPublisher.class);
+  private final UUID userId = UUID.randomUUID();
+  private OrderServiceImpl service;
+
+  @BeforeEach
+  void setUp() {
+    orders.deleteAll();
+    when(products.getProduct(any())).thenAnswer(call -> product(call.getArgument(0)));
+    service =
+        new OrderServiceImpl(
+            orders,
+            products,
+            inventory,
+            mock(CouponClient.class),
+            new OrderMapperImpl(),
+            new OrderRequestValidator(),
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+  }
+
+  @Test
+  void twoCheckoutsWithOneKeyCreateOneOrder() throws Exception {
+    CyclicBarrier bothPassedTheFirstLookup = new CyclicBarrier(2);
+    when(products.getProduct("product-1"))
+        .thenAnswer(
+            call -> {
+              bothPassedTheFirstLookup.await(5, TimeUnit.SECONDS);
+              return product("product-1");
+            });
+
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      var first = workers.submit(() -> checkout("checkout-1", "product-1"));
+      var second = workers.submit(() -> checkout("checkout-1", "product-1"));
+
+      assertThat(second.get(10, TimeUnit.SECONDS).getId())
+          .isEqualTo(first.get(10, TimeUnit.SECONDS).getId());
+    }
+    assertThat(orders.count()).isEqualTo(1);
+  }
+
+  @Test
+  void missingKeysAndOtherCustomersStayIndependent() {
+    checkout(null, "product-1");
+    checkout(null, "product-1");
+    checkout("checkout-2", "product-1");
+    service.createOrder(request("product-1"), UUID.randomUUID(), "b@example.com", "checkout-2");
+
+    assertThat(orders.count()).isEqualTo(4);
+  }
+
+  @Test
+  void checkoutAndPaymentKeepEveryPartOfTheOrder() {
+    String id = checkout("checkout-3", "product-b", "product-a").getId();
+
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+
+    Order saved = orders.findById(id).orElseThrow();
+    assertThat(saved.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+    assertThat(saved.getPaidAt()).isNotNull();
+    assertThat(saved.getItems()).extracting("productId").containsExactly("product-b", "product-a");
+    assertThat(saved.getShippingAddress().getCity()).isEqualTo("Mumbai");
+    assertThat(saved.getBillingAddress()).isNull();
+    assertThat(saved.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
+    assertThat(saved.getSagaState().getOperations())
+        .hasSize(2)
+        .allMatch(step -> step.getStatus() == SagaState.OperationStatus.COMPLETED);
+    assertThat(saved.getOutboxEvents())
+        .extracting(OutboxEvent::getEventType)
+        .containsExactly("CREATED", "PAYMENT_COMPLETED");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM order_items", Integer.class)).isEqualTo(2);
+    assertThat(service.getUserOrders(userId, PageRequest.of(0, 1)).getContent())
+        .singleElement()
+        .satisfies(order -> assertThat(order.getItems()).hasSize(2));
+  }
+
+  @Test
+  void aStaleWriteIsRejectedEvenWhenOnlyAnEventChanged() {
+    String id = checkout("checkout-4", "product-1").getId();
+    Order first = orders.findById(id).orElseThrow();
+    Order second = orders.findById(id).orElseThrow();
+
+    first.getOutboxEvents().get(0).setLeaseToken("worker-1");
+    orders.save(first);
+    second.getOutboxEvents().get(0).setLeaseToken("worker-2");
+
+    assertThatThrownBy(() -> orders.save(second))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThat(orders.findById(id).orElseThrow().getOutboxEvents().get(0).getLeaseToken())
+        .isEqualTo("worker-1");
+  }
+
+  @Test
+  void aStaleWriteIsRejectedEvenWhenOnlyACheckoutStepChanged() {
+    String id = checkout("checkout-5", "product-1").getId();
+    Order first = orders.findById(id).orElseThrow();
+    Order second = orders.findById(id).orElseThrow();
+
+    first.getSagaState().getOperations().get(0).setLeaseToken("worker-1");
+    orders.save(first);
+    second.getSagaState().getOperations().get(0).setLeaseToken("worker-2");
+
+    assertThatThrownBy(() -> orders.save(second))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+  }
+
+  @Test
+  void recoveryFindsAndFinishesAnInterruptedCheckout() {
+    when(inventory.reserve(any(), any()))
+        .thenThrow(new IllegalStateException("inventory is down"))
+        .thenReturn(null);
+    assertThatThrownBy(() -> checkout("checkout-6", "product-1"))
+        .isInstanceOf(OrderValidationException.class);
+    assertThat(orders.findOrdersWithRecoverableSaga(LocalDateTime.now())).isEmpty();
+
+    jdbc.update("UPDATE orders SET saga_next_attempt_at = TIMESTAMP '2000-01-01 00:00:00'");
+    service.recoverOrders();
+
+    assertThat(orders.findAll())
+        .singleElement()
+        .satisfies(
+            order -> {
+              assertThat(order.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
+              assertThat(order.getOutboxEvents()).hasSize(1);
+            });
+  }
+
+  @Test
+  void theRelaySendsEventsOnceAndInOrder() {
+    when(publisher.publish(any())).thenReturn(CompletableFuture.completedFuture(null));
+    String id = checkout("checkout-7", "product-1").getId();
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+    OutboxEventRelay relay = new OutboxEventRelay(orders, publisher);
+
+    relay.relayEvents();
+    assertThat(orders.findById(id).orElseThrow().getOutboxEvents())
+        .extracting(OutboxEvent::getStatus)
+        .containsExactly("PROCESSED", "PENDING");
+    relay.relayEvents();
+    relay.relayEvents();
+
+    assertThat(orders.findOrdersWithPendingEvents("PENDING")).isEmpty();
+    verify(publisher, org.mockito.Mockito.times(2)).publish(any());
+  }
+
+  @Test
+  void theDatabaseRefusesAnEmptyOrderLine() {
+    checkout("checkout-8", "product-1");
+
+    assertThatThrownBy(() -> jdbc.update("UPDATE order_items SET quantity = 0"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private OrderResponse checkout(String key, String... productIds) {
+    return service.createOrder(request(productIds), userId, "a@example.com", key);
+  }
+
+  private static OrderRequest request(String... productIds) {
+    return new OrderRequest(
+        java.util.Arrays.stream(productIds).map(id -> new OrderItemRequest(id, 1)).toList(),
+        null,
+        new ShippingAddressRequest("Asha", "555", "1 Main", "Mumbai", "MH", "400050", "IN"),
+        null,
+        null,
+        "CARD");
+  }
+
+  private static ProductResponse product(String id) {
+    ProductResponse product = new ProductResponse();
+    product.setId(id);
+    product.setSku("SKU-" + id);
+    product.setName("Product");
+    product.setPrice(new BigDecimal("10.00"));
+    product.setActive(true);
+    return product;
+  }
+}

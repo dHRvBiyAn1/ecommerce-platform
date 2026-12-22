@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ContextConfiguration;
@@ -56,9 +55,6 @@ class OrderControllerSecurityTest {
   @MockitoBean private OrderService orderService;
 
   @MockitoBean private JwtDecoder jwtDecoder;
-
-  @MockitoBean(name = "mongoMappingContext")
-  private MongoMappingContext mongoMappingContext;
 
   @Autowired private org.springframework.security.web.FilterChainProxy securityFilters;
 

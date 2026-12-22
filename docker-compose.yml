@@ -61,7 +61,7 @@ services:
       - sh
       - -ec
       - |
-        for db in inventory_db; do
+        for db in inventory_db order_db; do
           psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$$db'" | grep -q 1 || createdb "$$db"
         done
     <<: *shared-network
@@ -388,12 +388,12 @@ services:
       SPRING_THREADS_VIRTUAL_ENABLED: ${ORDER_SERVICE_VIRTUAL_THREADS:-${SPRING_THREADS_VIRTUAL_ENABLED:-false}}
       SERVICE_AUTH_TOKEN_URI: ${SERVICE_AUTH_TOKEN_URI:-http://auth-service:8081/api/auth/token}
       ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET:?Set a generated ORDER_SERVICE_CLIENT_SECRET}
-      MONGO_ROOT_USER: ${MONGO_ROOT_USER}
-      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
-      MONGO_HOST: ${MONGO_HOST}
-      MONGO_PORT: ${MONGO_PORT}
+      APP_DB_USER: ${APP_DB_USER}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
     depends_on:
-      mongodb: {condition: service_healthy}
+      postgres-init: {condition: service_completed_successfully}
       kafka: {condition: service_healthy}
       redis: {condition: service_healthy}
       config-server: {condition: service_healthy}
