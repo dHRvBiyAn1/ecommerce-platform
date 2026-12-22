@@ -151,6 +151,13 @@ public class InventoryServiceImpl implements InventoryService {
   public InventoryResponse releaseStock(String productId, int quantity, String orderId) {
     inventoryValidator.validateReservation(quantity, orderId);
     InventoryItem item = lockByProductId(productId);
+    if (reservation(item, orderId) == null) {
+      // Nothing to give back. The closed record rejects a delayed reserve call for this order.
+      StockReservation closed = new StockReservation(item.getId(), orderId, quantity);
+      closed.setStatus(ReservationStatus.RELEASED);
+      reservationRepository.save(closed);
+      return inventoryMapper.toResponse(item);
+    }
     if (!finishReservation(item, orderId, quantity, ReservationStatus.RELEASED))
       return inventoryMapper.toResponse(item);
     return saved(item, InventoryEvent.Type.STOCK_RELEASED, quantity, orderId);

@@ -38,6 +38,18 @@ class ClientFallbackFactoryTest {
   }
 
   @Test
+  void releasingACouponThatWasNeverReservedSucceeds() {
+    var request =
+        feign.Request.create(
+            feign.Request.HttpMethod.POST, "/release", java.util.Map.of(), null, null, null);
+    var notFound = new feign.FeignException.NotFound("missing", request, null, null);
+    CouponClient fallback =
+        new CouponClientFallbackFactory().create(new RuntimeException(notFound));
+
+    assertThat(fallback.release(new CouponTransitionRequest())).isNotNull();
+  }
+
+  @Test
   void inventoryOutageFailsReservationCommitAndReleaseOperations() {
     InventoryClient fallback =
         new InventoryClientFallbackFactory()

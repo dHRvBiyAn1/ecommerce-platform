@@ -31,9 +31,7 @@ import com.project.order.service.impl.OutboxEventRelay;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -69,7 +67,7 @@ class OrderDurabilityTest {
   }
 
   @Test
-  void reservationFailurePersistsRetryableOperationState() {
+  void reservationFailureCancelsTheOrderAndSchedulesTheRelease() {
     RepositoryHarness persistence = new RepositoryHarness();
     InventoryClient unavailableInventory = mock(InventoryClient.class);
     doAnswer(
@@ -87,45 +85,24 @@ class OrderDurabilityTest {
         .isInstanceOf(OrderValidationException.class);
 
     assertThat(persistence.savedSagaStages()).contains(SagaState.Stage.RETRYABLE);
-    assertThat(persistence.stored().getStatus()).isEqualTo(OrderStatus.PENDING);
+    assertThat(persistence.stored().getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    assertThat(persistence.stored().getIdempotencyKey()).isNull();
     assertThat(persistence.stored().getSagaState().getStage()).isEqualTo(SagaState.Stage.RETRYABLE);
     assertThat(persistence.stored().getSagaState().getAttempts()).isEqualTo(1);
     assertThat(persistence.stored().getSagaState().getNextAttemptAt()).isNotNull();
     assertThat(persistence.stored().getSagaState().getOperations())
         .singleElement()
         .satisfies(
-            operation ->
-                assertThat(operation.getStatus()).isEqualTo(SagaState.OperationStatus.IN_PROGRESS));
+            operation -> assertThat(operation.getAction()).isEqualTo(SagaState.Action.RELEASE));
   }
 
   @Test
-  void freshServiceRetriesPersistedSagaAndCreatesDurableOutboxSnapshot() {
+  void checkoutSavesAnEventThatLaterOrderChangesDoNotAlter() {
     RepositoryHarness persistence = new RepositoryHarness();
-    InventoryClient inventory = mock(InventoryClient.class);
-    AtomicInteger reservationAttempts = new AtomicInteger();
-    doAnswer(
-            invocation -> {
-              if (reservationAttempts.incrementAndGet() == 1) {
-                throw new IllegalStateException("inventory unavailable");
-              }
-              return null;
-            })
-        .when(inventory)
-        .reserve(any(), any());
-
-    assertThatThrownBy(
-            () ->
-                service(persistence.repository(), availableProduct(), inventory)
-                    .createOrder(
-                        request(), UUID.randomUUID(), "customer@example.com", "checkout-12"))
-        .isInstanceOf(OrderValidationException.class);
-    persistence.makeSagaDue();
-
-    service(persistence.repository(), availableProduct(), inventory).recoverOrders();
+    service(persistence.repository(), availableProduct(), mock(InventoryClient.class))
+        .createOrder(request(), UUID.randomUUID(), "customer@example.com", "checkout-12");
 
     Order recovered = persistence.stored();
-    assertThat(reservationAttempts).hasValue(2);
-    assertThat(recovered.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
     assertThat(recovered.getOutboxEvents())
         .singleElement()
         .satisfies(
@@ -372,98 +349,6 @@ class OrderDurabilityTest {
       Thread.sleep(10);
     }
     assertThat(invocations).hasValue(expected);
-  }
-
-  @Test
-  void partialReservationFailureResumesMissingWorkWithoutReusingReleasedReservation() {
-    RepositoryHarness persistence = new RepositoryHarness();
-    Map<String, String> lifecycle = new HashMap<>();
-    AtomicInteger productTwoAttempts = new AtomicInteger();
-    InventoryClient inventory = mock(InventoryClient.class);
-    when(inventory.reserve(any(), any()))
-        .thenAnswer(
-            invocation -> {
-              String productId = invocation.getArgument(0);
-              if ("RELEASED".equals(lifecycle.get(productId))) {
-                throw new IllegalStateException("released reservation cannot be reused");
-              }
-              if ("product-2".equals(productId) && productTwoAttempts.incrementAndGet() == 1) {
-                throw new IllegalStateException("transient inventory failure");
-              }
-              lifecycle.put(productId, "RESERVED");
-              return null;
-            });
-    when(inventory.release(any(), any()))
-        .thenAnswer(
-            invocation -> {
-              lifecycle.put(invocation.getArgument(0), "RELEASED");
-              return null;
-            });
-
-    assertThatThrownBy(
-            () ->
-                service(persistence.repository(), availableProducts(), inventory)
-                    .createOrder(
-                        twoItemRequest(),
-                        UUID.randomUUID(),
-                        "customer@example.com",
-                        "checkout-partial"))
-        .isInstanceOf(OrderValidationException.class);
-    persistence.makeSagaDue();
-
-    service(persistence.repository(), availableProducts(), inventory).recoverOrders();
-
-    assertThat(persistence.stored().getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
-    assertThat(lifecycle)
-        .containsEntry("product-1", "RESERVED")
-        .containsEntry("product-2", "RESERVED");
-  }
-
-  @Test
-  void duplicateProductLinesKeepUniqueOperationIdentityAcrossRecovery() {
-    RepositoryHarness persistence = new RepositoryHarness();
-    InventoryClient inventory = mock(InventoryClient.class);
-    AtomicInteger quantityOneCalls = new AtomicInteger();
-    AtomicInteger quantityTwoCalls = new AtomicInteger();
-    when(inventory.reserve(any(), any()))
-        .thenAnswer(
-            invocation -> {
-              com.project.order.generated.integration.inventory.model.StockReservationRequest
-                  command = invocation.getArgument(1);
-              if (command.getQuantity() == 1) {
-                if (quantityOneCalls.incrementAndGet() > 1) {
-                  throw new IllegalStateException("first line reserved more than once");
-                }
-              } else if (quantityTwoCalls.incrementAndGet() == 1) {
-                throw new IllegalStateException("transient second-line failure");
-              }
-              return null;
-            });
-
-    assertThatThrownBy(
-            () ->
-                service(persistence.repository(), availableProduct(), inventory)
-                    .createOrder(
-                        duplicateProductRequest(),
-                        UUID.randomUUID(),
-                        "customer@example.com",
-                        "checkout-duplicate-lines"))
-        .isInstanceOf(OrderValidationException.class);
-    persistence.makeSagaDue();
-
-    service(persistence.repository(), availableProduct(), inventory).recoverOrders();
-
-    Order recovered = persistence.stored();
-    assertThat(recovered.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
-    assertThat(recovered.getSagaState().getOperations())
-        .extracting(SagaState.Operation::getId)
-        .doesNotHaveDuplicates();
-    assertThat(recovered.getSagaState().getOperations())
-        .allSatisfy(
-            operation ->
-                assertThat(operation.getStatus()).isEqualTo(SagaState.OperationStatus.COMPLETED));
-    assertThat(quantityOneCalls).hasValue(1);
-    assertThat(quantityTwoCalls).hasValue(2);
   }
 
   @Test
@@ -832,12 +717,6 @@ class OrderDurabilityTest {
     return products;
   }
 
-  private ProductClient availableProducts() {
-    ProductClient products = mock(ProductClient.class);
-    when(products.getProduct(any())).thenAnswer(invocation -> product(invocation.getArgument(0)));
-    return products;
-  }
-
   private ProductResponse product(String id) {
     ProductResponse product = new ProductResponse();
     product.setId(id);
@@ -851,26 +730,6 @@ class OrderDurabilityTest {
   private OrderRequest request() {
     return new OrderRequest(
         List.of(new OrderItemRequest("product-1", 1)), null, null, null, null, "CARD");
-  }
-
-  private OrderRequest twoItemRequest() {
-    return new OrderRequest(
-        List.of(new OrderItemRequest("product-1", 1), new OrderItemRequest("product-2", 1)),
-        null,
-        null,
-        null,
-        null,
-        "CARD");
-  }
-
-  private OrderRequest duplicateProductRequest() {
-    return new OrderRequest(
-        List.of(new OrderItemRequest("product-1", 1), new OrderItemRequest("product-1", 2)),
-        null,
-        null,
-        null,
-        null,
-        "CARD");
   }
 
   private Order pendingOrder() {

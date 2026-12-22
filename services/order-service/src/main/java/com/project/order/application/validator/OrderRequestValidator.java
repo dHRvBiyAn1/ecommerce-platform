@@ -6,6 +6,8 @@ import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.ShippingAddressRequest;
 import com.project.order.model.OrderStatus;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -19,12 +21,17 @@ public class OrderRequestValidator {
     if (request.getItems() == null || request.getItems().isEmpty()) {
       throw new OrderValidationException("Order must contain at least one item");
     }
+    Set<String> productIds = new HashSet<>();
     for (OrderItemRequest item : request.getItems()) {
       if (item == null || item.getProductId() == null || item.getProductId().isBlank()) {
         throw new OrderValidationException("Product ID is required");
       }
       if (item.getQuantity() == null || item.getQuantity() < 1) {
         throw new OrderValidationException("Quantity must be at least 1");
+      }
+      // Stock is reserved once per product and order, so a second line would not be reserved.
+      if (!productIds.add(item.getProductId())) {
+        throw new OrderValidationException("Each product can appear only once in an order");
       }
     }
     validateShippingAddress(request.getShippingAddress());

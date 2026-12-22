@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +15,7 @@ import com.project.order.client.CouponClient;
 import com.project.order.client.InventoryClient;
 import com.project.order.client.ProductClient;
 import com.project.order.exception.OrderValidationException;
+import com.project.order.generated.integration.inventory.model.StockReservationRequest;
 import com.project.order.generated.integration.product.model.ProductResponse;
 import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
@@ -28,7 +31,6 @@ import com.project.order.repository.OrderRepository;
 import com.project.order.service.impl.OrderServiceImpl;
 import com.project.order.service.impl.OutboxEventRelay;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
@@ -183,23 +185,48 @@ class OrderPostgresIntegrationTest {
 
   @Test
   void recoveryFindsAndFinishesAnInterruptedCheckout() {
-    when(inventory.reserve(any(), any()))
-        .thenThrow(new IllegalStateException("inventory is down"))
-        .thenReturn(null);
-    assertThatThrownBy(() -> checkout("checkout-6", "product-1"))
-        .isInstanceOf(OrderValidationException.class);
-    assertThat(orders.findOrdersWithRecoverableSaga(LocalDateTime.now())).isEmpty();
+    String id = checkout("checkout-6", "product-1").getId();
+    jdbc.update(
+        "UPDATE orders SET saga_stage = 'RESERVING', saga_next_attempt_at = TIMESTAMP '2000-01-01 00:00:00'");
+    jdbc.update("DELETE FROM order_outbox");
 
-    jdbc.update("UPDATE orders SET saga_next_attempt_at = TIMESTAMP '2000-01-01 00:00:00'");
     service.recoverOrders();
 
-    assertThat(orders.findAll())
-        .singleElement()
-        .satisfies(
-            order -> {
-              assertThat(order.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
-              assertThat(order.getOutboxEvents()).hasSize(1);
-            });
+    Order saved = orders.findById(id).orElseThrow();
+    assertThat(saved.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
+    assertThat(saved.getOutboxEvents()).hasSize(1);
+  }
+
+  @Test
+  void aFailedCheckoutIsCancelledReleasedAndCanBeTriedAgain() {
+    when(inventory.reserve(org.mockito.ArgumentMatchers.eq("product-b"), any()))
+        .thenThrow(new IllegalStateException("inventory is down"))
+        .thenReturn(null);
+    assertThatThrownBy(() -> checkout("checkout-7", "product-a", "product-b", "product-c"))
+        .isInstanceOf(OrderValidationException.class);
+    Order failed = orders.findAll().get(0);
+    assertThat(failed.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+
+    String retried = checkout("checkout-7", "product-a", "product-b", "product-c").getId();
+    assertThat(retried).isNotEqualTo(failed.getId());
+
+    when(inventory.release(any(), any()))
+        .thenThrow(new IllegalStateException("inventory is still down"))
+        .thenReturn(null);
+    for (int attempt = 0; attempt < 2; attempt++) {
+      jdbc.update("UPDATE orders SET saga_next_attempt_at = TIMESTAMP '2000-01-01 00:00:00'");
+      service.recoverOrders();
+    }
+
+    var command = new StockReservationRequest(1, failed.getId());
+    verify(inventory, times(2)).release("product-a", command);
+    verify(inventory).release("product-b", command);
+    verify(inventory, never()).release("product-c", command);
+    Order released = orders.findById(failed.getId()).orElseThrow();
+    assertThat(released.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
+    assertThat(released.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    assertThat(released.getOutboxEvents()).isEmpty();
+    assertThat(orders.findById(retried).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
   }
 
   @Test

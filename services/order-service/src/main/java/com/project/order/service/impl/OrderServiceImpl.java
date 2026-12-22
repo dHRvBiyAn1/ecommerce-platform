@@ -250,6 +250,9 @@ public class OrderServiceImpl implements OrderService {
                   SagaState.Operation operation = operation(failed, next.getId());
                   operation.setLeaseToken(null);
                   operation.setLeaseUntil(null);
+                  if (failed.getWorkflow() == SagaState.Workflow.CHECKOUT) {
+                    abandonCheckout(order, next.getId());
+                  }
                 });
         if (propagateFailure && owned) {
           throw exception;
@@ -269,6 +272,31 @@ public class OrderServiceImpl implements OrderService {
             order.getSagaState().setNextAttemptAt(LocalDateTime.now().plusSeconds(30));
           });
     }
+  }
+
+  /** The customer is told that checkout failed, so the order must never go through later. */
+  private void abandonCheckout(Order order, String failedOperationId) {
+    order.setStatus(OrderStatus.CANCELLED);
+    order.setCancelledAt(LocalDateTime.now());
+    order.setUpdatedAt(LocalDateTime.now());
+    order.setIdempotencyKey(null); // trying again must create a new order
+    SagaState saga = order.getSagaState();
+    saga.setWorkflow(SagaState.Workflow.CHECKOUT_FAILURE);
+    // The failed call is released too: it may have worked before the connection broke.
+    saga.setOperations(
+        saga.getOperations().stream()
+            .filter(
+                step ->
+                    step.getStatus() == SagaState.OperationStatus.COMPLETED
+                        || step.getId().equals(failedOperationId))
+            .map(
+                step ->
+                    sagaOperation(
+                        step.getResourceType(),
+                        SagaState.Action.RELEASE,
+                        step.getResourceId(),
+                        step.getQuantity()))
+            .toList());
   }
 
   private void executeOperation(Order order, SagaState.Operation operation) {
@@ -363,6 +391,9 @@ public class OrderServiceImpl implements OrderService {
           }
           switch (saga.getWorkflow()) {
             case CHECKOUT -> saveOutboxEvent(order, "CREATED");
+            case CHECKOUT_FAILURE -> {
+              // Nobody was told about this order, so there is nothing to announce.
+            }
             case PAYMENT_COMPLETION -> {
               order.setPaymentId(saga.getPaymentId());
               order.setPaymentStatus(PaymentStatus.COMPLETED);

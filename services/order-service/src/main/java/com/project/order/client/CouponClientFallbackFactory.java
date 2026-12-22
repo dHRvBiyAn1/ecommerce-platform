@@ -6,6 +6,7 @@ import com.project.order.generated.integration.coupon.model.CouponTransitionRequ
 import com.project.order.generated.integration.coupon.model.RedeemCouponRequest;
 import com.project.order.generated.integration.coupon.model.ValidateCouponRequest;
 import com.project.order.generated.integration.coupon.model.ValidateCouponResponse;
+import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,11 @@ public class CouponClientFallbackFactory implements FallbackFactory<CouponClient
 
       @Override
       public CouponReservationResponse release(CouponTransitionRequest request) {
+        for (Throwable current = cause; current != null; current = current.getCause()) {
+          if (current instanceof FeignException.NotFound) {
+            return new CouponReservationResponse(); // never reserved, so nothing to give back
+          }
+        }
         throw unavailable("release", cause);
       }
     };
