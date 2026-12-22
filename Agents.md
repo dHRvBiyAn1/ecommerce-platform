@@ -40,18 +40,7 @@ changes. Docker must be available for Testcontainers suites.
 ```bash
 ./mvnw -B -ntp -fae clean verify
 bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json
-bash scripts/test-common-parent-dockerfiles.sh
-bash scripts/test-java21-threading-config.sh
 bash scripts/test-active-service-routes.sh
-bash scripts/test-sonar-integration.sh
-```
-
-Explicit Mongo integration suites:
-
-```bash
-PRODUCT_MONGO_INTEGRATION=true ./mvnw -pl services/product-service -am verify
-./mvnw -pl services/cart-service -am verify -Dcart.mongo.integration=true
-./mvnw -pl services/notification-service -am verify -Dnotification.mongo.integration=true
 ```
 
 Frontend commands:

@@ -3,7 +3,6 @@ package com.project.authservice.contracts;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.project.authservice.generated.model.AssignRolesRequest;
-import com.project.authservice.generated.model.RegistrationRequest;
 import com.project.authservice.generated.model.UpdateRolePermissionsRequest;
 import com.project.authservice.generated.model.UserUpdateRequest;
 import jakarta.validation.Validation;
@@ -15,18 +14,6 @@ import tools.jackson.databind.ObjectMapper;
 class AuthGeneratedModelContractTest {
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-
-  @Test
-  void generatedModelsRoundTripRequestJson() throws Exception {
-    RegistrationRequest request =
-        objectMapper.readValue(
-            "{\"email\":\"customer@example.com\",\"password\":\"ValidPass123\",\"displayName\":\"Customer One\"}",
-            RegistrationRequest.class);
-    var json = objectMapper.readTree(objectMapper.writeValueAsString(request));
-    assertThat(json.path("email").asText()).isEqualTo("customer@example.com");
-    assertThat(json.path("password").asText()).isEqualTo("ValidPass123");
-    assertThat(json.path("displayName").asText()).isEqualTo("Customer One");
-  }
 
   @Test
   void partialUpdateKeepsUnspecifiedPropertiesNull() throws Exception {

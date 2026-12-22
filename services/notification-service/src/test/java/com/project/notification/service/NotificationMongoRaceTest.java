@@ -21,7 +21,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.bson.UuidRepresentation;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 import org.testcontainers.junit.jupiter.Container;
@@ -29,7 +28,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 @Testcontainers(disabledWithoutDocker = true)
-@EnabledIfSystemProperty(named = "notification.mongo.integration", matches = "true")
 class NotificationMongoRaceTest {
 
   @Container static final MongoDBContainer mongo = new MongoDBContainer("mongo:7.0");

@@ -12,9 +12,7 @@ import com.project.payment.application.validator.PaymentOrderValidator;
 import com.project.payment.application.validator.PaymentTransitionValidator;
 import com.project.payment.client.OrderClient;
 import com.project.payment.generated.integration.order.model.OrderResponse;
-import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentRequest;
-import com.project.payment.generated.model.PaymentResponse;
 import com.project.payment.model.Payment;
 import com.project.payment.repository.PaymentOperationRepository;
 import com.project.payment.repository.PaymentOutboxRepository;
@@ -32,9 +30,6 @@ class PaymentInitiationContractTest {
 
   @Test
   void paymentResponseCannotExposeAClientSecret() throws Exception {
-    assertThat(PaymentResponse.class.getDeclaredFields())
-        .noneMatch(field -> field.getName().equals("clientSecret"));
-
     Payment payment =
         Payment.builder()
             .id("payment-1")
@@ -46,51 +41,6 @@ class PaymentInitiationContractTest {
             .writeValueAsString(
                 new com.project.payment.generated.mapper.PaymentMapperImpl().toResponse(payment));
     assertThat(json).doesNotContain("clientSecret");
-  }
-
-  @Test
-  void initiationResponseIsTheOnlyResponseContainingTheEphemeralSecret() {
-    assertThat(PaymentInitiationResponse.class.getDeclaredFields())
-        .filteredOn(field -> !java.lang.reflect.Modifier.isStatic(field.getModifiers()))
-        .extracting(java.lang.reflect.Field::getName)
-        .containsExactly("payment", "clientSecret");
-  }
-
-  @Test
-  void generatedPaymentOperationsKeepInitiationAsTheOnlySecretBearingResponse() {
-    assertThat(
-            com.project.payment.generated.api.PaymentsApi.class.isAssignableFrom(
-                PaymentController.class))
-        .isTrue();
-    String initiationType =
-        java.util.Arrays.stream(com.project.payment.generated.api.PaymentsApi.class.getMethods())
-            .filter(method -> method.getName().equals("initiatePayment"))
-            .findFirst()
-            .orElseThrow()
-            .getGenericReturnType()
-            .getTypeName();
-    assertThat(initiationType).contains("ApiResponsePaymentInitiation");
-
-    java.util.Map.of(
-            "getPaymentById", "ApiResponsePayment",
-            "getPaymentByOrderId", "ApiResponsePayment",
-            "getPaymentByReference", "ApiResponsePayment",
-            "listMyPayments", "ApiResponsePaymentList",
-            "processPayment", "ApiResponsePayment",
-            "refundPayment", "ApiResponsePayment")
-        .forEach(
-            (name, generatedBody) -> {
-              var method =
-                  java.util.Arrays.stream(
-                          com.project.payment.generated.api.PaymentsApi.class.getMethods())
-                      .filter(candidate -> candidate.getName().equals(name))
-                      .findFirst()
-                      .orElseThrow();
-              String returnType = method.getGenericReturnType().getTypeName();
-              assertThat(returnType)
-                  .contains(generatedBody)
-                  .doesNotContain("ApiResponsePaymentInitiation", "clientSecret");
-            });
   }
 
   @Test

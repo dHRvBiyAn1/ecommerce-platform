@@ -67,8 +67,7 @@ Clients use Jakarta annotations, Jackson and `dateLibrary=java8`.
 
 Offset-free `local-date-time` maps to `LocalDateTime`; RFC3339 `date-time` maps to
 `OffsetDateTime`. Decimal amounts map to `BigDecimal`, UUID values to `UUID`.
-Generated packages are excluded from JaCoCo and already fall under Sonar's
-`target/` exclusion. The generator's reserved `org.openapitools.configuration`
+Generated packages are excluded from JaCoCo. The generator's reserved `org.openapitools.configuration`
 supporting classes are also excluded from JaCoCo; they stay outside the service's
 component scan to retain Spring's existing enum conversion behavior. Generated MapStruct implementations use the service's `.generated.mapper` package
 where configured. Authored mapper methods and response helpers retain coverage;
@@ -263,15 +262,8 @@ bash scripts/test-openapi-contracts.sh
 ./mvnw -B -ntp -fae clean verify
 python3 scripts/check-openapi-artifacts.py
 bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json
-PRODUCT_MONGO_INTEGRATION=true ./mvnw -B -ntp -pl services/product-service -am verify
-./mvnw -B -ntp -pl services/cart-service -am verify -Dcart.mongo.integration=true
-./mvnw -B -ntp -pl services/notification-service -am verify -Dnotification.mongo.integration=true
-bash scripts/test-common-parent-dockerfiles.sh
-bash scripts/test-java21-threading-config.sh
 bash scripts/test-active-service-routes.sh
-bash scripts/test-sonar-integration.sh
 bash scripts/smoke-release.test.sh
-bash scripts/test-sonar-maven-scope.sh
 ```
 
 Also exercise clean and incremental ordinary `test`, change/delete an operation
@@ -303,9 +295,7 @@ Verification completed on 2026-10-06 in the isolated migration checkout:
   excluded generated test clients and the nullable module.
 - Ordinary incremental cart `test` executions added then deleted an independent
   operation/model, confirming removal of stale generated source and class files.
-- Dockerfile, threading, routing, environment/release and Sonar regression checks
-  passed. The real Maven scanner converter passed in both analysis modes; this
-  does not represent a hosted Sonar quality gate.
+- Dockerfile, threading, routing, environment/release regression checks passed.
 - All eight business images built independently and reported Temurin Java
   21.0.12.1 in their runtime version checks.
 
@@ -327,7 +317,7 @@ values while explicit `{}` clears them. Both tests fail with the previous empty
 container default and pass with `containerDefaultToNull=true`.
 
 Strict Spectral linting reported zero diagnostics; bundling fixtures, root drift,
-routing, threading, Dockerfile, environment/release and Sonar checks passed.
+routing, threading, Dockerfile, and environment/release checks passed.
 All nine common-consuming service images built and reported Java 21.0.12.1.
 Packaged artifacts contained the expected 89 generated MVC operations and no
 handwritten DTOs, generated test clients or test-only nullable support. Fresh

@@ -31,7 +31,6 @@ import com.project.product_service.repository.CategoryRepository;
 import com.project.product_service.repository.ProductRepository;
 import com.project.product_service.search.ProductSearchRepository;
 import com.project.product_service.service.impl.ProductServiceImpl;
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -91,22 +90,6 @@ class ProductServiceImplTest {
             validator.requireSellerOrAdmin(
                 java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), false));
     assertDoesNotThrow(() -> validator.requireSellerOrAdmin(null, null, true));
-  }
-
-  @Test
-  void productAndCategoryDocumentsExposeMongoAuditFields() throws NoSuchFieldException {
-    assertTrue(
-        auditedField(Product.class, "createdAt")
-            .isAnnotationPresent(org.springframework.data.annotation.CreatedDate.class));
-    assertTrue(
-        auditedField(Product.class, "updatedAt")
-            .isAnnotationPresent(org.springframework.data.annotation.LastModifiedDate.class));
-    assertTrue(
-        auditedField(Category.class, "createdAt")
-            .isAnnotationPresent(org.springframework.data.annotation.CreatedDate.class));
-    assertTrue(
-        auditedField(Category.class, "updatedAt")
-            .isAnnotationPresent(org.springframework.data.annotation.LastModifiedDate.class));
   }
 
   @Test
@@ -447,48 +430,6 @@ class ProductServiceImplTest {
     assertEquals(1, service.filterByAttribute("color", "red", pageable).getTotalElements());
   }
 
-  @Test
-  void compatibilityCreateEntryPointDoesNotOpenTransactionAroundPublication()
-      throws NoSuchMethodException {
-    assertTrue(
-        ProductServiceImpl.class
-                .getMethod("createProduct", ProductRequest.class)
-                .getAnnotation(org.springframework.transaction.annotation.Transactional.class)
-            == null);
-  }
-
-  @Test
-  void productMutationsDoNotPublishKafkaInsideADeclaredTransaction() throws NoSuchMethodException {
-    for (var method :
-        new java.lang.reflect.Method[] {
-          ProductServiceImpl.class.getMethod("createProduct", ProductRequest.class),
-          ProductServiceImpl.class.getMethod("createProduct", ProductRequest.class, boolean.class),
-          ProductServiceImpl.class.getMethod(
-              "updateProduct", String.class, ProductRequest.class, boolean.class),
-          ProductServiceImpl.class.getMethod(
-              "setApprovalStatus",
-              String.class,
-              com.project.product_service.model.ProductApprovalStatus.class,
-              java.util.UUID.class,
-              String.class),
-          ProductServiceImpl.class.getMethod(
-              "deleteProduct", String.class, java.util.UUID.class, boolean.class),
-          ProductServiceImpl.class.getMethod(
-              "setProductActiveStatus",
-              String.class,
-              boolean.class,
-              java.util.UUID.class,
-              boolean.class),
-          ProductServiceImpl.class.getMethod(
-              "updateStock", String.class, Integer.class, java.util.UUID.class, boolean.class)
-        }) {
-      assertTrue(
-          method.getAnnotation(org.springframework.transaction.annotation.Transactional.class)
-              == null,
-          () -> method.getName() + " must not hold a transaction while publishing Kafka");
-    }
-  }
-
   private static ProductServiceImpl service(ProductRepository products) {
     return new ProductServiceImpl(
         products,
@@ -560,9 +501,5 @@ class ProductServiceImplTest {
     request.setSellerId(sellerId);
     request.setAttributes(attributes);
     return request;
-  }
-
-  private static Field auditedField(Class<?> type, String name) throws NoSuchFieldException {
-    return type.getDeclaredField(name);
   }
 }

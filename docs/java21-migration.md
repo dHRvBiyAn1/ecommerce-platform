@@ -86,20 +86,10 @@ Run the checks from the repository root with a JDK 21 selected:
 ./mvnw -B -ntp clean verify
 bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json
 bash scripts/test-active-service-routes.sh
-bash scripts/test-common-parent-dockerfiles.sh
-bash scripts/test-sonar-integration.sh
-bash scripts/test-java21-threading-config.sh
 ```
 
 The Maven verification runs Testcontainers-backed tests when Docker is
-available. Mongo integration checks that are deliberately opt-in can be run
-explicitly with Docker available:
-
-```bash
-PRODUCT_MONGO_INTEGRATION=true ./mvnw -pl services/product-service -am verify
-./mvnw -pl services/cart-service -am verify -Dcart.mongo.integration=true
-./mvnw -pl services/notification-service -am verify -Dnotification.mongo.integration=true
-```
+available.
 
 These commands describe how to verify the migration; their inclusion here does
 not assert that a particular local or CI run has passed. Record the checks actually

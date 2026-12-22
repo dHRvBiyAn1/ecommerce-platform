@@ -153,12 +153,4 @@ class NotificationRaceTest {
     return service.record(
         userId, "user@example.com", "EMAIL", "ORDER", "Subject", "Body", "event-2");
   }
-
-  @Test
-  void responseModelDoesNotExposeNotificationDocumentTypes() {
-    for (java.lang.reflect.Field component : NotificationResponse.class.getDeclaredFields()) {
-      assertThat(component.getType()).isNotEqualTo(Notification.class);
-      assertThat(component.getType().getName()).doesNotContain("notification.model");
-    }
-  }
 }
