@@ -9,7 +9,6 @@ import com.project.product_service.generated.model.ProductRequest;
 import com.project.product_service.generated.model.ProductResponse;
 import com.project.product_service.model.Product;
 import com.project.product_service.repository.ProductRepository;
-import com.project.product_service.search.ProductSearchRepository;
 import com.project.product_service.service.ProductEventPublisher;
 import com.project.product_service.service.ProductService;
 import java.math.BigDecimal;
@@ -30,7 +29,6 @@ public class ProductServiceImpl implements ProductService {
 
   private final ProductRepository productRepository;
   private final ProductEventPublisher eventPublisher;
-  private final ProductSearchRepository productSearchRepository;
   private final ProductMapper productMapper;
   private final ProductAccessValidator productAccessValidator;
   private final CategoryIntegrityValidator categoryIntegrityValidator;

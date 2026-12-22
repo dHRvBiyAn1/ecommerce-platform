@@ -84,29 +84,6 @@ services:
       timeout: 5s
       retries: 5
 
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.5@sha256:b146294881f6bf3961a1d9e952ad5751f68fe0cc816d7e9b8ebf4891fddd9d05
-    container_name: elasticsearch
-    environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
-    ports: ["9200:9200"]
-    volumes:
-      - elasticsearch_data_v9:/usr/share/elasticsearch/data
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-    restart: unless-stopped
-    <<: *shared-network
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 40s
-
   kafka:
     image: confluentinc/cp-kafka:7.9.6@sha256:9e178783dba8cf44cd8b1d260f548a587a21235921957edd4ed7aa7d060b0852
     container_name: kafka
@@ -325,13 +302,10 @@ services:
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
       MONGO_HOST: ${MONGO_HOST}
       MONGO_PORT: ${MONGO_PORT}
-      ELASTICSEARCH_HOST: ${ELASTICSEARCH_HOST}
-      ELASTICSEARCH_PORT: ${ELASTICSEARCH_PORT}
     depends_on:
       mongodb: {condition: service_healthy}
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
-      elasticsearch: {condition: service_healthy}
       config-server: {condition: service_healthy}
       discovery-server: {condition: service_healthy}
     networks:
@@ -681,8 +655,6 @@ secrets:
 volumes:
   postgres_data:
   mongo_data:
-  # Keep the old Elasticsearch 8 volume intact; rebuild search indexes from MongoDB.
-  elasticsearch_data_v9:
   grafana_data:
   tempo_data:
   kafka_data:

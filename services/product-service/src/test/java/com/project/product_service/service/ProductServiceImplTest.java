@@ -29,7 +29,6 @@ import com.project.product_service.model.Product;
 import com.project.product_service.model.ProductApprovalStatus;
 import com.project.product_service.repository.CategoryRepository;
 import com.project.product_service.repository.ProductRepository;
-import com.project.product_service.search.ProductSearchRepository;
 import com.project.product_service.service.impl.ProductServiceImpl;
 import java.math.BigDecimal;
 import java.util.List;
@@ -120,7 +119,6 @@ class ProductServiceImplTest {
         new ProductServiceImpl(
             products,
             mock(ProductEventPublisher.class),
-            mock(ProductSearchRepository.class),
             mock(ProductMapper.class),
             new ProductAccessValidator(),
             new CategoryIntegrityValidator(mock(CategoryRepository.class)));
@@ -434,7 +432,6 @@ class ProductServiceImplTest {
     return new ProductServiceImpl(
         products,
         mock(ProductEventPublisher.class),
-        mock(ProductSearchRepository.class),
         mock(ProductMapper.class),
         new ProductAccessValidator(),
         new CategoryIntegrityValidator(mock(CategoryRepository.class)));
@@ -445,7 +442,6 @@ class ProductServiceImplTest {
     return new ProductServiceImpl(
         products,
         events,
-        mock(ProductSearchRepository.class),
         Mappers.getMapper(ProductMapper.class),
         new ProductAccessValidator(),
         new CategoryIntegrityValidator(categories));

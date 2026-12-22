@@ -13,7 +13,6 @@ import com.project.product_service.model.Product;
 import com.project.product_service.model.ProductApprovalStatus;
 import com.project.product_service.repository.CategoryRepository;
 import com.project.product_service.repository.ProductRepository;
-import com.project.product_service.search.ProductSearchRepository;
 import com.project.product_service.service.ProductEventPublisher;
 import com.project.product_service.service.ProductService;
 import com.project.product_service.service.impl.ProductServiceImpl;
@@ -133,7 +132,6 @@ class ProductMongoIntegrationTest {
       return new ProductServiceImpl(
           products,
           mock(ProductEventPublisher.class),
-          mock(ProductSearchRepository.class),
           Mappers.getMapper(ProductMapper.class),
           new ProductAccessValidator(),
           new CategoryIntegrityValidator(categories));

@@ -128,8 +128,6 @@ jobs:
           bash scripts/smoke-release.test.sh
 
       - name: Verify formatting and the whole reactor
-        env:
-          PRODUCT_ELASTICSEARCH_INTEGRATION: 'true'
         run: ./mvnw -B -ntp -fae clean verify
 
       - name: Verify generated runtime artifact boundaries

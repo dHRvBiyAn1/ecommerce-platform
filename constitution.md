@@ -8,7 +8,7 @@ boundaries; repositories and adapters own storage and external integrations.
 Do not bypass service authorization or move business transactions into controllers.
 
 Services own their data. Use PostgreSQL and the existing Flyway migrations for
-relational data, MongoDB for document aggregates, Elasticsearch for search, Redis
+relational data, MongoDB for document aggregates, Redis
 for caching and revocation, and Kafka for domain events. Introduce storage features
 or dependencies only when the requirement needs them.
 

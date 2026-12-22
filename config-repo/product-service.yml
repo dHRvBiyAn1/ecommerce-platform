@@ -11,17 +11,11 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
       password: ${REDIS_PASSWORD}
-  elasticsearch:
-    uris: http://${ELASTICSEARCH_HOST}:${ELASTICSEARCH_PORT}
   security:
     oauth2:
       resourceserver:
         jwt:
           jwk-set-uri: ${JWK_SET_URI}
-
-elasticsearch:
-  host: ${ELASTICSEARCH_HOST}
-  port: ${ELASTICSEARCH_PORT}
 
 # We override the common ResourceServerSecurityConfig with product-service's own
 # (read endpoints public). Disabled here to avoid duplicate filter chains.
