@@ -297,6 +297,27 @@ class OrderDurabilityTest {
   }
 
   @Test
+  void aStepFinishedByAnotherWorkerJustBeforeTheClaimIsNotRepeated() {
+    Order seenFirst = recoverableOrder();
+    Order finishedMeanwhile = recoverableOrder();
+    finishedMeanwhile
+        .getSagaState()
+        .getOperations()
+        .get(0)
+        .setStatus(SagaState.OperationStatus.COMPLETED);
+    OrderRepository repository = mock(OrderRepository.class);
+    when(repository.findOrdersWithRecoverableSaga(any())).thenReturn(List.of(seenFirst));
+    when(repository.findById("order-1"))
+        .thenReturn(Optional.of(seenFirst), Optional.of(finishedMeanwhile));
+    InventoryClient inventory = mock(InventoryClient.class);
+
+    service(repository, availableProduct(), inventory).recoverOrders();
+
+    verify(inventory, org.mockito.Mockito.never()).reserve(any(), any());
+    verify(repository, org.mockito.Mockito.never()).save(any());
+  }
+
+  @Test
   void completionConflictsConvergeWithoutRepeatingExternalOperation() {
     RepositoryHarness persistence = new RepositoryHarness();
     persistence.persist(recoverableOrder());
