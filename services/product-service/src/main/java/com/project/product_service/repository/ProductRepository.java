@@ -2,12 +2,14 @@ package com.project.product_service.repository;
 
 import com.project.product_service.model.Product;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.Update;
 
 public interface ProductRepository extends MongoRepository<Product, String> {
 
@@ -40,6 +42,11 @@ public interface ProductRepository extends MongoRepository<Product, String> {
   Page<Product> findByPriceBetweenAndActiveTrue(BigDecimal min, BigDecimal max, Pageable pageable);
 
   Optional<Product> findBySku(String sku);
+
+  /** Changes only the stock fields, so it cannot undo a product edit made at the same time. */
+  @Query("{ _id: ?0, $or: [ { stockSyncedAt: null }, { stockSyncedAt: { $lte: ?2 } } ] }")
+  @Update("{ $set: { stockQuantity: ?1, stockSyncedAt: ?2 } }")
+  void syncStock(String id, int available, Instant at);
 
   /**
    * Filter active, approved products by a specific attribute key-value pair. Example: {@code

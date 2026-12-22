@@ -354,6 +354,8 @@ establish a successful live smoke result.
   search; price-range filter; category browse.
 - Inventory: order-owned, idempotent reserve/commit/release lifecycle via
   PostgreSQL row locks; low-stock detection; stock adjustments; events.
+  It owns the stock: product-service copies the available units from its events,
+  so the shop shows what can be sold. Sellers can only see and change their own.
 - Orders: real saga — fetches authoritative price from product-service, reserves
   stock and coupon capacity, persists, emits `OrderEvent.CREATED`, listens for
   `PaymentEvent`, and commits or compensates reservations.

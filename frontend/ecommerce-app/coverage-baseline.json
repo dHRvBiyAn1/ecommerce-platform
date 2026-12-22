@@ -624,7 +624,7 @@
     "src/pages/admin/inventory.tsx": {
       "lines": {
         "covered": 0,
-        "total": 135
+        "total": 121
       },
       "branches": {
         "covered": 0,

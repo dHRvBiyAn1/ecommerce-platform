@@ -43,7 +43,11 @@ public class Product {
 
   private BigDecimal price;
 
+  /** Units customers can buy. Copied from inventory-service, which owns the stock. */
   private Integer stockQuantity;
+
+  /** Time of the inventory event behind {@link #stockQuantity}; older events are ignored. */
+  private java.time.Instant stockSyncedAt;
 
   private List<String> imageUrls; // array of image URLs
 

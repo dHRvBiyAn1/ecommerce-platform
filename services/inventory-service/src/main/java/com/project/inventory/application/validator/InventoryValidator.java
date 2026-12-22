@@ -1,8 +1,10 @@
 package com.project.inventory.application.validator;
 
+import com.project.common.exception.ForbiddenOperationException;
 import com.project.common.exception.ValidationException;
 import com.project.inventory.domain.model.InventoryItem;
 import com.project.inventory.generated.model.InventoryRequest;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +27,13 @@ public class InventoryValidator {
   public void validatePositiveQuantity(int quantity) {
     if (quantity <= 0) {
       throw new ValidationException("Quantity must be positive");
+    }
+  }
+
+  /** A null seller means the caller is an admin. */
+  public void requireOwner(InventoryItem item, UUID sellerId) {
+    if (sellerId != null && !sellerId.equals(item.getSellerId())) {
+      throw new ForbiddenOperationException("You do not own this product");
     }
   }
 

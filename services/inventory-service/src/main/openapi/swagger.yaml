@@ -39,7 +39,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/PageInventoryResponse"
       description: 'Requires a validated JWT. Authorization: inventory:read permission,
-        ADMIN role, or SELLER role.'
+        ADMIN role, or SELLER role. Only admins see the stock of other sellers.'
       parameters:
       - name: page
         in: query
@@ -98,7 +98,7 @@ paths:
           "$ref": "#/components/responses/ValidationError"
         '409':
           "$ref": "#/components/responses/ConflictError"
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.'
+      description: 'Requires a validated JWT. Authorization: ADMIN role only.'
       requestBody:
         required: true
         content:
@@ -164,7 +164,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/InventoryResponseList"
       description: 'Requires a validated JWT. Authorization: ADMIN role or SELLER
-        role.'
+        role. Only admins see the stock of other sellers.'
       security:
       - bearerAuth: []
   "/api/v1/inventory/{id}":
@@ -226,7 +226,8 @@ paths:
           "$ref": "#/components/responses/ValidationError"
         '404':
           "$ref": "#/components/responses/NotFoundError"
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.'
+      description: 'Requires a validated JWT. Authorization: inventory:write permission.
+        Sellers can change only their own products.'
       requestBody:
         required: true
         content:
@@ -297,7 +298,8 @@ paths:
           "$ref": "#/components/responses/ValidationError"
         '404':
           "$ref": "#/components/responses/NotFoundError"
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.'
+      description: 'Requires a validated JWT. Authorization: inventory:write permission.
+        Sellers can change only their own products.'
       parameters:
       - name: productId
         in: path

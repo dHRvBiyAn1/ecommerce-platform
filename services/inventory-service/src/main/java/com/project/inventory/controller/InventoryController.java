@@ -2,6 +2,7 @@ package com.project.inventory.controller;
 
 import com.project.common.constant.Permissions;
 import com.project.common.constant.ServiceScopes;
+import com.project.common.security.CurrentUser;
 import com.project.inventory.application.mapper.InventoryApiMapper;
 import com.project.inventory.application.validator.InventoryValidator;
 import com.project.inventory.generated.api.InventoryApi;
@@ -9,6 +10,7 @@ import com.project.inventory.generated.model.InventoryRequest;
 import com.project.inventory.generated.model.StockReservationRequest;
 import com.project.inventory.service.InventoryService;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -32,7 +34,8 @@ public class InventoryController implements InventoryApi {
   public ResponseEntity<com.project.inventory.generated.model.PageInventoryResponse> listInventory(
       @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
           Pageable pageable) {
-    return ResponseEntity.ok(apiMapper.toApi(inventoryService.getAllInventory(pageable)));
+    return ResponseEntity.ok(
+        apiMapper.toApi(inventoryService.getAllInventory(sellerScope(), pageable)));
   }
 
   @Override
@@ -53,11 +56,11 @@ public class InventoryController implements InventoryApi {
   @PreAuthorize("hasRole('ADMIN') or hasRole('SELLER')")
   public ResponseEntity<List<com.project.inventory.generated.model.InventoryResponse>>
       listLowStockInventory() {
-    return ResponseEntity.ok(inventoryService.getLowStockItems());
+    return ResponseEntity.ok(inventoryService.getLowStockItems(sellerScope()));
   }
 
   @Override
-  @PreAuthorize("hasAuthority('" + Permissions.INVENTORY_WRITE + "')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<com.project.inventory.generated.model.InventoryResponse> createInventory(
       InventoryRequest request) {
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -68,7 +71,7 @@ public class InventoryController implements InventoryApi {
   @PreAuthorize("hasAuthority('" + Permissions.INVENTORY_WRITE + "')")
   public ResponseEntity<com.project.inventory.generated.model.InventoryResponse> updateInventory(
       String id, InventoryRequest request) {
-    return ResponseEntity.ok(inventoryService.updateInventory(id, request));
+    return ResponseEntity.ok(inventoryService.updateInventory(id, request, sellerScope()));
   }
 
   @Override
@@ -83,7 +86,7 @@ public class InventoryController implements InventoryApi {
   public ResponseEntity<com.project.inventory.generated.model.InventoryResponse> addStock(
       String productId, Integer quantity) {
     inventoryValidator.validatePositiveQuantity(quantity);
-    return ResponseEntity.ok(inventoryService.addStock(productId, quantity));
+    return ResponseEntity.ok(inventoryService.addStock(productId, quantity, sellerScope()));
   }
 
   @Override
@@ -129,5 +132,10 @@ public class InventoryController implements InventoryApi {
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Boolean> checkStockAvailability(String productId, Integer quantity) {
     return ResponseEntity.ok(inventoryService.isInStock(productId, quantity));
+  }
+
+  /** Admins see and change all stock (null); everyone else only their own products. */
+  private static UUID sellerScope() {
+    return CurrentUser.isAdmin() ? null : CurrentUser.requireId();
   }
 }

@@ -3,6 +3,7 @@ package com.project.product_service.service;
 import com.project.product_service.generated.model.ProductRequest;
 import com.project.product_service.generated.model.ProductResponse;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -43,6 +44,9 @@ public interface ProductService {
   void deleteProduct(String id, UUID sellerId, boolean isAdmin);
 
   ProductResponse setProductActiveStatus(String id, boolean active, UUID sellerId, boolean isAdmin);
+
+  /** Copies the stock inventory-service reported at the given time. */
+  void syncStock(String id, int available, Instant at);
 
   ProductResponse updateStock(String id, Integer stockQuantity, UUID sellerId, boolean isAdmin);
 

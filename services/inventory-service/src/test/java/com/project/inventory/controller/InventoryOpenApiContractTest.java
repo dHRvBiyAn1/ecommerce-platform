@@ -9,6 +9,7 @@ import com.project.inventory.config.InventoryOpenApiConfiguration;
 import com.project.inventory.generated.mapper.InventoryApiMapperImpl;
 import com.project.inventory.service.InventoryService;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
 import org.springdoc.core.configuration.SpringDocPageableConfiguration;
@@ -81,7 +82,7 @@ class InventoryOpenApiContractTest {
       return new InventoryService() {
         @Override
         public Page<com.project.inventory.generated.model.InventoryResponse> getAllInventory(
-            Pageable pageable) {
+            UUID sellerId, Pageable pageable) {
           throw new UnsupportedOperationException();
         }
 
@@ -97,7 +98,14 @@ class InventoryOpenApiContractTest {
         }
 
         @Override
-        public void createForNewProduct(String productId, String sku, Integer quantity) {}
+        public void createForNewProduct(
+            String productId, String sku, UUID sellerId, Integer quantity) {}
+
+        @Override
+        public void linkSeller(String productId, UUID sellerId) {}
+
+        @Override
+        public void setAvailableStock(String productId, int available) {}
 
         @Override
         public com.project.inventory.generated.model.InventoryResponse createInventory(
@@ -107,7 +115,9 @@ class InventoryOpenApiContractTest {
 
         @Override
         public com.project.inventory.generated.model.InventoryResponse updateInventory(
-            String id, com.project.inventory.generated.model.InventoryRequest request) {
+            String id,
+            com.project.inventory.generated.model.InventoryRequest request,
+            UUID sellerId) {
           throw new UnsupportedOperationException();
         }
 
@@ -136,12 +146,13 @@ class InventoryOpenApiContractTest {
 
         @Override
         public com.project.inventory.generated.model.InventoryResponse addStock(
-            String productId, int quantity) {
+            String productId, int quantity, UUID sellerId) {
           throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<com.project.inventory.generated.model.InventoryResponse> getLowStockItems() {
+        public List<com.project.inventory.generated.model.InventoryResponse> getLowStockItems(
+            UUID sellerId) {
           throw new UnsupportedOperationException();
         }
 

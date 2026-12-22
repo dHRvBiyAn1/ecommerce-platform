@@ -1084,6 +1084,8 @@ components:
           type: integer
           format: int32
           minimum: 0
+          description: Starting stock of a new product. Ignored when a product is
+            updated; use the stock or inventory endpoints instead.
         imageUrls:
           type: array
           items:

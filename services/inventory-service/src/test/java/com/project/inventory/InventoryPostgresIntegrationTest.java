@@ -14,6 +14,7 @@ import com.project.common.constant.Topics;
 import com.project.common.event.InventoryEvent;
 import com.project.common.event.ProductEvent;
 import com.project.common.exception.DuplicateResourceException;
+import com.project.common.exception.ForbiddenOperationException;
 import com.project.common.exception.ValidationException;
 import com.project.inventory.domain.exception.InsufficientStockException;
 import com.project.inventory.generated.model.InventoryRequest;
@@ -23,14 +24,18 @@ import com.project.inventory.repository.StockReservationRepository;
 import com.project.inventory.service.InventoryService;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -157,11 +162,12 @@ class InventoryPostgresIntegrationTest {
     InventoryResponse item = create("product-1", 10);
     service.reserveStock("product-1", 4, "order-1");
 
-    assertThatThrownBy(() -> service.updateInventory(item.getId(), request("product-1", null)))
+    assertThatThrownBy(
+            () -> service.updateInventory(item.getId(), request("product-1", null), null))
         .hasMessageContaining("reserved quantity");
     assertStock("product-1", 10, 4);
 
-    assertThat(service.updateInventory(item.getId(), request("product-1", 4)).getQuantity())
+    assertThat(service.updateInventory(item.getId(), request("product-1", 4), null).getQuantity())
         .isEqualTo(4);
   }
 
@@ -178,9 +184,9 @@ class InventoryPostgresIntegrationTest {
   void listsOnlyLowStockAndAnswersAvailability() {
     create("low", 3);
     create("healthy", 50);
-    service.addStock("healthy", 5);
+    service.addStock("healthy", 5, null);
 
-    assertThat(service.getLowStockItems())
+    assertThat(service.getLowStockItems(null))
         .extracting(InventoryResponse::getProductId)
         .containsExactly("low");
     assertThat(service.isInStock("healthy", 55)).isTrue();
@@ -219,6 +225,54 @@ class InventoryPostgresIntegrationTest {
     verify(kafka, after(1_000).times(1))
         .send(eq(Topics.INVENTORY_EVENTS), eq("new-product"), any(InventoryEvent.class));
     assertStock("new-product", 8, 0);
+  }
+
+  @Test
+  void sellersOnlySeeAndChangeStockOfTheirOwnProducts() {
+    UUID owner = UUID.randomUUID();
+    UUID other = UUID.randomUUID();
+    InventoryResponse item = create("mine", 3);
+    create("unlinked", 3);
+
+    kafka.send(Topics.PRODUCT_EVENTS, "mine", productEvent(ProductEvent.Type.UPDATED, owner, 0));
+    await(() -> service.getAllInventory(owner, Pageable.ofSize(10)).getTotalElements() == 1);
+    assertStock("mine", 3, 0);
+
+    assertThatThrownBy(() -> service.addStock("mine", 1, other))
+        .isInstanceOf(ForbiddenOperationException.class);
+    assertThatThrownBy(() -> service.updateInventory(item.getId(), request("mine", 9), other))
+        .isInstanceOf(ForbiddenOperationException.class);
+    assertThatThrownBy(() -> service.addStock("unlinked", 1, owner))
+        .isInstanceOf(ForbiddenOperationException.class);
+    assertThat(service.getAllInventory(other, Pageable.ofSize(10))).isEmpty();
+    assertThat(service.getLowStockItems(other)).isEmpty();
+    assertThat(service.getLowStockItems(owner)).hasSize(1);
+    assertThat(service.addStock("mine", 1, owner).getQuantity()).isEqualTo(4);
+  }
+
+  @Test
+  void stockSetOnTheProductKeepsReservedUnits() {
+    create("mine", 10);
+    service.reserveStock("mine", 4, "order-1");
+
+    kafka.send(
+        Topics.PRODUCT_EVENTS, "mine", productEvent(ProductEvent.Type.STOCK_CHANGED, null, 2));
+
+    await(() -> service.getByProductId("mine").getAvailableQuantity() == 2);
+    assertStock("mine", 6, 4);
+  }
+
+  private ProductEvent productEvent(ProductEvent.Type type, UUID sellerId, int stock) {
+    return ProductEvent.productEventBuilder()
+        .type(type)
+        .productId("mine")
+        .sellerId(sellerId)
+        .stockQuantity(stock)
+        .build();
+  }
+
+  private void await(BooleanSupplier condition) {
+    Awaitility.await().atMost(Duration.ofSeconds(30)).until(condition::getAsBoolean);
   }
 
   private InventoryResponse create(String productId, int quantity) {

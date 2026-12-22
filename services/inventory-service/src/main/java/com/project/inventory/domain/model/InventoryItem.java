@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -29,6 +30,7 @@ public class InventoryItem {
   @Column(nullable = false, unique = true)
   private String sku;
 
+  private UUID sellerId;
   private int quantity;
   private int reservedQuantity;
   private int lowStockThreshold = 10;

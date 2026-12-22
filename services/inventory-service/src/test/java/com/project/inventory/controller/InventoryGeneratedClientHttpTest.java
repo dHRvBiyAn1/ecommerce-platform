@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -137,7 +138,8 @@ class InventoryGeneratedClientHttpTest {
             eq(
                 new com.project.inventory.generated.model.InventoryRequest()
                     .productId("product-7")
-                    .sku("SKU-7"))))
+                    .sku("SKU-7")),
+            isNull()))
         .thenReturn(domainResponse);
 
     var productLookup = adminApi.getInventoryByProduct("product-7");
@@ -162,7 +164,8 @@ class InventoryGeneratedClientHttpTest {
             "record-42",
             new com.project.inventory.generated.model.InventoryRequest()
                 .productId("product-7")
-                .sku("SKU-7"));
+                .sku("SKU-7"),
+            null);
     verify(inventoryService).deleteInventory("record-42");
   }
 
