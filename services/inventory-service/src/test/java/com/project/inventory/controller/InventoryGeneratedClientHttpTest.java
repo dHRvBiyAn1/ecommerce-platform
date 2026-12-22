@@ -2,6 +2,7 @@ package com.project.inventory.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +70,8 @@ class InventoryGeneratedClientHttpTest {
   private static final String SERVICE_TOKEN = "inventory-service-token";
   private static final String NO_SCOPE_TOKEN = "inventory-no-scope-token";
   private static final String ADMIN_TOKEN = "inventory-admin-token";
+  private static final String SELLER_TOKEN = "inventory-seller-token";
+  private static final UUID SELLER_ID = UUID.fromString("00000000-0000-0000-0000-000000000007");
 
   @Autowired private ServletWebServerApplicationContext serverContext;
 
@@ -110,6 +114,12 @@ class InventoryGeneratedClientHttpTest {
                     .claim("token_type", "user")
                     .claim("roles", List.of("ROLE_ADMIN"))
                     .claim("permissions", List.of("inventory:write"));
+              if (SELLER_TOKEN.equals(token))
+                builder
+                    .subject(SELLER_ID.toString())
+                    .claim("token_type", "user")
+                    .claim("roles", List.of("ROLE_SELLER"))
+                    .claim("permissions", List.of("inventory:read", "inventory:write"));
               return builder.build();
             });
     serviceApi = client(SERVICE_TOKEN);
@@ -167,6 +177,31 @@ class InventoryGeneratedClientHttpTest {
                 .sku("SKU-7"),
             null);
     verify(inventoryService).deleteInventory("record-42");
+  }
+
+  @Test
+  void sellerCallsAreLimitedToTheirOwnProducts() throws Exception {
+    when(inventoryService.getAllInventory(eq(SELLER_ID), any()))
+        .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+    InventoryApi sellerApi = client(SELLER_TOKEN);
+    var request =
+        new com.project.inventory.generated.testclient.model.InventoryRequest()
+            .productId("product-7")
+            .sku("SKU-7");
+
+    sellerApi.listInventory(0, 20, null);
+    sellerApi.listLowStockInventory();
+    sellerApi.addStock("product-7", 3);
+    sellerApi.updateInventory("record-42", request);
+
+    verify(inventoryService).getAllInventory(eq(SELLER_ID), any());
+    verify(inventoryService).getLowStockItems(SELLER_ID);
+    verify(inventoryService).addStock("product-7", 3, SELLER_ID);
+    verify(inventoryService).updateInventory(eq("record-42"), any(), eq(SELLER_ID));
+    assertThat(
+            catchThrowableOfType(() -> sellerApi.createInventory(request), ApiException.class)
+                .getCode())
+        .isEqualTo(HttpStatus.FORBIDDEN.value());
   }
 
   @Test
