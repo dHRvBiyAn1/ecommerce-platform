@@ -8,7 +8,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -96,7 +95,6 @@ public class SampleDataInitializer implements CommandLineRunner {
 
     Payment.PaymentBuilder b =
         Payment.builder()
-            .id(UUID.randomUUID().toString())
             .paymentReference("PAY-SEED-" + s.seq())
             .orderId("ORD-SEED-" + s.seq())
             .orderNumber("ORD-SEED-" + s.seq())

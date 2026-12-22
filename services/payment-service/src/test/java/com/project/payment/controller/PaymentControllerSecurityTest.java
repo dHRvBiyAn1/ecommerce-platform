@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -51,9 +50,6 @@ class PaymentControllerSecurityTest {
   @MockitoBean private PaymentAccessValidator accessValidator;
 
   @MockitoBean private JwtDecoder jwtDecoder;
-
-  @MockitoBean(name = "mongoMappingContext")
-  private MongoMappingContext mongoMappingContext;
 
   @Autowired private org.springframework.security.web.FilterChainProxy securityFilters;
 

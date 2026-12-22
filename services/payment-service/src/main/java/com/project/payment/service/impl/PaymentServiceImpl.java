@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -79,7 +79,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     operation.setStatus("GATEWAY_STARTED");
-    operationRepository.save(operation);
+    operation = operationRepository.save(operation);
     PaymentGateway.IntentResult intent;
     try {
       intent = gateway.createIntent(payment);
@@ -109,7 +109,7 @@ public class PaymentServiceImpl implements PaymentService {
       String type, UUID userId, String key, String orderId, BigDecimal amount, String reason) {
     try {
       PaymentOperation operation =
-          operationRepository.insert(
+          operationRepository.saveAndFlush(
               PaymentOperation.builder()
                   .operation(type)
                   .userId(userId)
@@ -121,7 +121,7 @@ public class PaymentServiceImpl implements PaymentService {
                   .createdAt(LocalDateTime.now())
                   .build());
       return new OperationClaim(operation, true);
-    } catch (DuplicateKeyException exception) {
+    } catch (DataIntegrityViolationException exception) {
       PaymentOperation operation =
           operationRepository
               .findByOperationAndUserIdAndIdempotencyKey(type, userId, key)
@@ -144,7 +144,7 @@ public class PaymentServiceImpl implements PaymentService {
       if (existing != null) return owned(existing, userId, false);
       try {
         Payment inserted =
-            paymentRepository.insert(
+            paymentRepository.saveAndFlush(
                 Payment.builder()
                     .paymentReference(
                         "PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
@@ -163,7 +163,7 @@ public class PaymentServiceImpl implements PaymentService {
                     .updatedAt(LocalDateTime.now())
                     .build());
         return new PaymentChoice(inserted, true);
-      } catch (DuplicateKeyException exception) {
+      } catch (DataIntegrityViolationException exception) {
         existing = paymentRepository.findByOrderId(request.getOrderId()).orElse(null);
         if (existing != null) return owned(existing, userId, false);
       }
@@ -246,7 +246,7 @@ public class PaymentServiceImpl implements PaymentService {
 
   private Payment executeProcess(PaymentOperation operation, Payment processing) {
     operation.setStatus("GATEWAY_STARTED");
-    operationRepository.save(operation);
+    operation = operationRepository.save(operation);
     boolean confirmed;
     try {
       confirmed = gateway.confirm(processing);
@@ -256,8 +256,7 @@ public class PaymentServiceImpl implements PaymentService {
       throw exception;
     }
     operation.setStatus(confirmed ? "GATEWAY_SUCCEEDED" : "GATEWAY_FAILED");
-    operationRepository.save(operation);
-    return finishProcess(operation, confirmed);
+    return finishProcess(operationRepository.save(operation), confirmed);
   }
 
   private Payment resumeProcess(PaymentOperation operation) {
@@ -340,7 +339,7 @@ public class PaymentServiceImpl implements PaymentService {
     WebhookReceipt receipt;
     try {
       receipt =
-          receiptRepository.insert(
+          receiptRepository.saveAndFlush(
               WebhookReceipt.builder()
                   .provider(provider)
                   .eventId(eventId)
@@ -352,7 +351,7 @@ public class PaymentServiceImpl implements PaymentService {
                   .status("RECEIVED")
                   .receivedAt(LocalDateTime.now())
                   .build());
-    } catch (DuplicateKeyException exception) {
+    } catch (DataIntegrityViolationException exception) {
       receipt =
           receiptRepository
               .findByProviderAndEventId(provider, eventId)
@@ -360,7 +359,7 @@ public class PaymentServiceImpl implements PaymentService {
       validateReceipt(receipt, eventType, paymentReference);
     }
     Payment payment = applyReceipt(receipt, webhook, type);
-    completeReceipt(receipt, type, payment);
+    completeReceipt(receiptRepository.save(receipt), type, payment);
     return paymentMapper.toResponse(payment);
   }
 
@@ -391,7 +390,6 @@ public class PaymentServiceImpl implements PaymentService {
       if (receipt.getPayload() == null) receipt.setPayload(transition.payload());
       receipt.setTransitionSequence(transition.transitionSequence());
       receipt.setStatus("APPLIED");
-      receiptRepository.save(receipt);
     }
     return saved;
   }
@@ -430,7 +428,7 @@ public class PaymentServiceImpl implements PaymentService {
       throw exception;
     }
     operation.setStatus("GATEWAY_STARTED");
-    operationRepository.save(operation);
+    operation = operationRepository.save(operation);
     try {
       gateway.refund(claimed, requested.amount(), reason, durableKey);
     } catch (RuntimeException exception) {
@@ -488,6 +486,9 @@ public class PaymentServiceImpl implements PaymentService {
         payment.getRefundedAmount() == null ? BigDecimal.ZERO : payment.getRefundedAmount();
     BigDecimal remaining = payment.getAmount().subtract(refunded);
     BigDecimal amount = requestedAmount == null ? remaining : requestedAmount;
+    if (amount.stripTrailingZeros().scale() > 2) {
+      throw new PaymentException("Refund amount can have at most two decimal places");
+    }
     if (amount.signum() <= 0 || amount.compareTo(remaining) > 0) {
       throw new PaymentException(
           "Refund amount exceeds the remaining refundable amount of " + remaining);
@@ -544,8 +545,7 @@ public class PaymentServiceImpl implements PaymentService {
         claimOperation(type, payment.getUserId(), key, payment.getOrderId(), null, null)
             .operation();
     operation.setPaymentId(payment.getId());
-    operationRepository.save(operation);
-    return operation;
+    return operationRepository.save(operation);
   }
 
   private Payment applyStateOperation(
@@ -573,8 +573,7 @@ public class PaymentServiceImpl implements PaymentService {
     operation.setPayload(transition.payload());
     operation.setTransitionSequence(transition.transitionSequence());
     operation.setStatus("APPLIED");
-    operationRepository.save(operation);
-    finishOperationOutbox(operation);
+    finishOperationOutbox(operationRepository.save(operation));
     return saved;
   }
 
@@ -649,25 +648,23 @@ public class PaymentServiceImpl implements PaymentService {
   private void completeOperation(
       PaymentOperation operation, PaymentEvent.Type type, Payment payment) {
     if (operation.getPayload() == null) {
+      String operationId = operation.getId();
       Payment saved =
           updatePaymentWithRetry(
               payment.getId(),
               current -> {
-                if (stateTransition(current, operation.getId()) == null) {
+                if (stateTransition(current, operationId) == null) {
                   addTransition(
-                      current,
-                      operation.getId(),
-                      stableId("operation", operation.getId(), type.name()),
-                      type);
+                      current, operationId, stableId("operation", operationId, type.name()), type);
                 }
               });
-      Payment.StateTransition transition = requiredStateTransition(saved, operation.getId());
+      Payment.StateTransition transition = requiredStateTransition(saved, operationId);
       operation.setEventType(transition.eventType());
       operation.setOutboxId(transition.outboxId());
       operation.setPayload(transition.payload());
       operation.setTransitionSequence(transition.transitionSequence());
       operation.setStatus("APPLIED");
-      operationRepository.save(operation);
+      operation = operationRepository.save(operation);
     }
     finishOperationOutbox(operation);
   }
@@ -707,9 +704,10 @@ public class PaymentServiceImpl implements PaymentService {
 
   private void insertOutbox(PaymentOutboxEvent event) {
     try {
-      outboxRepository.insert(event);
-    } catch (DuplicateKeyException ignored) {
+      outboxRepository.saveAndFlush(event);
+    } catch (DataIntegrityViolationException exception) {
       // Deterministic ID means an earlier phase already persisted the same immutable snapshot.
+      if (!outboxRepository.existsById(event.getId())) throw exception;
     }
   }
 

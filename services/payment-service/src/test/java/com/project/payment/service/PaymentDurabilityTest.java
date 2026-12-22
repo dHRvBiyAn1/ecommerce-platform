@@ -996,7 +996,7 @@ class PaymentDurabilityTest {
           .thenAnswer(invocation -> synchronizedPaymentByReference(invocation.getArgument(0)));
       when(paymentRepository.findByOrderId(any()))
           .thenAnswer(invocation -> synchronizedPaymentByOrder(invocation.getArgument(0)));
-      when(paymentRepository.insert(any(Payment.class)))
+      when(paymentRepository.saveAndFlush(any(Payment.class)))
           .thenAnswer(invocation -> insertPayment(invocation.getArgument(0)));
       when(paymentRepository.save(any(Payment.class)))
           .thenAnswer(invocation -> savePayment(invocation.getArgument(0)));
@@ -1007,11 +1007,11 @@ class PaymentDurabilityTest {
                       invocation.getArgument(0),
                       invocation.getArgument(1),
                       invocation.getArgument(2)));
-      when(operationRepository.insert(any(PaymentOperation.class)))
+      when(operationRepository.saveAndFlush(any(PaymentOperation.class)))
           .thenAnswer(invocation -> insertOperation(invocation.getArgument(0)));
       when(operationRepository.save(any(PaymentOperation.class)))
           .thenAnswer(invocation -> saveOperation(invocation.getArgument(0)));
-      when(receiptRepository.insert(any(WebhookReceipt.class)))
+      when(receiptRepository.saveAndFlush(any(WebhookReceipt.class)))
           .thenAnswer(invocation -> insertReceipt(invocation.getArgument(0)));
       when(receiptRepository.save(any(WebhookReceipt.class)))
           .thenAnswer(invocation -> saveReceipt(invocation.getArgument(0)));
@@ -1030,7 +1030,7 @@ class PaymentDurabilityTest {
                       .map(receipt -> copy(receipt, WebhookReceipt.class));
                 }
               });
-      when(outboxRepository.insert(any(PaymentOutboxEvent.class)))
+      when(outboxRepository.saveAndFlush(any(PaymentOutboxEvent.class)))
           .thenAnswer(invocation -> insertOutbox(invocation.getArgument(0)));
       when(outboxRepository.findByPublishedAtIsNullAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(
               any()))
@@ -1039,6 +1039,8 @@ class PaymentDurabilityTest {
           .thenAnswer(invocation -> unpublishedOutbox(invocation.getArgument(0)));
       when(outboxRepository.findById(any()))
           .thenAnswer(invocation -> findOutbox(invocation.getArgument(0)));
+      when(outboxRepository.existsById(any()))
+          .thenAnswer(invocation -> findOutbox(invocation.getArgument(0)).isPresent());
       when(outboxRepository.save(any(PaymentOutboxEvent.class)))
           .thenAnswer(invocation -> saveOutbox(invocation.getArgument(0)));
     }
@@ -1112,7 +1114,6 @@ class PaymentDurabilityTest {
         throw new OptimisticLockingFailureException("stale operation version");
       }
       replacement.setVersion(stored.getVersion() + 1);
-      candidate.setVersion(replacement.getVersion());
       operations.replaceAll(
           operation -> operation.getId().equals(replacement.getId()) ? replacement : operation);
       return copy(replacement, PaymentOperation.class);
@@ -1158,7 +1159,6 @@ class PaymentDurabilityTest {
       }
       WebhookReceipt replacement = copy(candidate, WebhookReceipt.class);
       replacement.setVersion(stored.getVersion() + 1);
-      candidate.setVersion(replacement.getVersion());
       receipts.replaceAll(
           receipt -> receipt.getId().equals(replacement.getId()) ? replacement : receipt);
       return copy(replacement, WebhookReceipt.class);

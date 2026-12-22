@@ -1,5 +1,13 @@
 package com.project.payment.model;
 
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -10,34 +18,34 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.annotation.Version;
-import org.springframework.data.mongodb.core.index.Indexed;
-import org.springframework.data.mongodb.core.mapping.Document;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
-@Document(collection = "payments")
+@Entity
+@Table(name = "payments")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Payment {
-  @Id private String id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.UUID)
+  private String id;
 
   @Version private Long version;
 
-  @Indexed(unique = true)
   private String paymentReference;
 
-  @Indexed(unique = true)
   private String orderId;
 
   private String orderNumber;
   private UUID userId;
   private String userEmail;
+
+  @Enumerated(EnumType.STRING)
   private PaymentStatus status;
+
   private String paymentMethod;
   private BigDecimal amount;
 
@@ -50,16 +58,18 @@ public class Payment {
   private int retryCount;
   private String description;
 
-  @CreatedDate private LocalDateTime createdAt;
+  private LocalDateTime createdAt;
 
-  @LastModifiedDate private LocalDateTime updatedAt;
+  private LocalDateTime updatedAt;
 
   private LocalDateTime completedAt;
   private String createOperationId;
   private String activeRefundOperationId;
   private String lastRefundOperationId;
 
-  @Builder.Default private List<StateTransition> stateTransitions = new ArrayList<>();
+  @Builder.Default
+  @JdbcTypeCode(SqlTypes.JSON)
+  private List<StateTransition> stateTransitions = new ArrayList<>();
 
   private String lastWebhookProvider;
   private String lastWebhookEventId;
