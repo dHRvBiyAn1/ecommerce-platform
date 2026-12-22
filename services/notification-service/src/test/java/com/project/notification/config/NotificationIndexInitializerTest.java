@@ -34,13 +34,17 @@ class NotificationIndexInitializerTest {
 
     ArgumentCaptor<Index> notificationIndex = ArgumentCaptor.forClass(Index.class);
     ArgumentCaptor<Index> deliveryIndex = ArgumentCaptor.forClass(Index.class);
-    verify(notificationIndexes, times(1)).createIndex(notificationIndex.capture());
+    verify(notificationIndexes, times(2)).createIndex(notificationIndex.capture());
     verify(deliveryIndexes, times(3)).createIndex(deliveryIndex.capture());
 
-    assertThat(notificationIndex.getValue().getIndexKeys()).containsEntry("sourceEventId", 1);
-    assertThat(notificationIndex.getValue().getIndexOptions())
+    assertThat(notificationIndex.getAllValues().get(0).getIndexKeys())
+        .containsEntry("sourceEventId", 1);
+    assertThat(notificationIndex.getAllValues().get(0).getIndexOptions())
         .containsEntry("unique", true)
         .containsEntry("sparse", true);
+    assertThat(notificationIndex.getAllValues().get(1).getIndexKeys())
+        .containsEntry("userId", 1)
+        .containsEntry("createdAt", -1);
     assertThat(deliveryIndex.getAllValues().get(0).getIndexKeys())
         .containsEntry("notificationId", 1);
     assertThat(deliveryIndex.getAllValues().get(0).getIndexOptions()).containsEntry("unique", true);

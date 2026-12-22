@@ -9,6 +9,9 @@ spring:
       enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:false}
   main:
     keep-alive: true
+  data:
+    mongodb:
+      auto-index-creation: true
   config:
     import: optional:configserver:http://config-server:8888
 

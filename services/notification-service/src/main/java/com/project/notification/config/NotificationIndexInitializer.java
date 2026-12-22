@@ -21,6 +21,10 @@ public class NotificationIndexInitializer {
         .indexOps(Notification.class)
         .createIndex(new Index().on("sourceEventId", Sort.Direction.ASC).unique().sparse());
     mongoTemplate
+        .indexOps(Notification.class)
+        .createIndex(
+            new Index().on("userId", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC));
+    mongoTemplate
         .indexOps(NotificationDelivery.class)
         .createIndex(new Index().on("notificationId", Sort.Direction.ASC).unique());
     mongoTemplate

@@ -72,11 +72,7 @@ export const NotificationsPage: React.FC = () => {
                         {formatDate(n.createdAt)}
                       </span>
                     </div>
-                    <p
-                      className="mt-1 text-sm text-muted-foreground"
-                      // The backend body is rendered HTML for emails. Stripped via DOMPurify in real prod.
-                      dangerouslySetInnerHTML={{ __html: n.body }}
-                    />
+                    <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{n.body}</p>
                     <div className="mt-2 flex items-center gap-2">
                       <Badge variant="outline">{n.category}</Badge>
                       <Badge variant={n.status === "READ" ? "secondary" : "info"}>

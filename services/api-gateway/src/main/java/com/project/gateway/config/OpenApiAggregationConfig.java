@@ -67,7 +67,11 @@ public class OpenApiAggregationConfig implements WebMvcConfigurer {
     }
 
     private static boolean isPublic(String path) {
-      return path.startsWith("/api/auth/") || path.startsWith("/eureka/");
+      return path.startsWith("/api/auth/")
+          || path.startsWith("/oauth2/")
+          || path.startsWith("/login/oauth2/")
+          || path.startsWith("/.well-known/")
+          || path.startsWith("/eureka/");
     }
 
     private static boolean isPublicCatalogRead(HttpServletRequest request) {

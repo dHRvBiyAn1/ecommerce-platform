@@ -1,6 +1,7 @@
 package com.project.cart;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -67,6 +68,18 @@ class CartMongoIntegrationTest {
   @BeforeEach
   void clearCarts() {
     cartRepository.deleteAll();
+  }
+
+  @Test
+  void aCustomerCannotGetTwoCarts() {
+    UUID userId = UUID.randomUUID();
+    cartRepository.save(Cart.builder().userId(userId).items(new java.util.ArrayList<>()).build());
+
+    assertThatThrownBy(
+            () ->
+                cartRepository.save(
+                    Cart.builder().userId(userId).items(new java.util.ArrayList<>()).build()))
+        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
   }
 
   @Test
