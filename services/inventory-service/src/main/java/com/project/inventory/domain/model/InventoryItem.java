@@ -1,39 +1,43 @@
 package com.project.inventory.domain.model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.Map;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.mongodb.core.index.Indexed;
-import org.springframework.data.mongodb.core.mapping.Document;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
-@Document(collection = "inventory")
+@Entity
+@Table(name = "inventory_items")
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
 public class InventoryItem {
-  @Id private String id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.UUID)
+  private String id;
 
-  @Indexed(unique = true)
+  @Column(nullable = false, unique = true)
   private String productId;
 
-  @Indexed private String sku;
+  @Column(nullable = false, unique = true)
+  private String sku;
 
   private int quantity;
   private int reservedQuantity;
-  private Map<String, StockReservation> reservations = new HashMap<>();
   private int lowStockThreshold = 10;
   private String location;
   private LocalDateTime lastRestockedAt;
 
-  @CreatedDate private LocalDateTime createdAt;
+  @CreationTimestamp
+  @Column(updatable = false)
+  private LocalDateTime createdAt;
 
-  @LastModifiedDate private LocalDateTime updatedAt;
+  @UpdateTimestamp private LocalDateTime updatedAt;
 }

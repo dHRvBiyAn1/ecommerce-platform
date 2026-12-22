@@ -45,6 +45,27 @@ services:
       timeout: 5s
       retries: 5
 
+  # Postgres only creates its first database, and only on an empty volume.
+  postgres-init:
+    image: postgres:17-alpine@sha256:979c4379dd698aba0b890599a6104e082035f98ef31d9b9291ec22f2b13059ca
+    container_name: postgres-init
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: ${APP_DB_USER}
+      PGPASSWORD: ${APP_DB_PASSWORD}
+      PGDATABASE: ${APP_DB_NAME}
+    depends_on:
+      postgres: {condition: service_healthy}
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        for db in inventory_db; do
+          psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$$db'" | grep -q 1 || createdb "$$db"
+        done
+    <<: *shared-network
+
   mongodb:
     image: mongo:7.0@sha256:4b5bf3c2bb7516164f6dcb44acce4fdcb428abfe5771a1128304a0f34ab9ff7c
     container_name: mongodb
@@ -332,13 +353,12 @@ services:
       <<: *svc-common-env
       PORT: 8083
       SPRING_THREADS_VIRTUAL_ENABLED: ${INVENTORY_SERVICE_VIRTUAL_THREADS:-${SPRING_THREADS_VIRTUAL_ENABLED:-false}}
-      MONGO_ROOT_USER: ${MONGO_ROOT_USER}
-      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
-      MONGO_HOST: ${MONGO_HOST}
-      MONGO_PORT: ${MONGO_PORT}
+      APP_DB_USER: ${APP_DB_USER}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
     depends_on:
-      mongodb: {condition: service_healthy}
-      redis: {condition: service_healthy}
+      postgres-init: {condition: service_completed_successfully}
       kafka: {condition: service_healthy}
       config-server: {condition: service_healthy}
       discovery-server: {condition: service_healthy}

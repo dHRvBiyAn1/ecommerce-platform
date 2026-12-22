@@ -15,6 +15,9 @@ public interface InventoryService {
 
   InventoryResponse createInventory(InventoryRequest request);
 
+  /** Does nothing when the product already has a stock record. */
+  void createForNewProduct(String productId, String sku, Integer quantity);
+
   InventoryResponse updateInventory(String id, InventoryRequest request);
 
   void deleteInventory(String id);

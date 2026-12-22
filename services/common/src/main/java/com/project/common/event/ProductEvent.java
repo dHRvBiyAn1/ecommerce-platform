@@ -33,4 +33,5 @@ public class ProductEvent extends BaseEvent {
   private String sku;
   private String name;
   private UUID sellerId;
+  private Integer stockQuantity;
 }

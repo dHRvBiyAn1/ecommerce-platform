@@ -97,6 +97,9 @@ class InventoryOpenApiContractTest {
         }
 
         @Override
+        public void createForNewProduct(String productId, String sku, Integer quantity) {}
+
+        @Override
         public com.project.inventory.generated.model.InventoryResponse createInventory(
             com.project.inventory.generated.model.InventoryRequest request) {
           throw new UnsupportedOperationException();

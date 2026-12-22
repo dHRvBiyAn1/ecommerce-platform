@@ -73,6 +73,7 @@ public class ProductEventPublisher {
             .sku(p.getSku())
             .name(p.getName())
             .sellerId(p.getSellerId())
+            .stockQuantity(p.getStockQuantity())
             .build();
     kafkaTemplate
         .send(Topics.PRODUCT_EVENTS, p.getId(), event)

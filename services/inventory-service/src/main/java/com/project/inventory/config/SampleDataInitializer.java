@@ -44,8 +44,6 @@ public class SampleDataInitializer implements CommandLineRunner {
       item.setReservedQuantity(0);
       item.setLowStockThreshold(5);
       item.setLocation("WH-IN-MUM-01");
-      item.setCreatedAt(LocalDateTime.now());
-      item.setUpdatedAt(LocalDateTime.now());
       if (qty > 0) item.setLastRestockedAt(LocalDateTime.now());
       inventoryRepository.save(item);
     }
