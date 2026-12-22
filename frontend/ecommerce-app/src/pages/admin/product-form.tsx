@@ -187,7 +187,16 @@ export const AdminProductFormPage: React.FC = () => {
                 <Input type="number" step="0.01" {...register("price")} />
               </Field>
               <Field label="Stock" error={errors.stockQuantity?.message}>
-                <Input type="number" {...register("stockQuantity")} />
+                <Input type="number" {...register("stockQuantity")} readOnly={isEdit} />
+                {isEdit && (
+                  <p className="text-xs text-muted-foreground">
+                    Change stock on the{" "}
+                    <Link to="/admin/inventory" className="underline hover:text-accent">
+                      Inventory page
+                    </Link>
+                    .
+                  </p>
+                )}
               </Field>
               <Field
                 label="Description"

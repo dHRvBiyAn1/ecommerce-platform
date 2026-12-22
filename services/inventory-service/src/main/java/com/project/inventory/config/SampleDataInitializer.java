@@ -1,9 +1,9 @@
 package com.project.inventory.config;
 
 import com.project.common.sampledata.SampleIds;
-import com.project.inventory.domain.model.InventoryItem;
+import com.project.inventory.generated.model.InventoryRequest;
 import com.project.inventory.repository.InventoryRepository;
-import java.time.LocalDateTime;
+import com.project.inventory.service.InventoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class SampleDataInitializer implements CommandLineRunner {
 
   private final InventoryRepository inventoryRepository;
+  private final InventoryService inventoryService;
 
   @Value("${seed.enabled:false}")
   private boolean seedEnabled;
@@ -37,15 +38,14 @@ public class SampleDataInitializer implements CommandLineRunner {
     int i = 0;
     for (var p : SampleIds.PRODUCTS) {
       int qty = quantityFor(i++);
-      InventoryItem item = new InventoryItem();
-      item.setProductId(p.id());
-      item.setSku(p.sku());
-      item.setQuantity(qty);
-      item.setReservedQuantity(0);
-      item.setLowStockThreshold(5);
-      item.setLocation("WH-IN-MUM-01");
-      if (qty > 0) item.setLastRestockedAt(LocalDateTime.now());
-      inventoryRepository.save(item);
+      inventoryService.createInventory(
+          new InventoryRequest()
+              .productId(p.id())
+              .sku(p.sku())
+              .quantity(qty)
+              .lowStockThreshold(5)
+              .location("WH-IN-MUM-01"));
+      inventoryService.linkSeller(p.id(), p.sellerId());
     }
     log.info("Seeded {} inventory items", SampleIds.PRODUCTS.size());
   }

@@ -2061,7 +2061,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/inventory_PageInventoryResponse'
-      description: 'Requires a validated JWT. Authorization: inventory:read permission, ADMIN role, or SELLER role.'
+      description: 'Requires a validated JWT. Authorization: inventory:read permission, ADMIN role, or SELLER role. Only admins see the stock of other sellers.'
       parameters:
       - name: page
         in: query
@@ -2120,7 +2120,7 @@ paths:
           $ref: '#/components/responses/inventory_ValidationError'
         '409':
           $ref: '#/components/responses/inventory_ConflictError'
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.'
+      description: 'Requires a validated JWT. Authorization: ADMIN role only.'
       requestBody:
         required: true
         content:
@@ -2156,7 +2156,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/inventory_InventoryResponseList'
-      description: 'Requires a validated JWT. Authorization: ADMIN role or SELLER role.'
+      description: 'Requires a validated JWT. Authorization: ADMIN role or SELLER role. Only admins see the stock of other sellers.'
       security:
       - inventory_bearerAuth: []
     servers:
@@ -2262,7 +2262,7 @@ paths:
           $ref: '#/components/responses/inventory_ValidationError'
         '404':
           $ref: '#/components/responses/inventory_NotFoundError'
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.'
+      description: 'Requires a validated JWT. Authorization: inventory:write permission. Sellers can change only their own products.'
       requestBody:
         required: true
         content:
@@ -2338,7 +2338,7 @@ paths:
           $ref: '#/components/responses/inventory_ValidationError'
         '404':
           $ref: '#/components/responses/inventory_NotFoundError'
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.'
+      description: 'Requires a validated JWT. Authorization: inventory:write permission. Sellers can change only their own products.'
       parameters:
       - name: productId
         in: path
@@ -6969,6 +6969,7 @@ components:
           type: integer
           format: int32
           minimum: 0
+          description: Starting stock of a new product. Ignored when a product is updated; use the stock or inventory endpoints instead.
         imageUrls:
           type: array
           items:

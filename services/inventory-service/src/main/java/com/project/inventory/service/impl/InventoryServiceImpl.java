@@ -18,6 +18,7 @@ import com.project.inventory.repository.StockReservationRepository;
 import com.project.inventory.service.InventoryService;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,8 +43,12 @@ public class InventoryServiceImpl implements InventoryService {
   private final InventoryValidator inventoryValidator;
 
   @Override
-  public Page<InventoryResponse> getAllInventory(Pageable pageable) {
-    return inventoryRepository.findAll(pageable).map(inventoryMapper::toResponse);
+  public Page<InventoryResponse> getAllInventory(UUID sellerId, Pageable pageable) {
+    Page<InventoryItem> items =
+        sellerId == null
+            ? inventoryRepository.findAll(pageable)
+            : inventoryRepository.findBySellerId(sellerId, pageable);
+    return items.map(inventoryMapper::toResponse);
   }
 
   @Override
@@ -65,6 +70,10 @@ public class InventoryServiceImpl implements InventoryService {
   @Override
   @Transactional
   public InventoryResponse createInventory(InventoryRequest request) {
+    return create(request, null);
+  }
+
+  private InventoryResponse create(InventoryRequest request, UUID sellerId) {
     if (inventoryRepository.findByProductId(request.getProductId()).isPresent()) {
       throw new DuplicateResourceException(
           "Inventory exists for product " + request.getProductId());
@@ -74,6 +83,7 @@ public class InventoryServiceImpl implements InventoryService {
     }
     InventoryItem item = new InventoryItem();
     item.setProductId(request.getProductId());
+    item.setSellerId(sellerId);
     applyRequest(item, request);
     item = saveUnique(item);
     publish(InventoryEvent.Type.INVENTORY_CREATED, item, item.getQuantity(), null);
@@ -82,16 +92,40 @@ public class InventoryServiceImpl implements InventoryService {
 
   @Override
   @Transactional
-  public void createForNewProduct(String productId, String sku, Integer quantity) {
+  public void createForNewProduct(String productId, String sku, UUID sellerId, Integer quantity) {
     if (inventoryRepository.findByProductId(productId).isPresent()) return;
-    createInventory(
-        new InventoryRequest().productId(productId).sku(sku).quantity(valueOrZero(quantity)));
+    create(
+        new InventoryRequest().productId(productId).sku(sku).quantity(valueOrZero(quantity)),
+        sellerId);
   }
 
   @Override
   @Transactional
-  public InventoryResponse updateInventory(String id, InventoryRequest request) {
+  public void linkSeller(String productId, UUID sellerId) {
+    inventoryRepository
+        .findByProductIdForUpdate(productId)
+        .ifPresent(
+            item -> {
+              item.setSellerId(sellerId);
+              publish(InventoryEvent.Type.INVENTORY_UPDATED, item, 0, null);
+            });
+  }
+
+  @Override
+  @Transactional
+  public void setAvailableStock(String productId, int available) {
+    InventoryItem item = lockByProductId(productId);
+    int delta = item.getReservedQuantity() + available - item.getQuantity();
+    item.setQuantity(item.getQuantity() + delta);
+    if (delta > 0) item.setLastRestockedAt(LocalDateTime.now());
+    saved(item, InventoryEvent.Type.INVENTORY_UPDATED, delta, null);
+  }
+
+  @Override
+  @Transactional
+  public InventoryResponse updateInventory(String id, InventoryRequest request, UUID sellerId) {
     InventoryItem item = lockById(id);
+    inventoryValidator.requireOwner(item, sellerId);
     inventoryValidator.validateUpdate(item, request);
     int delta = valueOrZero(request.getQuantity()) - item.getQuantity();
     applyRequest(item, request);
@@ -165,9 +199,10 @@ public class InventoryServiceImpl implements InventoryService {
 
   @Override
   @Transactional
-  public InventoryResponse addStock(String productId, int quantity) {
+  public InventoryResponse addStock(String productId, int quantity, UUID sellerId) {
     inventoryValidator.validatePositiveQuantity(quantity);
     InventoryItem item = lockByProductId(productId);
+    inventoryValidator.requireOwner(item, sellerId);
     item.setQuantity(item.getQuantity() + quantity);
     item.setLastRestockedAt(LocalDateTime.now());
     InventoryResponse response = saved(item, InventoryEvent.Type.STOCK_ADDED, quantity, null);
@@ -178,8 +213,11 @@ public class InventoryServiceImpl implements InventoryService {
   }
 
   @Override
-  public List<InventoryResponse> getLowStockItems() {
-    return inventoryRepository.findLowStock().stream().map(inventoryMapper::toResponse).toList();
+  public List<InventoryResponse> getLowStockItems(UUID sellerId) {
+    return inventoryRepository.findLowStock().stream()
+        .filter(item -> sellerId == null || sellerId.equals(item.getSellerId()))
+        .map(inventoryMapper::toResponse)
+        .toList();
   }
 
   @Override

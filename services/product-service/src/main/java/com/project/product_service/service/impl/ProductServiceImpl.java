@@ -12,6 +12,7 @@ import com.project.product_service.repository.ProductRepository;
 import com.project.product_service.service.ProductEventPublisher;
 import com.project.product_service.service.ProductService;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -142,7 +143,7 @@ public class ProductServiceImpl implements ProductService {
     product.setDescription(request.getDescription());
     product.setCategoryId(request.getCategoryId());
     product.setPrice(request.getPrice());
-    product.setStockQuantity(request.getStockQuantity());
+    // Stock is not changed here: a form opened before a sale would bring sold units back.
     if (request.getImageUrls() != null) {
       product.setImageUrls(request.getImageUrls());
     }
@@ -228,6 +229,12 @@ public class ProductServiceImpl implements ProductService {
     if (active) eventPublisher.publishActivated(product);
     else eventPublisher.publishDeactivated(product);
     return productMapper.toResponse(product);
+  }
+
+  @Override
+  @CacheEvict(value = "products", key = "#id")
+  public void syncStock(String id, int available, Instant at) {
+    productRepository.syncStock(id, available, at);
   }
 
   @Override

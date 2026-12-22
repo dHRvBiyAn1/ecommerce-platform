@@ -17,6 +17,7 @@ import com.project.product_service.service.ProductEventPublisher;
 import com.project.product_service.service.ProductService;
 import com.project.product_service.service.impl.ProductServiceImpl;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,6 +123,24 @@ class ProductMongoIntegrationTest {
         .extracting(Product::getStockQuantity)
         .isEqualTo(7);
     assertThat(productService.getProduct(productId).getStockQuantity()).isEqualTo(7);
+  }
+
+  @Test
+  void inventoryStockReachesTheShopAndOlderEventsAreIgnored() {
+    Product product = new Product();
+    product.setSku("STOCK-1");
+    product.setName("Desk");
+    product.setStockQuantity(0);
+    product.setApprovalStatus(ProductApprovalStatus.APPROVED);
+    String id = products.save(product).getId();
+    assertThat(productService.getProduct(id).getStockQuantity()).isZero();
+    Instant now = Instant.now();
+
+    productService.syncStock(id, 8, now);
+    assertThat(productService.getProduct(id).getStockQuantity()).isEqualTo(8);
+
+    productService.syncStock(id, 3, now.minusSeconds(1));
+    assertThat(productService.getProduct(id).getStockQuantity()).isEqualTo(8);
   }
 
   @TestConfiguration(proxyBeanMethods = false)
