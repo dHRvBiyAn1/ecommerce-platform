@@ -154,8 +154,8 @@ verification instructions are in [Agents.md](Agents.md).
   discovery. The migration and rollout guide is in
   [Java 21 migration](docs/java21-migration.md) and
   [Spring Boot 4 dependency migration](docs/spring-boot4-migration.md).
-- PostgreSQL with Flyway owns authentication and coupon records. MongoDB stores
-  catalog, inventory, cart, order, payment, and notification documents; product
+- PostgreSQL with Flyway owns authentication, coupon and inventory records. MongoDB stores
+  catalog, cart, order, payment, and notification documents; product
   search uses a MongoDB text index. Redis supports token
   revocation and caching; Kafka carries domain events. Order/payment idempotency
   is persisted with their durable Mongo workflows.
@@ -352,10 +352,10 @@ establish a successful live smoke result.
 - Auth: register (always `ROLE_CUSTOMER`), login (password & refresh), logout,
   change-password (authenticated), JWKS, social login (Google/GitHub when
   configured), bootstrap admin from env vars.
-- Products: full catalog CRUD with seller-scoped writes; ES-backed search with
-  Mongo fallback; price-range filter; category browse.
+- Products: full catalog CRUD with seller-scoped writes; MongoDB text
+  search; price-range filter; category browse.
 - Inventory: order-owned, idempotent reserve/commit/release lifecycle via
-  atomic Mongo updates; low-stock detection; stock adjustments; events.
+  PostgreSQL row locks; low-stock detection; stock adjustments; events.
 - Orders: real saga — fetches authoritative price from product-service, reserves
   stock and coupon capacity, persists, emits `OrderEvent.CREATED`, listens for
   `PaymentEvent`, and commits or compensates reservations.
