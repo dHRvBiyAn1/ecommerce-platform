@@ -25,6 +25,19 @@ class ClientFallbackFactoryTest {
   }
 
   @Test
+  void aMissingProductIsNotReportedAsAnOutage() {
+    var request =
+        feign.Request.create(
+            feign.Request.HttpMethod.GET, "/products/1", java.util.Map.of(), null, null, null);
+    var notFound = new feign.FeignException.NotFound("missing", request, null, null);
+    ProductClient fallback =
+        new ProductClientFallbackFactory().create(new RuntimeException(notFound));
+
+    assertThatThrownBy(() -> fallback.getProduct("product-1"))
+        .isInstanceOf(com.project.common.exception.ResourceNotFoundException.class);
+  }
+
+  @Test
   void inventoryOutageFailsReservationCommitAndReleaseOperations() {
     InventoryClient fallback =
         new InventoryClientFallbackFactory()
