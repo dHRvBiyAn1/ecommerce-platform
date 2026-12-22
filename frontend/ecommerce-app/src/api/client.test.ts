@@ -34,3 +34,14 @@ describe("API base URL", () => {
     await expect(listCategories()).resolves.toEqual([{ id: "category-2", name: "Clothing" }]);
   });
 });
+
+it("keeps the user signed in when the server says 403", async () => {
+  const { useAuthStore } = await import("@/stores/auth");
+  const { default: client } = await import("@/api/client");
+  useAuthStore.getState().setAccessToken("token");
+  server.use(http.get("*/admin/users", () =>
+    HttpResponse.json({ message: "Access denied" }, { status: 403 })));
+
+  await expect(client.get("/admin/users")).rejects.toThrow("Access denied");
+  expect(useAuthStore.getState().accessToken).toBe("token");
+});

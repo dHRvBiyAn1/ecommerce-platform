@@ -182,6 +182,46 @@ class ProductServiceImplTest {
   }
 
   @Test
+  void hiddenProductIsReadableByItsOwnerAndAdminsOnly() {
+    ProductRepository products = mock(ProductRepository.class);
+    ProductServiceImpl service =
+        serviceWithRealMapper(products, mock(ProductEventPublisher.class), activeCategories());
+    UUID owner = UUID.randomUUID();
+    Product pending = product("pending", owner);
+    pending.setActive(false);
+    pending.setApprovalStatus(ProductApprovalStatus.PENDING);
+    when(products.findById("pending")).thenReturn(Optional.of(pending));
+
+    assertEquals("pending", service.getProduct("pending", owner, false).getId());
+    assertEquals("pending", service.getProduct("pending", UUID.randomUUID(), true).getId());
+    assertThrows(
+        ResourceNotFoundException.class,
+        () -> service.getProduct("pending", UUID.randomUUID(), false));
+  }
+
+  @Test
+  void sellerEditSavesImagesAndSendsARejectedProductBackToReview() {
+    ProductRepository products = savingRepository();
+    ProductServiceImpl service =
+        serviceWithRealMapper(products, mock(ProductEventPublisher.class), activeCategories());
+    UUID owner = UUID.randomUUID();
+    Product rejected = product("product-1", owner);
+    rejected.setApprovalStatus(ProductApprovalStatus.REJECTED);
+    rejected.setRejectionReason("Blurry photo");
+    when(products.findById("product-1")).thenReturn(Optional.of(rejected));
+    ProductRequest edit = request("SKU-1", owner, null);
+    edit.setImageUrls(List.of("https://example.test/sharp.png"));
+
+    service.updateProduct("product-1", edit, false);
+    edit.setImageUrls(null); // a client that leaves images out must not wipe them
+    service.updateProduct("product-1", edit, false);
+
+    assertEquals(List.of("https://example.test/sharp.png"), rejected.getImageUrls());
+    assertEquals(ProductApprovalStatus.PENDING, rejected.getApprovalStatus());
+    assertNull(rejected.getRejectionReason());
+  }
+
+  @Test
   void sellerCreatePersistsPendingProductWithEmptyAttributesAndPublishesCreated() {
     ProductRepository products = savingRepository();
     ProductEventPublisher events = mock(ProductEventPublisher.class);

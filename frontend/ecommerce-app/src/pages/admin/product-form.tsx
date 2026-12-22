@@ -108,13 +108,17 @@ export const AdminProductFormPage: React.FC = () => {
   const update = useMutation({
     mutationFn: (v: Values) => {
       const { imageUrl, ...rest } = v;
+      // The form edits the first image only; keep the others.
+      const others = existing.data?.imageUrls?.slice(1) ?? [];
       return updateProduct(id!, {
         ...rest,
-        imageUrls: imageUrl ? [imageUrl] : [],
+        imageUrls: imageUrl ? [imageUrl, ...others] : others,
       });
     },
     onSuccess: () => {
       toast.success("Product updated");
+      qc.invalidateQueries({ queryKey: ["product", id] });
+      qc.invalidateQueries({ queryKey: ["admin", "product-approvals"] });
       qc.invalidateQueries({ queryKey: ["admin", "my-products"] });
       navigate("/admin/products", { replace: true });
     },
@@ -124,6 +128,11 @@ export const AdminProductFormPage: React.FC = () => {
   const sku = watch("sku");
   const name = watch("name");
   const imageUrl = watch("imageUrl");
+
+  if (existing.isLoading) return <Spinner />;
+  if (existing.isError) {
+    return <p className="text-sm text-destructive">Could not open this product: {existing.error.message}</p>;
+  }
 
   return (
     <div className="space-y-8">
@@ -148,12 +157,13 @@ export const AdminProductFormPage: React.FC = () => {
           <CardContent className="space-y-5 p-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="SKU" error={errors.sku?.message}>
-                <Input {...register("sku")} placeholder="ABC-001" />
+                <Input {...register("sku")} placeholder="ABC-001" readOnly={isEdit} />
               </Field>
               <Field label="Category" error={errors.categoryId?.message}>
                 <Select
                   value={watch("categoryId") || undefined}
-                  onValueChange={(v) => setValue("categoryId", v)}
+                  // Radix reports "" while the category list is still loading.
+                  onValueChange={(v) => v && setValue("categoryId", v, { shouldValidate: true })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Choose…" />

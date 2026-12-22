@@ -53,8 +53,8 @@
     },
     "src/api/client.ts": {
       "lines": {
-        "covered": 21,
-        "total": 94
+        "covered": 43,
+        "total": 90
       },
       "branches": {
         "covered": 0,
@@ -634,7 +634,7 @@
     "src/pages/admin/orders.tsx": {
       "lines": {
         "covered": 0,
-        "total": 144
+        "total": 140
       },
       "branches": {
         "covered": 0,
