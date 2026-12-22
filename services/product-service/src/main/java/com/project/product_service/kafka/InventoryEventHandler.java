@@ -23,7 +23,7 @@ public class InventoryEventHandler {
       topics = Topics.INVENTORY_EVENTS,
       containerFactory = "kafkaListenerContainerFactory")
   public void handle(InventoryEvent event) {
-    if (event == null || event.getProductId() == null) return;
+    if (event == null) return;
     int available =
         event.getType() == InventoryEvent.Type.INVENTORY_DELETED ? 0 : event.getAvailableQuantity();
     productService.syncStock(event.getProductId(), available, event.getTimestamp());
