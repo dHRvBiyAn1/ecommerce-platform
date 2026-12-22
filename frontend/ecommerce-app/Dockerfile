@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 WORKDIR /app
 
@@ -42,7 +42,8 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    location /assets/ {
+    # Built files have a hash in their name, so a new version has a new name.
+    location ~ "-[A-Z0-9]{8}\.(js|css)$" {
         try_files $uri =404;
         expires 1y;
         add_header Cache-Control "public, immutable";

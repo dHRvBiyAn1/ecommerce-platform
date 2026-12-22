@@ -1,13 +1,10 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import type { Product, CartItem } from "@/api/types";
-import { useAuthStore } from "./auth";
+import { computed } from "@angular/core";
 import * as cartApi from "@/api/cart";
+import type { Cart, CartItem, Product } from "@/api/types";
+import { persisted } from "@/lib/persisted";
+import { auth } from "./auth";
 
-/**
- * Cart store that mirrors the server-side cart for authenticated users
- * and uses local storage for guests.
- */
+/** The bag: a copy of the server cart when signed in, only local for guests. */
 export interface CartLine {
   productId: string;
   sku: string;
@@ -29,22 +26,26 @@ export const createPendingAttempt = (orderId?: string, paymentId?: string): Pend
   paymentId,
 });
 
-interface CartState {
-  lines: CartLine[];
-  couponCode: string | null;
-  discountAmount: number;
-  pendingAttempt: PendingCheckoutAttempt | null;
-  setPendingAttempt: (attempt: PendingCheckoutAttempt | null) => void;
-  add: (product: Product, quantity?: number) => Promise<void>;
-  setQuantity: (productId: string, quantity: number) => Promise<void>;
-  remove: (productId: string) => Promise<void>;
-  clear: () => Promise<void>;
-  fetch: () => Promise<void>;
-  applyCoupon: (code: string) => Promise<void>;
-  removeCoupon: () => Promise<void>;
-  totalItems: () => number;
-  subtotal: () => number;
-}
+const FREE_SHIPPING = 499;
+const SHIPPING_COST = 49;
+const TAX_RATE = 0.18;
+
+const EMPTY = {
+  lines: [] as CartLine[],
+  couponCode: null as string | null,
+  discountAmount: 0,
+  pendingAttempt: null as PendingCheckoutAttempt | null,
+};
+
+const { state, patch } = persisted("ecom-cart-v2", EMPTY, ({ lines, pendingAttempt }) => ({
+  lines,
+  // The client secret is never written to storage.
+  pendingAttempt: pendingAttempt && {
+    idempotencyKey: pendingAttempt.idempotencyKey,
+    orderId: pendingAttempt.orderId,
+    paymentId: pendingAttempt.paymentId,
+  },
+}));
 
 const mapItem = (item: CartItem): CartLine => ({
   productId: item.productId,
@@ -54,168 +55,95 @@ const mapItem = (item: CartItem): CartLine => ({
   quantity: item.quantity,
 });
 
-export const useCart = create<CartState>()(
-  persist(
-    (set, get) => ({
-      lines: [],
-      couponCode: null,
-      discountAmount: 0,
-      pendingAttempt: null,
-      setPendingAttempt: (pendingAttempt) => set({ pendingAttempt }),
+const load = (server: Cart) =>
+  patch({
+    lines: server.items?.map(mapItem) ?? [],
+    couponCode: server.appliedCouponCode ?? null,
+    discountAmount: server.appliedDiscountAmount ?? 0,
+  });
 
-      fetch: async () => {
-        if (!useAuthStore.getState().isAuthenticated()) return;
-        try {
-          const cart = await cartApi.getCart();
-          set({ 
-            lines: cart.items?.map(mapItem) ?? [], 
-            couponCode: cart.appliedCouponCode ?? null, 
-            discountAmount: cart.appliedDiscountAmount ?? 0 
-          });
-        } catch (err) {
-          console.error("Failed to fetch cart", err);
-        }
-      },
+const lines = (): CartLine[] => (Array.isArray(state().lines) ? state().lines : []);
 
-      add: async (product, quantity = 1) => {
-        const isAuthed = useAuthStore.getState().isAuthenticated();
-        
-        if (isAuthed) {
-          try {
-            const cart = await cartApi.addItem({
-              productId: product.id,
-              sku: product.sku,
-              productName: product.name,
-              imageUrl: product.imageUrls?.[0] ?? null,
-              unitPrice: product.price,
-              quantity,
-            });
-            set({ 
-              lines: cart.items?.map(mapItem) ?? [],
-              couponCode: cart.appliedCouponCode ?? null,
-              discountAmount: cart.appliedDiscountAmount ?? 0
-            });
-          } catch (err) {
-            console.error("Failed to add to server cart", err);
-            throw err;
-          }
-        } else {
-          const lines = [...get().lines];
-          const existing = lines.findIndex((l) => l.productId === product.id);
-          if (existing >= 0) {
-            lines[existing] = {
-              ...lines[existing],
-              quantity: lines[existing].quantity + quantity,
-            };
-          } else {
-            lines.push({
-              productId: product.id,
-              sku: product.sku,
-              name: product.name,
-              price: product.price,
-              quantity,
-            });
-          }
-          set({ lines });
-        }
-      },
+/** What the bag costs, for display. The order service works out the real amounts. */
+const totals = computed(() => {
+  const subtotal = lines().reduce((sum, l) => sum + (l.price || 0) * (l.quantity || 0), 0);
+  const tax = subtotal * TAX_RATE;
+  const shipping = subtotal >= FREE_SHIPPING ? 0 : SHIPPING_COST;
+  const discount = state().discountAmount || 0;
+  return { subtotal, tax, shipping, discount, total: Math.max(0, subtotal + tax + shipping - discount) };
+});
 
-      setQuantity: async (productId, quantity) => {
-        if (useAuthStore.getState().isAuthenticated()) {
-          try {
-            const cart = await cartApi.updateQuantity(productId, quantity);
-            set({ 
-              lines: cart.items?.map(mapItem) ?? [],
-              couponCode: cart.appliedCouponCode ?? null,
-              discountAmount: cart.appliedDiscountAmount ?? 0
-            });
-          } catch (err) {
-            console.error("Failed to update quantity", err);
-            throw err;
-          }
-        } else {
-          if (quantity <= 0) return get().remove(productId);
-          set({
-            lines: get().lines.map((l) =>
-              l.productId === productId ? { ...l, quantity } : l,
-            ),
-          });
-        }
-      },
+export const cart = {
+  lines,
+  couponCode: () => state().couponCode,
+  pendingAttempt: () => state().pendingAttempt,
+  setPendingAttempt: (pendingAttempt: PendingCheckoutAttempt | null) => patch({ pendingAttempt }),
+  totalItems: () => lines().reduce((sum, l) => sum + (l.quantity || 0), 0),
+  totals,
 
-      remove: async (productId) => {
-        if (useAuthStore.getState().isAuthenticated()) {
-          try {
-            const cart = await cartApi.removeItem(productId);
-            set({ 
-              lines: cart.items?.map(mapItem) ?? [],
-              couponCode: cart.appliedCouponCode ?? null,
-              discountAmount: cart.appliedDiscountAmount ?? 0
-            });
-          } catch (err) {
-            console.error("Failed to remove item", err);
-            throw err;
-          }
-        } else {
-          set({ lines: get().lines.filter((l) => l.productId !== productId) });
-        }
-      },
+  async fetch(): Promise<void> {
+    if (!auth.isAuthenticated()) return;
+    try {
+      load(await cartApi.getCart());
+    } catch (err) {
+      console.error("Failed to fetch cart", err);
+    }
+  },
 
-      clear: async () => {
-        if (useAuthStore.getState().isAuthenticated()) {
-          try {
-            await cartApi.clearCart();
-          } catch (err) {
-            console.error("Failed to clear cart", err);
-          }
-        }
-        set({ lines: [], couponCode: null, discountAmount: 0, pendingAttempt: null });
-      },
+  async add(product: Product, quantity = 1): Promise<void> {
+    if (auth.isAuthenticated()) {
+      load(
+        await cartApi.addItem({
+          productId: product.id,
+          sku: product.sku,
+          productName: product.name,
+          imageUrl: product.imageUrls?.[0] ?? null,
+          unitPrice: product.price,
+          quantity,
+        }),
+      );
+      return;
+    }
+    const existing = lines().some((l) => l.productId === product.id);
+    patch({
+      lines: existing
+        ? lines().map((l) => (l.productId === product.id ? { ...l, quantity: l.quantity + quantity } : l))
+        : [
+            ...lines(),
+            { productId: product.id, sku: product.sku, name: product.name, price: product.price, quantity },
+          ],
+    });
+  },
 
-      applyCoupon: async (code) => {
-        if (!useAuthStore.getState().isAuthenticated()) {
-          throw new Error("Must be logged in to apply a coupon.");
-        }
-        const cart = await cartApi.applyCoupon(code);
-        set({ 
-          lines: cart.items?.map(mapItem) ?? [],
-          couponCode: cart.appliedCouponCode ?? null,
-          discountAmount: cart.appliedDiscountAmount ?? 0
-        });
-      },
+  async setQuantity(productId: string, quantity: number): Promise<void> {
+    if (auth.isAuthenticated()) return load(await cartApi.updateQuantity(productId, quantity));
+    if (quantity <= 0) return cart.remove(productId);
+    patch({ lines: lines().map((l) => (l.productId === productId ? { ...l, quantity } : l)) });
+  },
 
-      removeCoupon: async () => {
-        if (!useAuthStore.getState().isAuthenticated()) {
-          set({ couponCode: null, discountAmount: 0 });
-          return;
-        }
-        const cart = await cartApi.removeCoupon();
-        set({ 
-          lines: cart.items?.map(mapItem) ?? [],
-          couponCode: cart.appliedCouponCode ?? null,
-          discountAmount: cart.appliedDiscountAmount ?? 0
-        });
-      },
+  async remove(productId: string): Promise<void> {
+    if (auth.isAuthenticated()) return load(await cartApi.removeItem(productId));
+    patch({ lines: lines().filter((l) => l.productId !== productId) });
+  },
 
-      totalItems: () => {
-        const lines = get().lines;
-        return Array.isArray(lines) ? lines.reduce((s, l) => s + (l.quantity || 0), 0) : 0;
-      },
-      subtotal: () => {
-        const lines = get().lines;
-        return Array.isArray(lines) ? lines.reduce((s, l) => s + (l.price || 0) * (l.quantity || 0), 0) : 0;
-      },
-    }),
-    {
-      name: "ecom-cart-v2", // Increment version to clear old incompatible state
-      partialize: (state) => ({
-        lines: state.lines,
-        pendingAttempt: state.pendingAttempt && {
-          idempotencyKey: state.pendingAttempt.idempotencyKey,
-          orderId: state.pendingAttempt.orderId,
-          paymentId: state.pendingAttempt.paymentId,
-        },
-      }),
-    },
-  ),
-);
+  async clear(): Promise<void> {
+    if (auth.isAuthenticated()) {
+      try {
+        await cartApi.clearCart();
+      } catch (err) {
+        console.error("Failed to clear cart", err);
+      }
+    }
+    patch(EMPTY);
+  },
+
+  async applyCoupon(code: string): Promise<void> {
+    if (!auth.isAuthenticated()) throw new Error("Must be logged in to apply a coupon.");
+    load(await cartApi.applyCoupon(code));
+  },
+
+  async removeCoupon(): Promise<void> {
+    if (auth.isAuthenticated()) return load(await cartApi.removeCoupon());
+    patch({ couponCode: null, discountAmount: 0 });
+  },
+};

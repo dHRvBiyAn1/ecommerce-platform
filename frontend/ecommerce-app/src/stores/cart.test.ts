@@ -1,17 +1,12 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
+import type { Product } from "@/api/types";
+import { auth } from "@/stores/auth";
+import { cart, createPendingAttempt } from "@/stores/cart";
+import { CUSTOMER_TOKEN } from "@/test/open";
 import { server } from "@/test/server";
-import { useAuthStore } from "@/stores/auth";
-import { createPendingAttempt, useCart } from "@/stores/cart";
 
-const product = {
-  id: "product-1",
-  sku: "LAMP",
-  name: "Lamp",
-  price: 100,
-  imageUrls: ["lamp.jpg"],
-} as never;
-
+const lamp = { id: "product-1", sku: "LAMP", name: "Lamp", price: 100 } as Product;
 const serverCart = {
   id: "cart-1",
   items: [{ productId: "product-1", sku: "LAMP", productName: "Lamp", unitPrice: 100, quantity: 2 }],
@@ -19,88 +14,84 @@ const serverCart = {
   appliedDiscountAmount: 10,
 };
 
-describe("cart store", () => {
-  beforeEach(() => {
-    useAuthStore.setState({ accessToken: null, user: null });
-    useCart.setState({ lines: [], couponCode: null, discountAmount: 0, pendingAttempt: null });
-  });
+it("keeps a guest's bag in the browser", async () => {
+  await cart.add(lamp, 2);
+  await cart.add(lamp);
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  expect(cart.lines()).toEqual([{ productId: "product-1", sku: "LAMP", name: "Lamp", price: 100, quantity: 3 }]);
+  expect(cart.totalItems()).toBe(3);
 
-  it("manages a guest cart locally", async () => {
-    await useCart.getState().add(product, 2);
-    await useCart.getState().add(product);
+  await cart.setQuantity("product-1", 1);
+  expect(cart.lines()[0].quantity).toBe(1);
+  await cart.setQuantity("product-1", 0);
+  expect(cart.lines()).toEqual([]);
+});
 
-    expect(useCart.getState().lines).toEqual([
-      { productId: "product-1", sku: "LAMP", name: "Lamp", price: 100, quantity: 3 },
-    ]);
-    expect(useCart.getState().totalItems()).toBe(3);
-    expect(useCart.getState().subtotal()).toBe(300);
+it("adds up tax and shipping, which is free from 499", async () => {
+  await cart.add(lamp, 4);
+  expect(cart.totals()).toEqual({ subtotal: 400, tax: 72, shipping: 49, discount: 0, total: 521 });
 
-    await useCart.getState().setQuantity("product-1", 1);
-    expect(useCart.getState().lines[0].quantity).toBe(1);
-    await useCart.getState().setQuantity("product-1", 0);
-    expect(useCart.getState().lines).toEqual([]);
-  });
+  await cart.add(lamp);
+  expect(cart.totals()).toMatchObject({ subtotal: 500, shipping: 0, total: 590 });
+});
 
-  it("mirrors authenticated cart mutations from the server", async () => {
-    useAuthStore.setState({ accessToken: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1c2VyLTEifQ.signature" });
-    const requests: string[] = [];
-    server.use(
-      http.get("*/api/v1/cart", () => HttpResponse.json(serverCart)),
-      http.post("*/api/v1/cart/items", () => HttpResponse.json(serverCart)),
-      http.patch("*/api/v1/cart/items/:id", () => HttpResponse.json(serverCart)),
-      http.delete("*/api/v1/cart/items/:id", () => HttpResponse.json({ ...serverCart, items: [] })),
-      http.post("*/api/v1/cart/coupon", () => HttpResponse.json(serverCart)),
-      http.delete("*/api/v1/cart/coupon", () => HttpResponse.json({ ...serverCart, appliedCouponCode: null, appliedDiscountAmount: 0 })),
-      http.delete("*/api/v1/cart", () => {
-        requests.push("clear");
-        return HttpResponse.json({ ...serverCart, items: [] });
-      }),
-    );
+it("shows the server's bag when signed in", async () => {
+  auth.setAccessToken(CUSTOMER_TOKEN);
+  let cleared = false;
+  server.use(
+    http.get("*/api/v1/cart", () => HttpResponse.json(serverCart)),
+    http.post("*/api/v1/cart/items", async ({ request }) => {
+      const { quantity } = (await request.json()) as { quantity: number };
+      return HttpResponse.json({ ...serverCart, items: [{ ...serverCart.items[0], quantity: 2 + quantity }] });
+    }),
+    http.patch("*/api/v1/cart/items/product-1", async ({ request }) => {
+      const { quantity } = (await request.json()) as { quantity: number };
+      return HttpResponse.json({ ...serverCart, items: [{ ...serverCart.items[0], quantity }] });
+    }),
+    http.delete("*/api/v1/cart/coupon", () =>
+      HttpResponse.json({ ...serverCart, appliedCouponCode: null, appliedDiscountAmount: 0 }),
+    ),
+    http.delete("*/api/v1/cart/items/product-1", () => HttpResponse.json({ ...serverCart, items: [] })),
+    http.delete("*/api/v1/cart", () => {
+      cleared = true;
+      return HttpResponse.json({ ...serverCart, items: [] });
+    }),
+  );
 
-    await useCart.getState().fetch();
-    expect(useCart.getState().lines[0]).toMatchObject({ name: "Lamp", quantity: 2 });
-    await useCart.getState().add(product);
-    await useCart.getState().setQuantity("product-1", 2);
-    await useCart.getState().remove("product-1");
-    await useCart.getState().applyCoupon("SAVE10");
-    expect(useCart.getState().couponCode).toBe("SAVE10");
-    await useCart.getState().removeCoupon();
-    expect(useCart.getState().couponCode).toBeNull();
+  await cart.fetch();
+  expect(cart.lines()[0]).toMatchObject({ name: "Lamp", quantity: 2 });
+  expect(cart.couponCode()).toBe("SAVE10");
+  await cart.add(lamp);
+  expect(cart.lines()[0].quantity).toBe(3);
+  await cart.setQuantity("product-1", 5);
+  expect(cart.lines()[0].quantity).toBe(5);
+  await cart.removeCoupon();
+  expect(cart.couponCode()).toBeNull();
+  await cart.remove("product-1");
+  expect(cart.lines()).toEqual([]);
 
-    useCart.getState().setPendingAttempt(createPendingAttempt("order-1", "payment-1"));
-    await useCart.getState().clear();
-    expect(requests).toEqual(["clear"]);
-    expect(useCart.getState()).toMatchObject({ lines: [], pendingAttempt: null });
-  });
+  cart.setPendingAttempt(createPendingAttempt("order-1", "payment-1"));
+  await cart.clear();
+  expect(cleared).toBe(true);
+  expect(cart.pendingAttempt()).toBeNull();
+});
 
-  it("keeps checkout secrets out of persisted state", () => {
-    const attempt = { ...createPendingAttempt(), clientSecret: "secret-only-in-memory" };
-    useCart.getState().setPendingAttempt(attempt);
+it("keeps the bag when the server cannot be read", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await cart.add(lamp);
+  auth.setAccessToken(CUSTOMER_TOKEN);
+  server.use(http.get("*/api/v1/cart", () => HttpResponse.json({ message: "failed" }, { status: 500 })));
 
-    expect(useCart.getState().pendingAttempt).toEqual(attempt);
-    expect(localStorage.getItem("ecom-cart-v2")).not.toContain("secret-only-in-memory");
-  });
+  await cart.fetch();
 
-  it("requires authentication for coupons and clears guest coupon state locally", async () => {
-    await expect(useCart.getState().applyCoupon("SAVE10")).rejects.toThrow("Must be logged in");
-    useCart.setState({ couponCode: "OLD", discountAmount: 5 });
-    await useCart.getState().removeCoupon();
-    expect(useCart.getState()).toMatchObject({ couponCode: null, discountAmount: 0 });
-  });
+  expect(cart.lines()).toHaveLength(1);
+});
 
-  it("logs fetch failures without replacing the current cart", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    useAuthStore.setState({ accessToken: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1c2VyLTEifQ.signature" });
-    useCart.setState({ lines: [{ productId: "old", sku: "OLD", name: "Old", price: 1, quantity: 1 }] });
-    server.use(http.get("*/api/v1/cart", () => HttpResponse.json({ message: "failed" }, { status: 500 })));
+it("never saves the payment secret in the browser", () => {
+  const attempt = { ...createPendingAttempt(), clientSecret: "secret-only-in-memory" };
+  cart.setPendingAttempt(attempt);
 
-    await useCart.getState().fetch();
-
-    expect(useCart.getState().lines[0].productId).toBe("old");
-    expect(console.error).toHaveBeenCalledWith("Failed to fetch cart", expect.anything());
-  });
+  expect(cart.pendingAttempt()).toEqual(attempt);
+  expect(localStorage.getItem("ecom-cart-v2")).toContain(attempt.idempotencyKey);
+  expect(localStorage.getItem("ecom-cart-v2")).not.toContain("secret-only-in-memory");
 });

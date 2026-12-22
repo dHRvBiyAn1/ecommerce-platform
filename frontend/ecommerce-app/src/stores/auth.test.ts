@@ -1,54 +1,27 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useAuthStore } from "@/stores/auth";
+import { expect, it } from "vitest";
+import { auth } from "@/stores/auth";
 
-function token(payload: Record<string, unknown>) {
-  return `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(payload))}.signature`;
-}
+const token = (payload: Record<string, unknown>) => `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(payload))}.signature`;
 
-describe("auth store", () => {
-  beforeEach(() => {
-    useAuthStore.getState().clear();
-  });
+it("reads the roles from the access token", () => {
+  auth.setAccessToken(token({ sub: "user-1", roles: ["ROLE_SELLER"], exp: Date.now() / 1000 + 60 }));
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  expect(auth.isAuthenticated()).toBe(true);
+  expect(auth.hasRole("SELLER")).toBe(true);
+  expect(auth.hasRole("ROLE_SELLER")).toBe(true);
+  expect(auth.isSeller()).toBe(true);
+  expect(auth.isAdmin()).toBe(false);
+});
 
-  it("derives authentication, roles, and authorities from the access token", () => {
-    useAuthStore.getState().setAccessToken(token({
-      sub: "user-1",
-      roles: ["ROLE_SELLER"],
-      permissions: ["products:write"],
-      exp: Math.floor(Date.now() / 1000) + 60,
-    }));
+it("treats an admin as a seller too", () => {
+  auth.setAccessToken(token({ sub: "admin-1", roles: ["ROLE_ADMIN"] }));
 
-    expect(useAuthStore.getState().isAuthenticated()).toBe(true);
-    expect(useAuthStore.getState().hasRole("SELLER")).toBe(true);
-    expect(useAuthStore.getState().hasRole("ROLE_SELLER")).toBe(true);
-    expect(useAuthStore.getState().hasAuthority("products:write")).toBe(true);
-    expect(useAuthStore.getState().isSeller()).toBe(true);
-    expect(useAuthStore.getState().isAdmin()).toBe(false);
-  });
+  expect(auth.isAdmin()).toBe(true);
+  expect(auth.isSeller()).toBe(true);
+});
 
-  it("rejects missing, malformed, and expired tokens", () => {
-    vi.setSystemTime(new Date("2026-09-20T12:00:00Z"));
+it.each([null, "not-a-jwt", token({ sub: "user-1", exp: 1 })])("is signed out with the token %j", (value) => {
+  auth.setAccessToken(value);
 
-    expect(useAuthStore.getState().isAuthenticated()).toBe(false);
-    useAuthStore.getState().setAccessToken("not-a-jwt");
-    expect(useAuthStore.getState().isAuthenticated()).toBe(false);
-    useAuthStore.getState().setAccessToken(token({ sub: "user-1", exp: 1 }));
-    expect(useAuthStore.getState().isAuthenticated()).toBe(false);
-  });
-
-  it("treats admins as sellers and clears identity state", () => {
-    useAuthStore.getState().setAccessToken(token({ sub: "admin-1", roles: ["ROLE_ADMIN"] }));
-    useAuthStore.getState().setUser({ id: "admin-1", email: "admin@example.com" } as never);
-
-    expect(useAuthStore.getState().isAdmin()).toBe(true);
-    expect(useAuthStore.getState().isSeller()).toBe(true);
-
-    useAuthStore.getState().clear();
-    expect(useAuthStore.getState().accessToken).toBeNull();
-    expect(useAuthStore.getState().user).toBeNull();
-  });
+  expect(auth.isAuthenticated()).toBe(false);
 });

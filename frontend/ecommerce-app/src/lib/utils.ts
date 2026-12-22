@@ -1,10 +1,3 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-
 /** Format a number as a localized currency string. Defaults to INR. */
 export function formatMoney(
   amount: number | string | undefined | null,
@@ -64,3 +57,24 @@ export function initials(name?: string | null): string {
     .map((w) => w[0]?.toUpperCase())
     .join("");
 }
+
+/** The message of a failed request, or the given text when there is none. */
+export function errorMessage(err: unknown, fallback: string): string {
+  return (err instanceof Error && err.message) || fallback;
+}
+
+const STATUS_BADGES: Record<string, string> = {
+  PENDING: "badge-warning",
+  CONFIRMED: "badge-info",
+  PROCESSING: "badge-info",
+  SHIPPED: "badge-info",
+  DELIVERED: "badge-success",
+  COMPLETED: "badge-success",
+  APPROVED: "badge-success",
+  CANCELLED: "badge-destructive",
+  FAILED: "badge-destructive",
+  REJECTED: "badge-destructive",
+};
+
+/** Badge colour for an order, payment or approval status. */
+export const statusBadge = (status: string) => STATUS_BADGES[status] ?? "badge-secondary";

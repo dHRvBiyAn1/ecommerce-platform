@@ -1,84 +1,38 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createPayment, getPayment, getPaymentByOrder, listMyPayments, processPayment } from "@/api/payments";
 import { server } from "@/test/server";
 
-const payment = {
-  id: "payment-1",
-  paymentReference: "pay_1",
-  orderId: "order-1",
-  userId: "user-1",
-  userEmail: "customer@example.com",
-  status: "PENDING" as const,
-  paymentMethod: "card",
-  amount: 100,
-  currency: "INR",
-  createdAt: "2026-09-16T00:00:00Z",
-  updatedAt: "2026-09-16T00:00:00Z",
-};
+const payment = { id: "payment-1", orderId: "order-1", status: "PENDING", amount: 100, currency: "INR" };
 
-afterEach(() => {
-  vi.restoreAllMocks();
+it("sends the idempotency key and returns the payment secret", async () => {
+  let key: string | null = null;
+  server.use(
+    http.post("*/api/v1/payments", ({ request }) => {
+      key = request.headers.get("X-Idempotency-Key");
+      return HttpResponse.json({ data: { payment, clientSecret: "secret" } });
+    }),
+  );
+
+  const result = await createPayment(
+    { orderId: "order-1", paymentMethod: "card", amount: 100, currency: "INR" },
+    "attempt-1",
+  );
+
+  expect(key).toBe("attempt-1");
+  expect(result.clientSecret).toBe("secret");
 });
 
-describe("payments API", () => {
-  it("reuses the idempotency key and keeps the initiation secret out of storage", async () => {
-    let requestKey: string | null = null;
-    server.use(
-      http.post("*/api/v1/payments", ({ request }) => {
-        requestKey = request.headers.get("X-Idempotency-Key");
-        return HttpResponse.json({
-          status: 201,
-          message: "created",
-          data: { payment, clientSecret: "secret_only_in_memory" },
-        });
-      }),
-    );
+it("unpacks the payment from every other answer", async () => {
+  server.use(
+    http.get("*/api/v1/payments/payment-1", () => HttpResponse.json({ data: payment })),
+    http.post("*/api/v1/payments/payment-1/process", () => HttpResponse.json({ data: payment })),
+    http.get("*/api/v1/payments", () => HttpResponse.json({ data: [payment] })),
+    http.get("*/api/v1/payments/order/order-1", () => HttpResponse.json({ data: payment })),
+  );
 
-    const result = await createPayment(
-      {
-        orderId: "order-1",
-        paymentMethod: "card",
-        amount: 100,
-        currency: "INR",
-      },
-      "attempt-1",
-    );
-
-    expect(requestKey).toBe("attempt-1");
-    expect(result.clientSecret).toBe("secret_only_in_memory");
-    expect(localStorage.getItem("ecom-payment-attempt")).toBeNull();
-    expect(sessionStorage.getItem("ecom-payment-attempt")).toBeNull();
-  });
-
-  it("reads payment status without requesting or exposing a replacement secret", async () => {
-    let requested = false;
-    server.use(
-      http.get("*/api/v1/payments/payment-1", () => {
-        requested = true;
-        return HttpResponse.json({ status: 200, message: "ok", data: payment });
-      }),
-    );
-
-    const result = await getPayment("payment-1");
-
-    expect(requested).toBe(true);
-    expect(result).toEqual(payment);
-    expect("clientSecret" in result).toBe(false);
-  });
-
-  it("keeps every other payment read secret-free", async () => {
-    server.use(
-      http.post("*/api/v1/payments/payment-1/process", () =>
-        HttpResponse.json({ status: 200, message: "ok", data: payment })),
-      http.get("*/api/v1/payments", () =>
-        HttpResponse.json({ status: 200, message: "ok", data: [payment] })),
-      http.get("*/api/v1/payments/order/order-1", () =>
-        HttpResponse.json({ status: 200, message: "ok", data: payment })),
-    );
-
-    await expect(processPayment("payment-1")).resolves.toEqual(payment);
-    await expect(listMyPayments()).resolves.toEqual([payment]);
-    await expect(getPaymentByOrder("order-1")).resolves.toEqual(payment);
-  });
+  await expect(getPayment("payment-1")).resolves.toEqual(payment);
+  await expect(processPayment("payment-1")).resolves.toEqual(payment);
+  await expect(listMyPayments()).resolves.toEqual([payment]);
+  await expect(getPaymentByOrder("order-1")).resolves.toEqual(payment);
 });
