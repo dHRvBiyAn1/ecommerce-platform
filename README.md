@@ -154,11 +154,11 @@ verification instructions are in [Agents.md](Agents.md).
   discovery. The migration and rollout guide is in
   [Java 21 migration](docs/java21-migration.md) and
   [Spring Boot 4 dependency migration](docs/spring-boot4-migration.md).
-- PostgreSQL with Flyway owns authentication, coupon and inventory records. MongoDB stores
-  catalog, cart, order, payment, and notification documents; product
+- PostgreSQL with Flyway owns authentication, coupon, inventory and order records.
+  MongoDB stores catalog, cart, payment, and notification documents; product
   search uses a MongoDB text index. Redis supports token
   revocation and caching; Kafka carries domain events. Order/payment idempotency
-  is persisted with their durable Mongo workflows.
+  is persisted with their durable workflows.
 - Services own authorization and validate RS256 bearer tokens against auth-service
   JWKS. The gateway forwards bearer tokens and strips caller-provided identity
   headers; it is not the authorization boundary.

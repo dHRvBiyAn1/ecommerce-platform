@@ -4,15 +4,9 @@ import com.project.order.kafka.OrderEventPublisher;
 import com.project.order.model.Order;
 import com.project.order.model.OutboxEvent;
 import com.project.order.repository.OrderRepository;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import lombok.RequiredArgsConstructor;
@@ -39,15 +33,8 @@ public class OutboxEventRelay {
   public void relayEvents() {
     List<Order> orders = orderRepository.findOrdersWithPendingEvents("PENDING");
     LocalDateTime now = LocalDateTime.now();
-    for (Order candidateOrder : orders) {
-      Order order = ensureDeliveryIds(candidateOrder.getId());
-      if (order == null) {
-        continue;
-      }
-      if (order.getOutboxEvents() == null) {
-        continue;
-      }
-      for (OutboxEvent candidate : new ArrayList<>(order.getOutboxEvents())) {
+    for (Order order : orders) {
+      for (OutboxEvent candidate : order.getOutboxEvents()) {
         if (candidate.getPublishedAt() != null || !"PENDING".equals(candidate.getStatus())) {
           continue;
         }
@@ -76,21 +63,6 @@ public class OutboxEventRelay {
       OutboxEvent event = findEvent(current, deliveryId);
       if (event == null || !isEligible(event, now)) {
         return null;
-      }
-      if (event.getPayload() == null || event.getPayload().isBlank()) {
-        if (!"CREATED".equals(event.getEventType())) {
-          event.setStatus("MANUAL");
-          event.setProcessedAt(now);
-          event.setNextAttemptAt(null);
-          try {
-            orderRepository.save(current);
-            return null;
-          } catch (OptimisticLockingFailureException exception) {
-            log.debug("Retrying legacy outbox terminal transition for event {}", event.getId());
-            continue;
-          }
-        }
-        event.setPayload(eventPublisher.snapshot(current, event.getEventType()));
       }
       String token = UUID.randomUUID().toString();
       event.setLeaseToken(token);
@@ -143,68 +115,6 @@ public class OutboxEventRelay {
     }
     log.warn(
         "Could not persist completion for outbox delivery {} after optimistic retries", deliveryId);
-  }
-
-  private Order ensureDeliveryIds(String orderId) {
-    for (int attempt = 0; attempt < MAX_OPTIMISTIC_ATTEMPTS; attempt++) {
-      Order current = orderRepository.findById(orderId).orElse(null);
-      if (current == null || current.getOutboxEvents() == null) {
-        return current;
-      }
-      Set<String> seen = new HashSet<>();
-      boolean needsIdentity =
-          current.getOutboxEvents().stream()
-              .anyMatch(
-                  event ->
-                      event.getDeliveryId() == null
-                          || event.getDeliveryId().isBlank()
-                          || !seen.add(event.getDeliveryId()));
-      if (!needsIdentity) {
-        return current;
-      }
-      assignDeliveryIds(current);
-      try {
-        return orderRepository.save(current);
-      } catch (OptimisticLockingFailureException exception) {
-        log.debug("Retrying outbox delivery identity migration for order {}", orderId);
-      }
-    }
-    log.warn(
-        "Could not persist outbox delivery identities for order {} after optimistic retries",
-        orderId);
-    return null;
-  }
-
-  private void assignDeliveryIds(Order order) {
-    Set<String> used = new HashSet<>();
-    Map<String, Integer> occurrences = new HashMap<>();
-    for (OutboxEvent event : order.getOutboxEvents()) {
-      if (event.getDeliveryId() != null
-          && !event.getDeliveryId().isBlank()
-          && used.add(event.getDeliveryId())) {
-        continue;
-      }
-      String fingerprint =
-          order.getId()
-              + ":"
-              + event.getId()
-              + ":"
-              + event.getEventType()
-              + ":"
-              + event.getCreatedAt()
-              + ":"
-              + event.getAggregateId();
-      String deliveryId;
-      do {
-        int occurrence = occurrences.merge(fingerprint, 1, Integer::sum);
-        deliveryId =
-            UUID.nameUUIDFromBytes(
-                    (fingerprint + ":" + occurrence).getBytes(StandardCharsets.UTF_8))
-                .toString();
-      } while (used.contains(deliveryId));
-      event.setDeliveryId(deliveryId);
-      used.add(deliveryId);
-    }
   }
 
   private boolean isEligible(OutboxEvent event, LocalDateTime now) {

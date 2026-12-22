@@ -8,10 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.mongodb.repository.MongoRepository;
-import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
-public interface OrderRepository extends MongoRepository<Order, String> {
+public interface OrderRepository extends JpaRepository<Order, String> {
   Page<Order> findByUserId(UUID userId, Pageable pageable);
 
   Optional<Order> findByOrderNumber(String orderNumber);
@@ -20,15 +20,13 @@ public interface OrderRepository extends MongoRepository<Order, String> {
 
   Page<Order> findByStatus(OrderStatus status, Pageable pageable);
 
-  Page<Order> findByUserIdAndStatus(UUID userId, OrderStatus status, Pageable pageable);
-
-  List<Order> findByUserIdOrderByCreatedAtDesc(UUID userId);
-
-  @Query("{ 'outboxEvents.status': ?0 }")
+  @Query(
+      "SELECT o FROM Order o WHERE EXISTS "
+          + "(SELECT 1 FROM o.outboxEvents e WHERE e.status = :status)")
   List<Order> findOrdersWithPendingEvents(String status);
 
   @Query(
-      "{ 'sagaState.stage': { $in: ['RESERVING', 'COMPENSATING', 'RETRYABLE'] }, "
-          + "'sagaState.nextAttemptAt': { $lte: ?0 } }")
+      "SELECT o FROM Order o WHERE o.sagaState.stage IN (RESERVING, RETRYABLE) "
+          + "AND o.sagaState.nextAttemptAt <= :now")
   List<Order> findOrdersWithRecoverableSaga(LocalDateTime now);
 }

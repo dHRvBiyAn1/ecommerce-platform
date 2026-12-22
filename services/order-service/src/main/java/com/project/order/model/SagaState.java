@@ -1,14 +1,21 @@
 package com.project.order.model;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
+import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
+@Embeddable
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,7 +25,6 @@ public class SagaState {
 
   public enum Stage {
     RESERVING,
-    COMPENSATING,
     RETRYABLE,
     COMPLETED
   }
@@ -46,30 +52,22 @@ public class SagaState {
     COMPLETED
   }
 
+  @Enumerated(EnumType.STRING)
   private Stage stage;
+
+  @Enumerated(EnumType.STRING)
   private Workflow workflow;
+
   private int attempts;
   private LocalDateTime nextAttemptAt;
   private String lastError;
   private String paymentId;
 
-  @Builder.Default private List<Operation> operations = new ArrayList<>();
+  @Builder.Default
+  @JdbcTypeCode(SqlTypes.JSON)
+  private List<Operation> operations = new ArrayList<>();
 
-  @Builder.Default private List<CompensationCommand> compensationCommands = new ArrayList<>();
-
-  @Getter
-  @Setter
-  @NoArgsConstructor
-  @AllArgsConstructor
-  @Builder
-  public static class CompensationCommand {
-    private ResourceType resourceType;
-    private String resourceId;
-    private int quantity;
-  }
-
-  @Getter
-  @Setter
+  @Data
   @NoArgsConstructor
   @AllArgsConstructor
   @Builder

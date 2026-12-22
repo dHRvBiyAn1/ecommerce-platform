@@ -1,8 +1,10 @@
 package com.project.order.model;
 
+import jakarta.persistence.Embeddable;
 import java.math.BigDecimal;
 import lombok.*;
 
+@Embeddable
 @Getter
 @Setter
 @NoArgsConstructor

@@ -30,17 +30,13 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -161,8 +157,8 @@ public class OrderServiceImpl implements OrderService {
     order.setSagaState(checkoutSaga(order));
 
     try {
-      order = orderRepository.insert(order);
-    } catch (DuplicateKeyException exception) {
+      order = orderRepository.save(order);
+    } catch (DataIntegrityViolationException exception) {
       if (durableKey == null) {
         throw exception;
       }
@@ -214,7 +210,6 @@ public class OrderServiceImpl implements OrderService {
   }
 
   private Order executeSaga(String orderId, boolean propagateFailure) {
-    ensureUniqueOperationIds(orderId);
     while (true) {
       Order current =
           orderRepository
@@ -436,24 +431,7 @@ public class OrderServiceImpl implements OrderService {
       operations.add(
           sagaOperation(SagaState.ResourceType.COUPON, action, order.getCouponCode(), 0));
     }
-    Map<String, Integer> legacyOccurrences = new HashMap<>();
     for (OrderItem item : order.getItems()) {
-      if (item.getLineId() == null || item.getLineId().isBlank()) {
-        String fingerprint =
-            item.getProductId()
-                + ":"
-                + item.getSku()
-                + ":"
-                + item.getQuantity()
-                + ":"
-                + item.getUnitPrice();
-        int occurrence = legacyOccurrences.merge(fingerprint, 1, Integer::sum);
-        item.setLineId(
-            UUID.nameUUIDFromBytes(
-                    (fingerprint + ":" + occurrence)
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                .toString());
-      }
       operations.add(
           sagaOperation(
               SagaState.ResourceType.INVENTORY,
@@ -487,31 +465,6 @@ public class OrderServiceImpl implements OrderService {
         .quantity(quantity)
         .status(SagaState.OperationStatus.PENDING)
         .build();
-  }
-
-  private void ensureUniqueOperationIds(String orderId) {
-    Order current = orderRepository.findById(orderId).orElse(null);
-    if (current == null
-        || current.getSagaState() == null
-        || current.getSagaState().getOperations() == null) {
-      return;
-    }
-    Set<String> ids = new HashSet<>();
-    boolean duplicate =
-        current.getSagaState().getOperations().stream()
-            .anyMatch(operation -> !ids.add(operation.getId()));
-    if (!duplicate) {
-      return;
-    }
-    updateOrderWithRetry(
-        orderId,
-        order -> {
-          Map<String, Integer> occurrences = new HashMap<>();
-          for (SagaState.Operation operation : order.getSagaState().getOperations()) {
-            int occurrence = occurrences.merge(operation.getId(), 1, Integer::sum);
-            operation.setId(operation.getId() + ":legacy:" + occurrence);
-          }
-        });
   }
 
   private SagaState.Operation operation(SagaState saga, String operationId) {

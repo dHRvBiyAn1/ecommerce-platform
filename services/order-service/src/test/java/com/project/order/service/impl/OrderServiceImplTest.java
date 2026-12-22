@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -450,7 +449,7 @@ class OrderServiceImplTest {
         .isInstanceOf(OrderValidationException.class)
         .hasMessage("Invalid coupon: expired");
 
-    verify(orderRepository, never()).insert(any(Order.class));
+    verify(orderRepository, never()).save(any(Order.class));
   }
 
   @Test
@@ -492,36 +491,6 @@ class OrderServiceImplTest {
   }
 
   @Test
-  void recoveryRepairsDuplicateLegacyOperationIdsBeforeReservingEachLine() {
-    Order order = pendingOrder();
-    order.setSagaState(
-        com.project.order.model.SagaState.builder()
-            .workflow(com.project.order.model.SagaState.Workflow.CHECKOUT)
-            .stage(com.project.order.model.SagaState.Stage.RETRYABLE)
-            .nextAttemptAt(java.time.LocalDateTime.now().minusSeconds(1))
-            .operations(
-                new java.util.ArrayList<>(List.of(operation("duplicate"), operation("duplicate"))))
-            .build());
-    when(orderRepository.findOrdersWithRecoverableSaga(any())).thenReturn(List.of(order));
-    when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
-    when(orderRepository.save(any(Order.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
-
-    service.recoverOrders();
-
-    assertThat(order.getSagaState().getStage())
-        .isEqualTo(com.project.order.model.SagaState.Stage.COMPLETED);
-    assertThat(order.getSagaState().getOperations())
-        .extracting(com.project.order.model.SagaState.Operation::getId)
-        .doesNotHaveDuplicates();
-    verify(inventoryClient, times(2))
-        .reserve(
-            "product-1",
-            new com.project.order.generated.integration.inventory.model.StockReservationRequest(
-                2, "order-1"));
-  }
-
-  @Test
   void idempotentReplayReturnsPersistedOrderWithoutRepeatingCheckoutCalls() {
     UUID userId = UUID.randomUUID();
     Order persisted = pendingOrder();
@@ -533,7 +502,7 @@ class OrderServiceImplTest {
 
     assertThat(response.getId()).isEqualTo("order-1");
     verify(productClient, never()).getProduct(any());
-    verify(orderRepository, never()).insert(any(Order.class));
+    verify(orderRepository, never()).save(any(Order.class));
   }
 
   @Test
@@ -560,7 +529,7 @@ class OrderServiceImplTest {
         .isInstanceOf(OrderValidationException.class)
         .hasMessage("Product not available: product-1");
 
-    verify(orderRepository, never()).insert(any(Order.class));
+    verify(orderRepository, never()).save(any(Order.class));
   }
 
   @Test
@@ -575,7 +544,7 @@ class OrderServiceImplTest {
         .isInstanceOf(OrderValidationException.class)
         .hasMessage("Product not found: product-1");
 
-    verify(orderRepository, never()).insert(any(Order.class));
+    verify(orderRepository, never()).save(any(Order.class));
   }
 
   @Test
@@ -645,14 +614,6 @@ class OrderServiceImplTest {
               persisted.set(order);
               return order;
             });
-    when(orderRepository.insert(any(Order.class)))
-        .thenAnswer(
-            invocation -> {
-              Order order = invocation.getArgument(0);
-              order.setId("order-1");
-              persisted.set(order);
-              return order;
-            });
     when(orderRepository.findById("order-1"))
         .thenAnswer(invocation -> Optional.ofNullable(persisted.get()));
     OrderRequest request =
@@ -686,14 +647,6 @@ class OrderServiceImplTest {
             new ValidateCouponResponse().valid(true).discountAmount(new BigDecimal("10.00")));
     AtomicReference<Order> savedOrder = new AtomicReference<>();
     when(orderRepository.save(any(Order.class)))
-        .thenAnswer(
-            invocation -> {
-              Order order = invocation.getArgument(0);
-              order.setId("order-1");
-              savedOrder.set(order);
-              return order;
-            });
-    when(orderRepository.insert(any(Order.class)))
         .thenAnswer(
             invocation -> {
               Order order = invocation.getArgument(0);
