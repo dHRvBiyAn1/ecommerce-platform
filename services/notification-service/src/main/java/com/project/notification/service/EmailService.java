@@ -29,7 +29,7 @@ public class EmailService {
       helper.setFrom(fromAddress);
       helper.setTo(to);
       helper.setSubject(subject);
-      helper.setText(body, true);
+      helper.setText(body);
       if (messageId != null) {
         message.setHeader("Message-ID", "<notification-" + messageId + "@ecommerce.local>");
       }

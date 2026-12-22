@@ -32,7 +32,7 @@ public class UserEventHandler {
               "EMAIL",
               "ACCOUNT",
               "Welcome!",
-              "<p>Hi %s,</p><p>Welcome aboard.</p>"
+              "Hi %s,\n\nWelcome aboard."
                   .formatted(event.getDisplayName() != null ? event.getDisplayName() : "there"),
               event.getEventId());
       case PASSWORD_CHANGED ->

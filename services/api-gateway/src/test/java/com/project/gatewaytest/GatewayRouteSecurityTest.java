@@ -97,11 +97,17 @@ class GatewayRouteSecurityTest {
     mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
   }
 
-  @Test
-  void permitsPublicAuthAndDiscoveryRoutesWithoutAuthorization() throws Exception {
-    mockMvc.perform(get("/api/auth/login")).andExpect(status().isOk());
-    mockMvc.perform(get("/eureka/apps")).andExpect(status().isOk());
-    mockMvc.perform(get("/api/v1/orders")).andExpect(status().isUnauthorized());
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/api/auth/login",
+        "/oauth2/authorization/google",
+        "/login/oauth2/code/google",
+        "/.well-known/jwks.json",
+        "/eureka/apps"
+      })
+  void permitsPublicAuthAndDiscoveryRoutesWithoutAuthorization(String path) throws Exception {
+    mockMvc.perform(get(path)).andExpect(status().isOk());
   }
 
   @Configuration

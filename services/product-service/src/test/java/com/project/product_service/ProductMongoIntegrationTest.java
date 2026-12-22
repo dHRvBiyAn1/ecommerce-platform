@@ -32,7 +32,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.index.TextIndexDefinition.TextIndexDefinitionBuilder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -40,7 +39,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 @Testcontainers
-@DataMongoTest
+@DataMongoTest(properties = "spring.data.mongodb.auto-index-creation=true")
 @Import(ProductMongoIntegrationTest.CacheConfiguration.class)
 class ProductMongoIntegrationTest {
 
@@ -67,10 +66,6 @@ class ProductMongoIntegrationTest {
   @BeforeEach
   void setUp() {
     products.deleteAll();
-    template
-        .indexOps(Product.class)
-        .createIndex(
-            new TextIndexDefinitionBuilder().onField("name").onField("description").build());
     sellerId = UUID.randomUUID();
     productsCache = cacheManager.getCache("products");
   }

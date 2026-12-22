@@ -83,12 +83,12 @@
     },
     "src/api/notifications.ts": {
       "lines": {
-        "covered": 0,
+        "covered": 1,
         "total": 15
       },
       "branches": {
         "covered": 0,
-        "total": 1
+        "total": 0
       }
     },
     "src/api/orders.ts": {
@@ -543,12 +543,12 @@
     },
     "src/lib/utils.ts": {
       "lines": {
-        "covered": 7,
+        "covered": 43,
         "total": 54
       },
       "branches": {
-        "covered": 0,
-        "total": 0
+        "covered": 12,
+        "total": 14
       }
     },
     "src/pages/not-found.tsx": {
@@ -573,12 +573,12 @@
     },
     "src/pages/account/notifications.tsx": {
       "lines": {
-        "covered": 0,
-        "total": 83
+        "covered": 64,
+        "total": 80
       },
       "branches": {
-        "covered": 0,
-        "total": 1
+        "covered": 6,
+        "total": 13
       }
     },
     "src/pages/account/order-detail.tsx": {
