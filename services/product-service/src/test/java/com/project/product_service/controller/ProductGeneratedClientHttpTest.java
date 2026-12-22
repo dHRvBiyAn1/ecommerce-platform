@@ -131,7 +131,7 @@ class ProductGeneratedClientHttpTest {
   @Test
   void generatedClientReadsPublicProductAndCategoryAndPreservesPricePrecision() throws Exception {
     ProductResponse response = product("desk-1", new BigDecimal("149.9900"));
-    when(productService.getProduct("desk-1")).thenReturn(response);
+    when(productService.getProduct("desk-1", SELLER_ID, false)).thenReturn(response);
     when(categoryService.getAllCategories())
         .thenReturn(
             List.of(
