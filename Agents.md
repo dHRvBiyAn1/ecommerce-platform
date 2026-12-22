@@ -11,7 +11,7 @@ than creating additional vendor-specific instruction or planning files.
 - `services/common`: shared authentication, DTO, event, and integration code.
 - `services/*-service`, `services/api-gateway`, `services/config-server`,
   `services/discovery-server`: application modules.
-- `frontend/ecommerce-app`: React/TypeScript application and frontend tests.
+- `frontend/ecommerce-app`: Angular/TypeScript application and frontend tests.
 - `config-repo`, `docker-compose.yml`, `docker/`: runtime configuration and local stack.
 - `scripts`, `coverage-baseline`, `docs`: regression checks, coverage policies,
   contracts, and verification evidence.
@@ -50,7 +50,6 @@ npm --prefix frontend/ecommerce-app ci
 npm --prefix frontend/ecommerce-app run typecheck
 npm --prefix frontend/ecommerce-app run lint
 npm --prefix frontend/ecommerce-app run test:coverage
-npm --prefix frontend/ecommerce-app run test:coverage:check
 npm --prefix frontend/ecommerce-app run build
 ```
 

@@ -1,56 +1,28 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
+import { auth } from "@/stores/auth";
+import { cart } from "@/stores/cart";
 import { server } from "./server";
 
-const entries = new Map<string, string>();
-const memoryStorage: Storage = {
-  get length() {
-    return entries.size;
-  },
-  clear() {
-    entries.clear();
-  },
-  getItem(key) {
-    return entries.get(key) ?? null;
-  },
-  key(index) {
-    return [...entries.keys()][index] ?? null;
-  },
-  removeItem(key) {
-    entries.delete(key);
-  },
-  setItem(key, value) {
-    entries.set(key, String(value));
-  },
+// Browser features that jsdom does not have.
+window.matchMedia ??= (() => ({ matches: false, addEventListener() {} })) as never;
+window.IntersectionObserver ??= class {
+  observe() {}
+  disconnect() {}
+} as never;
+HTMLDialogElement.prototype.showModal ??= function () {
+  this.open = true;
 };
-
-Object.defineProperty(globalThis, "localStorage", {
-  configurable: true,
-  value: memoryStorage,
-});
-
-Object.defineProperty(window, "matchMedia", {
-  configurable: true,
-  value: () => ({
-    matches: false,
-    media: "",
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent() {
-      return false;
-    },
-  }),
-});
+HTMLDialogElement.prototype.close ??= function () {
+  this.open = false;
+};
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 
-afterEach(() => {
-  cleanup();
-  memoryStorage.clear();
+afterEach(async () => {
+  auth.clear();
+  await cart.clear();
+  localStorage.clear();
   server.resetHandlers();
 });
 

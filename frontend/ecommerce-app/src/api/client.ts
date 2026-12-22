@@ -4,7 +4,7 @@ import axios, {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from "axios";
-import { useAuthStore } from "@/stores/auth";
+import { auth } from "@/stores/auth";
 import type { ErrorResponse } from "@/api/types";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim() || "/api";
@@ -41,7 +41,7 @@ const client: AxiosInstance = axios.create({
 });
 
 client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = useAuthStore.getState().accessToken;
+  const token = auth.accessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -63,7 +63,7 @@ async function refreshAccessToken(): Promise<string | null> {
         },
       );
       const newToken = data?.data?.accessToken ?? null;
-      if (newToken) useAuthStore.getState().setAccessToken(newToken);
+      if (newToken) auth.setAccessToken(newToken);
       return newToken;
     } catch {
       return null;
@@ -97,7 +97,7 @@ client.interceptors.response.use(
       }
 
       // If refresh failed, clear local auth state
-      useAuthStore.getState().clear();
+      auth.clear();
 
       // If this is a public GET request, fallback to guest by stripping the invalid token and retrying
       if (

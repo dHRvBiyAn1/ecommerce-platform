@@ -92,6 +92,129 @@
   .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground)); }
 }
 
+/* Shared pieces. Utilities in the markup win over these classes. */
+@layer components {
+  .btn {
+    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn svg { @apply pointer-events-none size-4 shrink-0; }
+  .btn-primary { @apply bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]; }
+  .btn-accent {
+    @apply bg-accent text-accent-foreground shadow-[0_8px_24px_-12px_hsl(var(--accent)/0.55)] hover:bg-accent/90 active:scale-[0.98];
+  }
+  .btn-outline { @apply border border-input bg-background hover:border-accent hover:bg-accent/10; }
+  .btn-ghost { @apply hover:bg-secondary hover:text-secondary-foreground; }
+  .btn-destructive { @apply bg-destructive text-destructive-foreground hover:bg-destructive/90; }
+  .btn-secondary { @apply bg-secondary text-secondary-foreground hover:bg-secondary/80; }
+  .btn-link { @apply px-0 text-primary underline-offset-4 hover:underline; }
+  .btn-sm { @apply h-9 px-3; }
+  .btn-lg { @apply h-12 px-8 text-base; }
+  .btn-icon { @apply h-10 w-10 p-0; }
+
+  .badge {
+    @apply inline-flex items-center rounded-full border border-transparent px-2.5 py-0.5 text-xs font-semibold transition-colors;
+  }
+  .badge-primary { @apply bg-primary text-primary-foreground; }
+  .badge-secondary { @apply bg-secondary text-secondary-foreground; }
+  .badge-destructive { @apply bg-destructive text-destructive-foreground; }
+  .badge-accent { @apply bg-accent text-accent-foreground; }
+  .badge-outline { @apply border-border text-foreground; }
+  .badge-success { @apply bg-emerald-500/15 text-emerald-700 dark:text-emerald-300; }
+  .badge-warning { @apply bg-amber-500/15 text-amber-700 dark:text-amber-300; }
+  .badge-info { @apply bg-sky-500/15 text-sky-700 dark:text-sky-300; }
+
+  .card { @apply rounded-xl border bg-card text-card-foreground shadow-sm; }
+  .card-header { @apply flex flex-col space-y-1.5 p-6; }
+  .card-title { @apply font-display text-xl font-semibold tracking-tight; }
+  .card-description { @apply text-sm text-muted-foreground; }
+  .card-content { @apply p-6 pt-0; }
+
+  .input, .textarea {
+    @apply flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .input { @apply h-10 focus-visible:ring-offset-2; }
+  .textarea { @apply min-h-[100px]; }
+  .label { @apply text-sm font-medium leading-none; }
+  .separator { @apply h-px w-full shrink-0 bg-border; }
+  .skeleton { @apply animate-pulse rounded-md bg-muted; }
+
+  .select {
+    @apply flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .tabs-list { @apply inline-flex h-10 items-center justify-center rounded-md bg-secondary p-1 text-muted-foreground; }
+  .tab {
+    @apply inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm;
+  }
+  .tab-panel { @apply mt-4 ring-offset-background focus-visible:outline-none; }
+
+  .menu {
+    @apply min-w-[12rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95;
+  }
+  .menu-item {
+    @apply relative flex w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-secondary hover:text-secondary-foreground focus:bg-secondary focus:text-secondary-foreground;
+  }
+
+  .dialog, .sheet { @apply bg-background text-foreground shadow-2xl; }
+  .dialog::backdrop, .sheet::backdrop { @apply bg-black/60 backdrop-blur-sm animate-in fade-in-0; }
+  .dialog { @apply w-full max-w-lg border duration-200 animate-in fade-in-0 zoom-in-95 sm:rounded-xl; }
+  .dialog > div { @apply grid gap-4 p-6; }
+  .sheet {
+    @apply m-0 h-full max-h-none w-[88%] max-w-sm -translate-x-full border-r;
+    transition: transform 0.2s ease-in-out, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  .sheet[open] { @apply translate-x-0 duration-300; }
+  .sheet > div { @apply flex h-full flex-col overflow-hidden; }
+  .sheet-header { @apply border-b bg-background/95 px-6 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/80; }
+  .sheet-title { @apply font-display text-lg font-semibold tracking-tight; }
+  .sheet-body { @apply flex-1 overflow-y-auto px-6 py-4 scrollbar-thin; }
+
+  .product-art { @apply relative block overflow-hidden rounded-xl ring-1 ring-black/5; }
+
+  .glow { @apply relative inline-block; }
+  .glow::before {
+    content: "";
+    @apply pointer-events-none absolute -inset-2 rounded-xl bg-accent opacity-0 blur-2xl transition-all duration-500;
+  }
+  .glow:hover::before { @apply opacity-40 duration-300; }
+  .glow > * { @apply relative z-10; }
+
+  .border-glow { @apply relative overflow-hidden rounded-xl bg-border/50 p-px transition-colors hover:bg-transparent; }
+  .border-glow::before {
+    content: "";
+    @apply absolute inset-0 animate-slow-spin opacity-0 transition-opacity duration-500;
+    animation-duration: 4s;
+    background: conic-gradient(from 0deg at 50% 50%, transparent 0%, hsl(var(--accent)) 25%, transparent 50%, hsl(var(--accent)) 75%, transparent 100%);
+  }
+  .border-glow:hover::before { @apply opacity-100; }
+  .border-glow > * { @apply relative z-10 h-full w-full rounded-[calc(var(--radius)-1px)] bg-card; }
+}
+
+@starting-style {
+  .sheet[open] { transform: translateX(-100%); }
+}
+
+/* No page scroll behind an open dialog. */
+html:has(dialog[open]) { overflow: hidden; }
+
+/* Browsers without styleable selects keep their own menu. */
+@supports (appearance: base-select) {
+  .select, .select::picker(select) { appearance: base-select; }
+  /* No Tailwind here: its base styles do not reach this pseudo-element. */
+  .select::picker-icon {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+    opacity: 0.5;
+  }
+  .select::picker(select) { @apply mt-1 max-h-96 rounded-md border border-solid border-border bg-popover p-1 text-popover-foreground shadow-md; }
+  .select option { @apply relative flex w-full cursor-pointer items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none hover:bg-secondary focus:bg-secondary; }
+  .select option::checkmark { @apply absolute left-2; }
+}
+
 /* Reduced motion respect */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

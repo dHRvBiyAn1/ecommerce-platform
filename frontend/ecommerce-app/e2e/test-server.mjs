@@ -1,9 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
-import { build } from "vite";
 
 const appDirectory = fileURLToPath(new URL("..", import.meta.url));
 const distDirectory = join(appDirectory, "dist");
@@ -47,10 +47,11 @@ const cart = {
   appliedDiscountAmount: 0,
 };
 
-process.env.VITE_STRIPE_PUBLISHABLE_KEY = "pk_test_isolated";
-process.env.VITE_API_BASE_URL = "/api";
-process.chdir(appDirectory);
-await build({ root: appDirectory, logLevel: "warn" });
+execFileSync("node", ["scripts/ng.mjs", "build"], {
+  cwd: appDirectory,
+  stdio: "inherit",
+  env: { ...process.env, VITE_STRIPE_PUBLISHABLE_KEY: "pk_test_isolated", VITE_API_BASE_URL: "/api" },
+});
 
 function json(response, body, statusCode = 200) {
   response.writeHead(statusCode, { "content-type": "application/json" });

@@ -172,13 +172,16 @@ verification instructions are in [Agents.md](Agents.md).
   Frontend design tokens and usage notes are
   in the [design system](docs/design-system.md).
 
-For frontend hot reload, run Vite on the host while the backend stack is up:
+For frontend hot reload, run the Angular dev server on the host while the backend stack is up:
 
 ```bash
 cd frontend/ecommerce-app
 npm ci
 VITE_API_PROXY_TARGET=http://localhost:8080 npm run dev
 ```
+
+It opens on <http://localhost:5174>, next to the Compose frontend on 5173. The
+gateway accepts browser requests from these two addresses only.
 
 The Compose frontend is intentionally the production static-server image. It
 keeps the familiar <http://localhost:5173> URL, serves SPA routes through
@@ -253,11 +256,11 @@ GET/list/reference/order endpoints return secret-free status; recovery polls
 `GET /api/v1/payments/{paymentId}` and must not request a replacement secret.
 
 Compose passes the public `VITE_STRIPE_PUBLISHABLE_KEY` build argument to the
-frontend Dockerfile's Vite production build; configure the Stripe publishable
+frontend Dockerfile's production build; configure the Stripe publishable
 `pk_…` value for Stripe card confirmation. The backend's `STRIPE_SECRET_KEY`
 enables Stripe; when empty, `SandboxGateway` returns a synthetic secret that
 cannot be confirmed by Stripe.js. Keep Stripe API/webhook secrets in backend
-runtime configuration only, never Vite build args or browser code.
+runtime configuration only, never frontend build args or browser code.
 
 The Stripe webhook is `POST /api/v1/payments/webhook/stripe`, authenticated by
 Stripe's `Stripe-Signature` and `STRIPE_WEBHOOK_SECRET`. The separate internal

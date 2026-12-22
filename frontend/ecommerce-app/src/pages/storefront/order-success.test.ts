@@ -1,0 +1,52 @@
+import { screen } from "@testing-library/dom";
+import { http, HttpResponse } from "msw";
+import { beforeEach, expect, it } from "vitest";
+import type { Product } from "@/api/types";
+import { cart } from "@/stores/cart";
+import { open } from "@/test/open";
+import { server } from "@/test/server";
+import { OrderSuccessPage } from "./order-success";
+
+const routes = [{ path: "order-success/:id", component: OrderSuccessPage }];
+const order = { id: "order-1", orderNumber: "ORD-1", status: "PENDING", items: [], paymentId: "payment-1" };
+
+beforeEach(async () => {
+  await cart.add({ id: "product-1", sku: "LAMP", name: "Lamp", price: 100 } as Product);
+  server.use(http.get("*/api/v1/orders/order-1", () => HttpResponse.json({ data: order })));
+});
+
+it("waits for the payment, then empties the bag", async () => {
+  cart.setPendingAttempt({ idempotencyKey: "attempt-1", orderId: "order-1", paymentId: "payment-1" });
+  let calls = 0;
+  server.use(
+    http.get("*/api/v1/payments/payment-1", () => {
+      calls += 1;
+      return HttpResponse.json({ data: { id: "payment-1", status: calls === 1 ? "PENDING" : "COMPLETED" } });
+    }),
+  );
+
+  await open("/order-success/order-1", routes);
+
+  await screen.findByText("Payment · PENDING");
+  expect(cart.lines()).toHaveLength(1);
+  await screen.findByText("Payment · COMPLETED", {}, { timeout: 3500 });
+  expect(cart.lines()).toEqual([]);
+  expect(cart.pendingAttempt()).toBeNull();
+});
+
+it.each([null, { idempotencyKey: "attempt-2", orderId: "order-2" }])(
+  "keeps the bag when the paid order is not the one being checked out (%j)",
+  async (attempt) => {
+    cart.setPendingAttempt(attempt);
+    server.use(
+      http.get("*/api/v1/payments/payment-1", () =>
+        HttpResponse.json({ data: { id: "payment-1", status: "COMPLETED" } }),
+      ),
+    );
+
+    await open("/order-success/order-1", routes);
+
+    await screen.findByText("Payment · COMPLETED");
+    expect(cart.lines()).toHaveLength(1);
+  },
+);
