@@ -188,7 +188,7 @@ public class AuthService {
       try {
         tokenBlacklistService.blacklistToken(accessToken);
       } catch (Exception e) {
-        log.warn("Failed to blacklist access token: {}", e.getMessage());
+        log.warn("Failed to blacklist access token", e);
       }
     }
     if (refreshTokenValue != null && !refreshTokenValue.isBlank()) {

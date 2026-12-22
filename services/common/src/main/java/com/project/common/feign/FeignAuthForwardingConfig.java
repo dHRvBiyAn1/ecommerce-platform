@@ -1,5 +1,6 @@
 package com.project.common.feign;
 
+import com.project.common.logging.TraceId;
 import feign.RequestInterceptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -56,6 +57,7 @@ public class FeignAuthForwardingConfig {
       }
     }
     return template -> {
+      if (TraceId.current() != null) template.header(TraceId.HEADER, TraceId.current());
       ServiceTokenProvider provider = serviceTokenProvider.getIfAvailable();
       if (provider != null) {
         String token = provider.getAccessToken();

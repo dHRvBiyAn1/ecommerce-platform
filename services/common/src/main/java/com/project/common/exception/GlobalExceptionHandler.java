@@ -28,6 +28,7 @@ import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
@@ -62,6 +63,9 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ErrorResponse> handleBusiness(
       BusinessException ex, HttpServletRequest req) {
+    if (ex.getStatus().is5xxServerError()) {
+      log.error("{} at {} {}", ex.getCode(), req.getMethod(), req.getRequestURI(), ex);
+    }
     String message = businessMessage(ex);
     return build(ex.getStatus(), ex.getCode(), message, req, null);
   }
@@ -155,14 +159,27 @@ public class GlobalExceptionHandler {
     return build(HttpStatus.FORBIDDEN, ACCESS_DENIED.value(), "Access denied", req, null);
   }
 
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<ErrorResponse> handleUnreadableBody(
+      HttpMessageNotReadableException ex, HttpServletRequest req) {
+    return build(
+        HttpStatus.BAD_REQUEST,
+        VALIDATION_FAILED.value(),
+        "Request body is missing or invalid",
+        req,
+        null);
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ErrorResponse> handleAny(Exception ex, HttpServletRequest req) {
-    log.error(
-        "Unhandled exception at {} {}: {}",
-        req.getMethod(),
-        req.getRequestURI(),
-        ex.getMessage(),
-        ex);
+    // Spring reports caller mistakes, such as a missing parameter, through this interface.
+    if (ex instanceof org.springframework.web.ErrorResponse web
+        && web.getStatusCode().is4xxClientError()) {
+      HttpStatus status = HttpStatus.valueOf(web.getStatusCode().value());
+      String code = status == HttpStatus.BAD_REQUEST ? VALIDATION_FAILED.value() : status.name();
+      return build(status, code, web.getBody().getDetail(), req, null);
+    }
+    log.error("Unhandled exception at {} {}", req.getMethod(), req.getRequestURI(), ex);
     return build(
         HttpStatus.INTERNAL_SERVER_ERROR,
         INTERNAL_ERROR.value(),

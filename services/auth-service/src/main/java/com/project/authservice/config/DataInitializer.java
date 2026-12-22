@@ -245,7 +245,7 @@ public class DataInitializer implements CommandLineRunner {
     createIfMissing(
         support.id(), support.email(), support.displayName(), roles.get(Roles.SUPPORT), hash);
 
-    log.info("Sample users seeded. Login with any sample email + password '{}'", seedUserPassword);
+    log.info("Sample users seeded");
   }
 
   private void createIfMissing(

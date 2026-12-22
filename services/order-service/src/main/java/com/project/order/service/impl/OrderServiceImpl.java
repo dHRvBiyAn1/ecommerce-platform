@@ -80,7 +80,7 @@ public class OrderServiceImpl implements OrderService {
       ProductResponse p;
       try {
         p = productClient.getProduct(item.getProductId());
-      } catch (Exception e) {
+      } catch (ResourceNotFoundException e) {
         throw new OrderValidationException("Product not found: " + item.getProductId());
       }
       if (!Boolean.TRUE.equals(p.getActive())) {
@@ -172,6 +172,7 @@ public class OrderServiceImpl implements OrderService {
     try {
       order = executeSaga(order.getId(), true);
     } catch (RuntimeException exception) {
+      log.warn("Checkout could not reserve stock or coupon for order {}", order.getId(), exception);
       throw new OrderValidationException("Unable to reserve checkout resources");
     }
     return orderMapper.toResponse(order);
@@ -203,8 +204,7 @@ public class OrderServiceImpl implements OrderService {
       try {
         executeSaga(order.getId(), false);
       } catch (RuntimeException exception) {
-        log.warn(
-            "Saga recovery attempt failed for order {}: {}", order.getId(), exception.getMessage());
+        log.warn("Saga recovery attempt failed for order {}", order.getId(), exception);
       }
     }
   }
@@ -615,10 +615,10 @@ public class OrderServiceImpl implements OrderService {
             item.getProductId(), new StockReservationRequest(item.getQuantity(), orderId));
       } catch (Exception e) {
         log.error(
-            "Stock release on cancel failed for {} qty {}: {}",
+            "Stock release on cancel failed for {} qty {}",
             item.getProductId(),
             item.getQuantity(),
-            e.getMessage());
+            e);
       }
     }
     releaseCoupon(order);
@@ -675,7 +675,7 @@ public class OrderServiceImpl implements OrderService {
     try {
       executeSaga(orderId, false);
     } catch (RuntimeException exception) {
-      log.warn("Payment saga deferred for order {}: {}", orderId, exception.getMessage());
+      log.warn("Payment saga deferred for order {}", orderId, exception);
     }
   }
 
@@ -721,7 +721,7 @@ public class OrderServiceImpl implements OrderService {
     try {
       couponClient.release(couponTransition(order));
     } catch (Exception exception) {
-      log.error("Coupon release failed for order {}: {}", order.getId(), exception.getMessage());
+      log.error("Coupon release failed for order {}", order.getId(), exception);
     }
   }
 

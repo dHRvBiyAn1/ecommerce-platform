@@ -18,8 +18,23 @@ class ClientFallbackFactoryTest {
         new ProductClientFallbackFactory().create(new IllegalStateException("catalog unavailable"));
 
     assertThatThrownBy(() -> fallback.getProduct("product-1"))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessage("Product catalog is currently offline. Order checkout cannot proceed.");
+        .isInstanceOfSatisfying(
+            com.project.common.exception.BusinessException.class,
+            e -> assertThat(e.getStatus().value()).isEqualTo(503))
+        .hasRootCauseMessage("catalog unavailable");
+  }
+
+  @Test
+  void aMissingProductIsNotReportedAsAnOutage() {
+    var request =
+        feign.Request.create(
+            feign.Request.HttpMethod.GET, "/products/1", java.util.Map.of(), null, null, null);
+    var notFound = new feign.FeignException.NotFound("missing", request, null, null);
+    ProductClient fallback =
+        new ProductClientFallbackFactory().create(new RuntimeException(notFound));
+
+    assertThatThrownBy(() -> fallback.getProduct("product-1"))
+        .isInstanceOf(com.project.common.exception.ResourceNotFoundException.class);
   }
 
   @Test

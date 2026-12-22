@@ -24,7 +24,7 @@ public class OrderEventListener {
       try {
         paymentService.cancelPaymentByOrderId(event.getOrderId());
       } catch (Exception e) {
-        log.error("Failed to cancel payment for order {}: {}", event.getOrderId(), e.getMessage());
+        log.error("Failed to cancel payment for order {}", event.getOrderId(), e);
       }
     }
   }

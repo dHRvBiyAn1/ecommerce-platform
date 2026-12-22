@@ -533,9 +533,10 @@ class OrderServiceImplTest {
   }
 
   @Test
-  void unavailableProductIsReportedAsValidationFailure() {
+  void missingProductIsReportedAsValidationFailure() {
     when(productClient.getProduct("product-1"))
-        .thenThrow(new IllegalStateException("catalog unavailable"));
+        .thenThrow(
+            new com.project.common.exception.ResourceNotFoundException("Product", "product-1"));
 
     assertThatThrownBy(
             () ->

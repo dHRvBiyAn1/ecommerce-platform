@@ -16,3 +16,8 @@ eureka:
     fetchRegistry: false
   server:
     waitTimeInMsWhenSyncEmpty: 0
+
+logging:
+  structured:
+    format:
+      console: ecs

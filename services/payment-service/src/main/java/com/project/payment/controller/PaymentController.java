@@ -194,6 +194,7 @@ public class PaymentController implements PaymentsApi {
       payload =
           new tools.jackson.databind.ObjectMapper().readValue(rawBody, PaymentWebhookRequest.class);
     } catch (Exception e) {
+      log.warn("Webhook payload is invalid", e);
       throw new PaymentException("Invalid webhook payload");
     }
     String eventId = UUID.nameUUIDFromBytes(rawBody.getBytes(StandardCharsets.UTF_8)).toString();
@@ -233,7 +234,7 @@ public class PaymentController implements PaymentsApi {
       log.warn("Stripe webhook signature verification failed");
       return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
     } catch (Exception e) {
-      log.warn("Stripe webhook payload invalid");
+      log.warn("Stripe webhook payload invalid", e);
       return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
     }
 

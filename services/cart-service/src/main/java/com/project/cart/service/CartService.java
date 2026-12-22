@@ -159,11 +159,11 @@ public class CartService {
     } catch (BusinessException e) {
       throw e;
     } catch (Exception e) {
-      log.warn("Coupon validation call failed for code {}: {}", req.getCode(), e.getMessage());
       throw new BusinessException(
           org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
           "COUPON_UNAVAILABLE",
-          "Coupon validation is currently unavailable. Try again shortly.");
+          "Coupon validation is currently unavailable. Try again shortly.",
+          e);
     }
     if (v == null) {
       throw new BusinessException(

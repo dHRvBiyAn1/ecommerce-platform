@@ -1,5 +1,6 @@
 package com.project.gateway;
 
+import com.project.common.logging.TraceIdFilter;
 import com.project.gateway.config.ClientHeaderStrippingFilter;
 import com.project.gateway.filter.ForwardedIpTrustFilter;
 import com.project.gateway.filter.GatewayErrorResponseFilter;
@@ -10,6 +11,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 
 /**
  * API gateway. Edge concerns only:
@@ -29,6 +31,14 @@ import org.springframework.context.annotation.Bean;
 public class GatewayApplication {
   public static void main(String[] args) {
     SpringApplication.run(GatewayApplication.class, args);
+  }
+
+  @Bean
+  public FilterRegistrationBean<TraceIdFilter> traceIdFilterRegistration() {
+    FilterRegistrationBean<TraceIdFilter> registration =
+        new FilterRegistrationBean<>(new TraceIdFilter());
+    registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+    return registration;
   }
 
   @Bean

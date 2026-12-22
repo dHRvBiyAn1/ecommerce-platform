@@ -3,6 +3,7 @@ package com.project.payment.config;
 import com.project.common.kafka.KafkaConsumerProps;
 import com.project.common.kafka.KafkaErrorHandlerFactory;
 import com.project.common.kafka.KafkaProducerProps;
+import com.project.common.kafka.TraceIdRecordInterceptor;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -44,6 +45,7 @@ public class KafkaConfig {
         new ConcurrentKafkaListenerContainerFactory<>();
     factory.setConsumerFactory(consumerFactory());
     factory.setConcurrency(3);
+    factory.setRecordInterceptor(new TraceIdRecordInterceptor<>());
     factory.setCommonErrorHandler(KafkaErrorHandlerFactory.dltAwareErrorHandler(kafkaTemplate()));
     return factory;
   }

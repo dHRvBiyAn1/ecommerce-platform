@@ -18,7 +18,7 @@ public class CouponClientFallbackFactory implements FallbackFactory<CouponClient
     return new CouponClient() {
       @Override
       public ValidateCouponResponse validate(ValidateCouponRequest request) {
-        log.error("Fallback triggered for coupon validate: {}", cause.getMessage());
+        log.error("Fallback triggered for coupon validate", cause);
         return new ValidateCouponResponse()
             .valid(false)
             .reason("Coupon service is currently unavailable");
@@ -26,7 +26,7 @@ public class CouponClientFallbackFactory implements FallbackFactory<CouponClient
 
       @Override
       public ValidateCouponResponse redeem(RedeemCouponRequest request) {
-        log.error("Fallback triggered for coupon redeem: {}", cause.getMessage());
+        log.error("Fallback triggered for coupon redeem", cause);
         return new ValidateCouponResponse()
             .valid(false)
             .reason("Coupon service is currently unavailable");
@@ -50,7 +50,7 @@ public class CouponClientFallbackFactory implements FallbackFactory<CouponClient
   }
 
   private IllegalStateException unavailable(String operation, Throwable cause) {
-    log.error("Fallback triggered for coupon {}: {}", operation, cause.getMessage());
+    log.error("Fallback triggered for coupon {}", operation, cause);
     return new IllegalStateException("Coupon service is currently unavailable", cause);
   }
 }

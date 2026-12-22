@@ -146,7 +146,7 @@ assertions check field presence as well as values.
 ## Generated shared and outbound models
 
 `common` generates `ResponseEnvelope<T>`, `PageEnvelope<T>` and `ErrorResponse`.
-`com.project.common.web.Responses` creates UUID trace IDs, timestamps, status
+`com.project.common.web.Responses` adds the request's trace ID, timestamps, status
 messages and page metadata. It contains behavior, not transport-model definitions.
 The pinned Spring `libraries/spring-boot/pojo.mustache` adds a generic type parameter
 only for schemas marked `x-generic-type`; `object+generic-data` maps the payload

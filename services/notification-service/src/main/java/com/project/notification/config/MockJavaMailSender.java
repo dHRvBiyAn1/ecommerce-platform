@@ -44,7 +44,7 @@ public class MockJavaMailSender implements JavaMailSender {
           to,
           mimeMessage.getSubject());
     } catch (Exception e) {
-      log.error("Failed to intercept MimeMessage in Mock JavaMailSender: {}", e.getMessage());
+      log.error("Failed to intercept MimeMessage in Mock JavaMailSender", e);
     }
   }
 
@@ -76,13 +76,12 @@ public class MockJavaMailSender implements JavaMailSender {
   @Override
   public void send(SimpleMailMessage simpleMessage) throws MailException {
     log.info(
-        "[SPRING MAIL MOCK] Outbound simple email intercepted: from='{}', to='{}', subject='{}', body='{}'",
+        "[SPRING MAIL MOCK] Outbound simple email intercepted: from='{}', to='{}', subject='{}'",
         simpleMessage.getFrom(),
         simpleMessage.getTo() != null && simpleMessage.getTo().length > 0
             ? simpleMessage.getTo()[0]
             : "unknown",
-        simpleMessage.getSubject(),
-        simpleMessage.getText());
+        simpleMessage.getSubject());
   }
 
   @Override

@@ -33,7 +33,8 @@ and [ClientCredentialsService](../services/auth-service/src/main/java/com/projec
   `GET /api/auth/providers` reports password and configured OAuth2 providers;
   Google/GitHub login is enabled only when both provider credentials are set.
 - Ordinary endpoints use the shared response envelope (`status`, `message`,
-  `data`, `traceId`, `timestamp`) and shared error shape. Generic server errors
+  `data`, `traceId`, `timestamp`) and shared error shape. `traceId` is the same ID
+  that the logs of every service carry for that request. Generic server errors
   are sanitized. Client-credentials success and OAuth errors retain raw OAuth
   JSON compatibility.
 

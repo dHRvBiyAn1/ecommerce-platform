@@ -181,6 +181,17 @@ class GlobalExceptionHandlerContractTest {
   }
 
   @Test
+  void aCallersMistakeIsNotReportedAsAServerError() throws Exception {
+    mockMvc
+        .perform(post("/validate").contentType("application/json").content("{broken"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value(ErrorCode.VALIDATION_FAILED.value()));
+    mockMvc
+        .perform(post("/validate").contentType("text/plain").content("x"))
+        .andExpect(status().isUnsupportedMediaType());
+  }
+
+  @Test
   void serializesMissingResourceErrorsWithGeneratedRequestIdWhenHeaderIsAbsent() throws Exception {
     mockMvc
         .perform(get("/missing-resource"))

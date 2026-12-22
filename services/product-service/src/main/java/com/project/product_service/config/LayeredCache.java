@@ -4,10 +4,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.support.SimpleValueWrapper;
 import org.springframework.data.redis.core.RedisTemplate;
 
+@Slf4j
 public class LayeredCache implements Cache {
 
   private final String name;
@@ -68,7 +70,7 @@ public class LayeredCache implements Cache {
         return new SimpleValueWrapper(value);
       }
     } catch (Exception e) {
-      // Fail-silent on Redis connectivity errors so DB fallback still works
+      log.warn("Redis cache {} is unavailable; continuing without it: {}", name, e.toString());
     }
     return null;
   }
@@ -115,7 +117,7 @@ public class LayeredCache implements Cache {
     try {
       redisTemplate.opsForValue().set(redisKey, value, ttlSeconds, TimeUnit.SECONDS);
     } catch (Exception e) {
-      // Fail-silent on Redis connectivity errors
+      log.warn("Redis cache {} is unavailable; continuing without it: {}", name, e.toString());
     }
   }
 
@@ -129,7 +131,7 @@ public class LayeredCache implements Cache {
     try {
       redisTemplate.delete(redisKey);
     } catch (Exception e) {
-      // Fail-silent on Redis connectivity errors
+      log.warn("Redis cache {} is unavailable; continuing without it: {}", name, e.toString());
     }
   }
 
@@ -142,7 +144,7 @@ public class LayeredCache implements Cache {
         redisTemplate.delete(keys);
       }
     } catch (Exception e) {
-      // Fail-silent on Redis connectivity errors; L1 must still be cleared.
+      log.warn("Redis cache {} is unavailable; continuing without it: {}", name, e.toString());
     }
   }
 

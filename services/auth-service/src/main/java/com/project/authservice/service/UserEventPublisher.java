@@ -26,8 +26,7 @@ public class UserEventPublisher {
           .whenComplete(
               (result, ex) -> {
                 if (ex != null) {
-                  log.error(
-                      "Failed to publish user event {}: {}", event.getType(), ex.getMessage());
+                  log.error("Failed to publish user event {}", event.getType(), ex);
                 } else {
                   log.debug(
                       "Published user event {} -> partition {} offset {}",
@@ -37,8 +36,7 @@ public class UserEventPublisher {
                 }
               });
     } catch (Exception e) {
-      log.error(
-          "Synchronous failure publishing user event {}: {}", event.getType(), e.getMessage(), e);
+      log.error("Synchronous failure publishing user event {}", event.getType(), e);
     }
   }
 }

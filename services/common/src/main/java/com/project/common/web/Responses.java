@@ -3,6 +3,7 @@ package com.project.common.web;
 import com.project.common.generated.model.ErrorResponse;
 import com.project.common.generated.model.PageEnvelope;
 import com.project.common.generated.model.ResponseEnvelope;
+import com.project.common.logging.TraceId;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -34,8 +35,8 @@ public final class Responses {
   }
 
   public static <T> ResponseEnvelope<T> envelope(int status, String message, T data) {
-    return new ResponseEnvelope<>(
-        status, message, data, UUID.randomUUID().toString(), Instant.now());
+    String traceId = TraceId.current() == null ? UUID.randomUUID().toString() : TraceId.current();
+    return new ResponseEnvelope<>(status, message, data, traceId, Instant.now());
   }
 
   public static <T> PageEnvelope<T> page(Page<T> page) {

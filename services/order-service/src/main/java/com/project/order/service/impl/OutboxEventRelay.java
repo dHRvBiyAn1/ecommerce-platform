@@ -97,10 +97,7 @@ public class OutboxEventRelay {
         event.setNextAttemptAt(null);
       } else {
         log.error(
-            "Failed to relay outbox event id={} inside order {}: {}",
-            event.getId(),
-            orderId,
-            error.getMessage());
+            "Failed to relay outbox event id={} inside order {}", event.getId(), orderId, error);
         event.setStatus("PENDING");
         event.setNextAttemptAt(
             now.plus(RETRY_DELAY.multipliedBy(Math.max(1, event.getAttempts()))));

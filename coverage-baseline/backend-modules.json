@@ -8,7 +8,7 @@
     "services/coupon-service": { "line": { "covered": 293, "missed": 136 }, "branch": { "covered": 80, "missed": 56 } },
     "services/inventory-service": { "line": { "covered": 237, "missed": 49 }, "branch": { "covered": 55, "missed": 21 } },
     "services/notification-service": { "line": { "covered": 233, "missed": 212 }, "branch": { "covered": 37, "missed": 98 } },
-    "services/order-service": { "line": { "covered": 769, "missed": 162 }, "branch": { "covered": 220, "missed": 95 } },
+    "services/order-service": { "line": { "covered": 768, "missed": 162 }, "branch": { "covered": 220, "missed": 95 } },
     "services/payment-service": { "line": { "covered": 526, "missed": 182 }, "branch": { "covered": 234, "missed": 95 } },
     "services/product-service": { "line": { "covered": 271, "missed": 218 }, "branch": { "covered": 58, "missed": 37 } }
   },
