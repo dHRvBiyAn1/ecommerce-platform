@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Gives every request a trace ID and keeps the one sent by the gateway or a calling service. */
+@Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TraceIdFilter extends OncePerRequestFilter {
@@ -32,9 +34,18 @@ public class TraceIdFilter extends OncePerRequestFilter {
     String sent = request.getHeader(TraceId.HEADER);
     String id = sent != null && VALID.matcher(sent).matches() ? sent : UUID.randomUUID().toString();
     MDC.put(TraceId.LOG_FIELD, id);
+    long start = System.nanoTime();
     try {
       chain.doFilter(new WithTraceId(request, id), response);
     } finally {
+      if (!request.getRequestURI().startsWith("/actuator")) {
+        log.info(
+            "{} {} -> {} in {} ms",
+            request.getMethod(),
+            request.getRequestURI(),
+            response.getStatus(),
+            (System.nanoTime() - start) / 1_000_000);
+      }
       MDC.remove(TraceId.LOG_FIELD);
     }
   }
