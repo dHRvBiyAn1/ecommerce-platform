@@ -134,7 +134,8 @@ To check formatting without compiling the project:
 The service Dockerfiles compile their own JARs in multi-stage builds, so a
 clean checkout can build images without host `target/` directories. `make
 build` remains the fast host-side reactor check; Compose builds images when
-they are missing.
+they are missing. The Dockerfiles use the official Maven image instead of the
+wrapper, so change the Maven version in both places.
 
 Maven wrappers and distribution settings live only at the repository root:
 use `./mvnw` on Unix/macOS or `mvnw.cmd` on Windows. To verify one service and its

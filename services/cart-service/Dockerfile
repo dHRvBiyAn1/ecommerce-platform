@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1.7
-FROM eclipse-temurin:21-jdk-jammy AS build
+FROM maven:3.9.12-eclipse-temurin-21 AS build
 WORKDIR /workspace
-COPY --chmod=0755 mvnw pom.xml ./
-COPY .mvn/ .mvn/
+COPY pom.xml ./
 COPY services/common/pom.xml services/common/pom.xml
 COPY services/common/src/ services/common/src/
 COPY services/auth-service/src/main/openapi/swagger.yaml services/auth-service/src/main/openapi/swagger.yaml
@@ -11,9 +10,9 @@ COPY services/cart-service/src/ services/cart-service/src/
 COPY services/product-service/src/main/openapi/swagger.yaml services/product-service/src/main/openapi/swagger.yaml
 COPY services/coupon-service/src/main/openapi/swagger.yaml services/coupon-service/src/main/openapi/swagger.yaml
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    ./mvnw -B -ntp -DskipTests -N install \
- && ./mvnw -B -ntp -DskipTests -f services/common/pom.xml install \
- && ./mvnw -B -ntp -DskipTests -f services/cart-service/pom.xml clean package
+    mvn -B -ntp -DskipTests -N install \
+ && mvn -B -ntp -DskipTests -f services/common/pom.xml install \
+ && mvn -B -ntp -DskipTests -f services/cart-service/pom.xml clean package
 
 FROM build AS layers
 WORKDIR /work
