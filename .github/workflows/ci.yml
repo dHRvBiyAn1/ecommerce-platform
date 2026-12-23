@@ -55,8 +55,6 @@ jobs:
             config-server:
               - &build
                 - 'pom.xml'
-                - 'mvnw'
-                - '.mvn/**'
                 - '.dockerignore'
                 - '.github/workflows/ci.yml'
               - 'services/config-server/**'

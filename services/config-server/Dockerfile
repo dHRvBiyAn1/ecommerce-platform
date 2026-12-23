@@ -1,12 +1,11 @@
 # syntax=docker/dockerfile:1.7
-FROM eclipse-temurin:21-jdk-jammy AS build
+FROM maven:3.9.12-eclipse-temurin-21 AS build
 WORKDIR /workspace
-COPY --chmod=0755 mvnw pom.xml ./
-COPY .mvn/ .mvn/
+COPY pom.xml ./
 COPY services/config-server/pom.xml services/config-server/pom.xml
 COPY services/config-server/src/ services/config-server/src/
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    ./mvnw -B -ntp -DskipTests -f services/config-server/pom.xml clean package
+    mvn -B -ntp -DskipTests -f services/config-server/pom.xml clean package
 
 FROM build AS layers
 WORKDIR /work
