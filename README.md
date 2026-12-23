@@ -267,6 +267,13 @@ HMAC webhook is `POST /api/v1/payments/webhook`, signed with
 `PAYMENT_WEBHOOK_SECRET` and `X-Webhook-Signature: t=<unix>,v1=<hex>`. These
 secrets and signature formats are not interchangeable.
 
+To receive Stripe test events on your computer, run the Stripe CLI and put the
+`whsec_…` value it prints in `STRIPE_WEBHOOK_SECRET`:
+
+```bash
+stripe listen --events payment_intent.succeeded --forward-to localhost:8080/api/v1/payments/webhook/stripe
+```
+
 ## Release checks
 
 `bash scripts/smoke-release.sh` only performs bounded GET requests; it never

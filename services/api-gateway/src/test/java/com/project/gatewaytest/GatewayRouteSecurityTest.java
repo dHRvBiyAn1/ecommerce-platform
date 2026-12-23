@@ -74,9 +74,9 @@ class GatewayRouteSecurityTest {
     mockMvc.perform(get(path)).andExpect(status().isOk());
   }
 
-  @Test
-  void guestsCanOnlySignUpForTheNewsletter() throws Exception {
-    String path = "/api/v1/notifications/newsletter";
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/v1/notifications/newsletter", "/api/v1/payments/webhook/stripe"})
+  void newsletterAndStripeWebhookArePublicForPostOnly(String path) throws Exception {
     mockMvc.perform(post(path)).andExpect(status().isOk());
     mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
     mockMvc.perform(post(path + "/other")).andExpect(status().isUnauthorized());

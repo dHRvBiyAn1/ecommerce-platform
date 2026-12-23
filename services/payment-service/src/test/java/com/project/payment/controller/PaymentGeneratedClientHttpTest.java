@@ -315,7 +315,8 @@ class PaymentGeneratedClientHttpTest {
                 + com.stripe.Stripe.API_VERSION
                 + "\", "
                 + "\"type\":\"payment_intent.succeeded\", \"data\":{\"object\":{\"id\":\"pi-raw\", "
-                + "\"object\":\"payment_intent\", \"metadata\":{\"paymentReference\":\"ref-raw\"}}}}")
+                + "\"object\":\"payment_intent\", \"amount_received\":100, \"currency\":\"inr\", "
+                + "\"metadata\":{\"paymentReference\":\"ref-raw\"}}}}")
             .getBytes(StandardCharsets.UTF_8);
     String signature = stripeSignature("stripe-test-secret", timestamp, body);
     HttpClient client = HttpClient.newHttpClient();
@@ -328,7 +329,13 @@ class PaymentGeneratedClientHttpTest {
     HttpResponse<String> accepted = client.send(valid, HttpResponse.BodyHandlers.ofString());
     assertThat(accepted.statusCode()).isEqualTo(200);
     verify(paymentService)
-        .handleStripeWebhook(eq("evt-raw"), eq("payment_intent.succeeded"), eq("ref-raw"), any());
+        .handleStripeWebhook(
+            eq("evt-raw"),
+            eq("payment_intent.succeeded"),
+            eq("ref-raw"),
+            any(),
+            eq(100L),
+            eq("inr"));
 
     byte[] changedBody =
         new String(body, StandardCharsets.UTF_8)

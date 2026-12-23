@@ -600,45 +600,14 @@ class PaymentServiceImplTest {
   }
 
   @Test
-  void stripeFailureEventIsAcceptedAndUnsupportedStripeTransitionIsRejected() {
-    Payment payment =
-        Payment.builder()
-            .id("payment-1")
-            .paymentReference("PAY-1")
-            .transactionId("intent-1")
-            .status(PaymentStatus.PENDING)
-            .build();
-    when(paymentRepository.findByPaymentReference("PAY-1")).thenReturn(Optional.of(payment));
-    when(paymentRepository.findById("payment-1")).thenReturn(Optional.of(payment));
-    when(paymentRepository.save(any(Payment.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
-    PaymentWebhookRequest failed =
-        new PaymentWebhookRequest("PAY-1", "intent-1", "FAILED", "declined");
-
-    var response =
-        service.handleStripeWebhook("evt-failed", "payment_intent.payment_failed", "PAY-1", failed);
-
-    assertThat(response.getStatus())
-        .isEqualTo(com.project.payment.generated.model.PaymentStatus.FAILED);
-    assertThat(payment.getFailureReason()).isEqualTo("declined");
-    assertThatThrownBy(
-            () ->
-                service.handleStripeWebhook(
-                    "evt-wrong",
-                    "payment_intent.payment_failed",
-                    "PAY-1",
-                    new PaymentWebhookRequest("PAY-1", "intent-1", "COMPLETED", null)))
-        .isInstanceOf(PaymentException.class)
-        .hasMessage("Unsupported Stripe event type or status");
-  }
-
-  @Test
   void stripeSucceededStatusIsCaseInsensitive() {
     Payment payment =
         Payment.builder()
             .id("payment-1")
             .paymentReference("PAY-1")
             .transactionId("intent-1")
+            .amount(new BigDecimal("100.00"))
+            .currency("INR")
             .status(PaymentStatus.PENDING)
             .build();
     when(paymentRepository.findByPaymentReference("PAY-1")).thenReturn(Optional.of(payment));
@@ -651,7 +620,9 @@ class PaymentServiceImplTest {
             "evt-lower",
             "payment_intent.succeeded",
             "PAY-1",
-            new PaymentWebhookRequest("PAY-1", "intent-1", "succeeded", null));
+            new PaymentWebhookRequest("PAY-1", "intent-1", "succeeded", null),
+            10000,
+            "inr");
 
     assertThat(response.getStatus())
         .isEqualTo(com.project.payment.generated.model.PaymentStatus.COMPLETED);
@@ -997,13 +968,20 @@ class PaymentServiceImplTest {
                     "evt-wrong-status",
                     "payment_intent.succeeded",
                     "PAY-1",
-                    new PaymentWebhookRequest("PAY-1", "intent-1", "FAILED", null)))
+                    new PaymentWebhookRequest("PAY-1", "intent-1", "FAILED", null),
+                    10000,
+                    "inr"))
         .isInstanceOf(PaymentException.class)
         .hasMessage("Unsupported Stripe event type or status");
     assertThatThrownBy(
             () ->
                 service.handleStripeWebhook(
-                    "evt-wrong-type", "payment_intent.payment_failed", "PAY-1", succeeded))
+                    "evt-wrong-type",
+                    "payment_intent.payment_failed",
+                    "PAY-1",
+                    succeeded,
+                    10000,
+                    "inr"))
         .isInstanceOf(PaymentException.class)
         .hasMessage("Unsupported Stripe event type or status");
   }

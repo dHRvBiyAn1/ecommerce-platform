@@ -20,7 +20,7 @@ public class GatewayCorsProperties {
   private List<String> allowedMethods =
       new ArrayList<>(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
   private List<String> allowedHeaders =
-      new ArrayList<>(List.of("Authorization", "Content-Type", "Accept"));
+      new ArrayList<>(List.of("Authorization", "Content-Type", "Accept", "X-Idempotency-Key"));
   private boolean allowCredentials = true;
   private long maxAge = 3600;
 

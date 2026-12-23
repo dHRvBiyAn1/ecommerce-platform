@@ -56,10 +56,7 @@ public class StripeGateway implements PaymentGateway {
             .setCurrency(payment.getCurrency().toLowerCase())
             .setDescription(payment.getDescription())
             .putAllMetadata(metadata)
-            .setAutomaticPaymentMethods(
-                PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
-                    .setEnabled(true)
-                    .build())
+            .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
             .build();
     try {
       RequestOptions opts =
@@ -107,7 +104,7 @@ public class StripeGateway implements PaymentGateway {
     }
   }
 
-  private long toMinorUnits(BigDecimal amount, String currency) {
+  static long toMinorUnits(BigDecimal amount, String currency) {
     // Most currencies have 2 decimals; JPY/KRW have 0. Cover INR/USD/EUR/GBP/CAD/AUD here.
     int scale = "JPY".equalsIgnoreCase(currency) || "KRW".equalsIgnoreCase(currency) ? 0 : 2;
     return amount.setScale(scale, RoundingMode.HALF_UP).movePointRight(scale).longValueExact();

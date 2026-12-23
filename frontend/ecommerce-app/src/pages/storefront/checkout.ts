@@ -152,20 +152,21 @@ export class CheckoutPage {
   protected readonly placeOrder = async ({ notes, address }: z.infer<typeof Schema>) => {
     try {
       if (cart.lines().length === 0) throw new Error("Your cart is empty");
-      const attempt = cart.pendingAttempt() ?? createPendingAttempt();
+      const wanted = {
+        items: cart.lines().map((l) => ({ productId: l.productId, quantity: l.quantity })),
+        couponCode: cart.couponCode() || undefined,
+        shippingAddress: address,
+        billingAddress: this.billing ?? address,
+        paymentMethod: "card",
+        notes,
+      };
+      // After a change to the cart or the address, the old order must not be paid.
+      const request = JSON.stringify(wanted);
+      const last = cart.pendingAttempt();
+      const attempt = last?.request === request ? last : { ...createPendingAttempt(), request };
       cart.setPendingAttempt(attempt);
 
-      const order = await createOrder(
-        {
-          items: cart.lines().map((l) => ({ productId: l.productId, quantity: l.quantity })),
-          couponCode: cart.couponCode() || undefined,
-          shippingAddress: address,
-          billingAddress: this.billing ?? address,
-          paymentMethod: "card",
-          notes,
-        },
-        attempt.idempotencyKey,
-      );
+      const order = await createOrder(wanted, attempt.idempotencyKey);
       const initiated = await createPayment(
         {
           orderId: order.id,

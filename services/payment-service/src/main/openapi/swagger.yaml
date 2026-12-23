@@ -393,15 +393,16 @@ paths:
           type: string
       responses:
         '200':
-          description: Verified supported Stripe event accepted; empty body
+          description: Verified Stripe event accepted; empty body
         '400':
-          description: Stripe signature invalid, payload invalid, or event unsupported.
+          description: Stripe signature or payload invalid, or amount does not match.
         '503':
           description: Stripe webhook secret is unavailable.
       description: Public Stripe webhook endpoint. Preserve the exact raw request
         body bytes and forward them unchanged to Stripe signature verification. Only
-        payment_intent.succeeded and payment_intent.payment_failed events with a valid
-        PaymentIntent and paymentReference metadata are accepted.
+        payment_intent.succeeded with paymentReference metadata completes a payment.
+        Other verified events are accepted and ignored, so a declined card can be
+        tried again.
       requestBody:
         required: true
         content:

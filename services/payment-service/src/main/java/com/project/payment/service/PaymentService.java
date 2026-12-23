@@ -33,7 +33,12 @@ public interface PaymentService {
       PaymentWebhookRequest webhook);
 
   PaymentResponse handleStripeWebhook(
-      String eventId, String eventType, String paymentReference, PaymentWebhookRequest webhook);
+      String eventId,
+      String eventType,
+      String paymentReference,
+      PaymentWebhookRequest webhook,
+      long amountReceived,
+      String currency);
 
   PaymentResponse refundPayment(
       String paymentId, String reason, BigDecimal amount, String idempotencyKey);

@@ -12,6 +12,7 @@ import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentResponse;
 import com.project.payment.generated.model.PaymentWebhookRequest;
 import com.project.payment.service.PaymentService;
+import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
 import com.stripe.model.PaymentIntent;
@@ -238,30 +239,37 @@ public class PaymentController implements PaymentsApi {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
     }
 
-    if (event.getId() == null
-        || event.getId().isBlank()
-        || !("payment_intent.succeeded".equals(event.getType())
-            || "payment_intent.payment_failed".equals(event.getType()))) {
+    // A declined card is not the end: the customer can try another card for the same payment.
+    if (!"payment_intent.succeeded".equals(event.getType())) {
+      return ResponseEntity.ok().build();
+    }
+    if (event.getId() == null || event.getId().isBlank()) {
       return ResponseEntity.badRequest().build();
     }
-    Object data = event.getDataObjectDeserializer().getObject().orElse(null);
-    if (!(data instanceof PaymentIntent intent)) {
+    PaymentIntent intent;
+    try {
+      // The fields read here are the same in every Stripe API version.
+      intent = (PaymentIntent) event.getDataObjectDeserializer().deserializeUnsafe();
+    } catch (EventDataObjectDeserializationException | ClassCastException e) {
+      log.warn("Stripe webhook payment is invalid", e);
       return ResponseEntity.badRequest().build();
     }
-    String paymentReference = intent.getMetadata().get("paymentReference");
-    if (paymentReference == null || paymentReference.isBlank() || intent.getId() == null) {
+    String paymentReference =
+        intent.getMetadata() == null ? null : intent.getMetadata().get("paymentReference");
+    if (paymentReference == null || paymentReference.isBlank()) {
+      log.warn("Ignoring Stripe event {}: the payment was not made by this shop", event.getId());
+      return ResponseEntity.ok().build();
+    }
+    if (intent.getId() == null || intent.getAmountReceived() == null) {
       return ResponseEntity.badRequest().build();
     }
-    String status = "payment_intent.succeeded".equals(event.getType()) ? "COMPLETED" : "FAILED";
-    String failureReason =
-        "FAILED".equals(status)
-            ? intent.getLastPaymentError() != null
-                ? intent.getLastPaymentError().getMessage()
-                : "Payment failed"
-            : null;
-    PaymentWebhookRequest payload =
-        new PaymentWebhookRequest(paymentReference, intent.getId(), status, failureReason);
-    paymentService.handleStripeWebhook(event.getId(), event.getType(), paymentReference, payload);
+    paymentService.handleStripeWebhook(
+        event.getId(),
+        event.getType(),
+        paymentReference,
+        new PaymentWebhookRequest(paymentReference, intent.getId(), "COMPLETED", null),
+        intent.getAmountReceived(),
+        intent.getCurrency());
 
     return ResponseEntity.ok().build();
   }
