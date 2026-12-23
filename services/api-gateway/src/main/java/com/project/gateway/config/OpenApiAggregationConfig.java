@@ -59,7 +59,7 @@ public class OpenApiAggregationConfig implements WebMvcConfigurer {
       String authorization = request.getHeader("Authorization");
       if (isPublic(request.getRequestURI())
           || isPublicCatalogRead(request)
-          || isNewsletterSignUp(request)
+          || isPublicPost(request)
           || (authorization != null && !authorization.isBlank())) {
         return true;
       }
@@ -88,9 +88,12 @@ public class OpenApiAggregationConfig implements WebMvcConfigurer {
               && !isPathOrChild(path, "/api/v1/products/admin"));
     }
 
-    private static boolean isNewsletterSignUp(HttpServletRequest request) {
+    private static boolean isPublicPost(HttpServletRequest request) {
+      String path = request.getRequestURI();
       return "POST".equals(request.getMethod())
-          && "/api/v1/notifications/newsletter".equals(request.getRequestURI());
+          && ("/api/v1/notifications/newsletter".equals(path)
+              // Stripe has no token. The payment service checks its signature.
+              || "/api/v1/payments/webhook/stripe".equals(path));
     }
 
     private static boolean isPathOrChild(String path, String root) {

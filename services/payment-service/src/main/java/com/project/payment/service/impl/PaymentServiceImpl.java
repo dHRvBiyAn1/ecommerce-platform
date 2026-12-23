@@ -311,8 +311,19 @@ public class PaymentServiceImpl implements PaymentService {
 
   @Override
   public PaymentResponse handleStripeWebhook(
-      String eventId, String eventType, String paymentReference, PaymentWebhookRequest webhook) {
+      String eventId,
+      String eventType,
+      String paymentReference,
+      PaymentWebhookRequest webhook,
+      long amountReceived,
+      String currency) {
     stripeType(eventType, webhook.getStatus());
+    Payment payment = findPaymentByReference(paymentReference);
+    if (!payment.getCurrency().equalsIgnoreCase(currency)
+        || amountReceived
+            != StripeGateway.toMinorUnits(payment.getAmount(), payment.getCurrency())) {
+      throw new PaymentException("Stripe amount does not match payment " + paymentReference);
+    }
     return handleVerifiedWebhook("stripe", eventId, eventType, paymentReference, webhook);
   }
 
@@ -753,9 +764,6 @@ public class PaymentServiceImpl implements PaymentService {
     if ("payment_intent.succeeded".equals(eventType)
         && ("COMPLETED".equalsIgnoreCase(status) || "SUCCEEDED".equalsIgnoreCase(status))) {
       return PaymentEvent.Type.COMPLETED;
-    }
-    if ("payment_intent.payment_failed".equals(eventType) && "FAILED".equalsIgnoreCase(status)) {
-      return PaymentEvent.Type.FAILED;
     }
     throw new PaymentException("Unsupported Stripe event type or status");
   }

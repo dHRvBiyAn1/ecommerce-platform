@@ -19,6 +19,8 @@ export interface PendingCheckoutAttempt {
   orderId?: string;
   paymentId?: string;
   clientSecret?: string;
+  /** What was ordered. Only in memory, like the secret. */
+  request?: string;
 }
 
 export const createPendingAttempt = (orderId?: string, paymentId?: string): PendingCheckoutAttempt => ({

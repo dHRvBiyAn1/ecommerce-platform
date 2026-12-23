@@ -117,8 +117,8 @@ class PaymentPostgresKafkaIntegrationTest {
     PaymentServiceImpl service = service(mock(PaymentGateway.class), mock(OrderClient.class));
     PaymentWebhookRequest webhook = new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null);
 
-    service.handleStripeWebhook("evt-1", "payment_intent.succeeded", "PAY-1", webhook);
-    service.handleStripeWebhook("evt-1", "payment_intent.succeeded", "PAY-1", webhook);
+    service.handleStripeWebhook("evt-1", "payment_intent.succeeded", "PAY-1", webhook, 1000, "usd");
+    service.handleStripeWebhook("evt-1", "payment_intent.succeeded", "PAY-1", webhook, 1000, "usd");
 
     assertThat(receipts.count()).isEqualTo(1);
     assertThat(outbox.count()).isEqualTo(1);

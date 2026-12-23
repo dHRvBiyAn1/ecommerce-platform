@@ -87,6 +87,23 @@ it("tries a declined card again as the same order and payment", async () => {
   expect(card.destroy).toHaveBeenCalledOnce();
 });
 
+it("starts a new order when the cart changed after a declined card", async () => {
+  const home = { fullName: "Ada", phone: "1234567890", street: "1 Way", city: "Pune", state: "MH", zipCode: "411001", country: "IN" };
+  auth.setUser({ displayName: "Ada", shippingAddress: home } as UserProfile);
+  confirmCardPayment.mockResolvedValue({ error: { message: "Card declined" } });
+  await open("/checkout", routes);
+  const placeOrder = screen.getByRole("button", { name: "Place order" });
+  await waitFor(() => expect(placeOrder).toBeEnabled());
+  await userEvent.click(placeOrder);
+  await waitFor(() => expect(confirmCardPayment).toHaveBeenCalledOnce());
+
+  await cart.add({ id: "product-2", sku: "VASE", name: "Vase", price: 50 } as Product);
+  await userEvent.click(await screen.findByRole("button", { name: "Place order" }));
+
+  await waitFor(() => expect(keys).toHaveLength(4));
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 it("follows up a payment from before a reload instead of paying again", async () => {
   cart.setPendingAttempt({ idempotencyKey: "attempt-1", orderId: "order-1", paymentId: "payment-1" });
 

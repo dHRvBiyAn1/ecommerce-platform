@@ -10,12 +10,16 @@ import io.github.bucket4j.distributed.proxy.ProxyManager;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletContextInitializerBeans;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
@@ -197,6 +201,30 @@ class GatewaySecurityFilterTest {
     assertThatThrownBy(properties::validate)
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("wildcard");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"../../config-repo/api-gateway.yml", "src/main/resources/application.yml"})
+  void letsTheShopSendTheRetryKeyOfOrdersAndPayments(String config) throws Exception {
+    YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource(config));
+    GatewayCorsProperties properties = new GatewayCorsProperties();
+    properties.setAllowedHeaders(
+        List.of(yaml.getObject().getProperty("gateway.cors.allowed-headers").split(",")));
+    MockHttpServletRequest preflight = new MockHttpServletRequest("OPTIONS", "/api/v1/orders");
+    preflight.addHeader("Origin", "http://localhost:5173");
+    preflight.addHeader("Access-Control-Request-Method", "POST");
+    preflight.addHeader("Access-Control-Request-Headers", "x-idempotency-key");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    properties
+        .corsFilterRegistration()
+        .getFilter()
+        .doFilter(preflight, response, (request, ignored) -> {});
+
+    assertThat(response.getHeader("Access-Control-Allow-Headers"))
+        .isEqualToIgnoringCase("X-Idempotency-Key");
   }
 
   @Test
