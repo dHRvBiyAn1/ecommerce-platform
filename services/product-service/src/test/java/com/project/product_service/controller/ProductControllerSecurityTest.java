@@ -8,7 +8,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.project.common.exception.ForbiddenOperationException;
@@ -48,7 +51,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(
-    value = ProductController.class,
+    value = {ProductController.class, ReviewController.class, WishlistController.class},
     properties = {
       "spring.cloud.config.enabled=false",
       "spring.config.import=optional:file:/dev/null"
@@ -62,7 +65,15 @@ class ProductControllerSecurityTest {
 
   @MockitoBean private ProductService productService;
 
+  @MockitoBean private com.project.product_service.service.PurchaseService purchaseService;
+
   @MockitoBean private CategoryService categoryService;
+
+  @MockitoBean private com.project.product_service.service.WishlistService wishlistService;
+
+  @MockitoBean private com.project.product_service.service.ReviewService reviewService;
+
+  @MockitoBean private com.project.product_service.service.ProductImageService productImageService;
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
@@ -128,6 +139,77 @@ class ProductControllerSecurityTest {
     mockMvc
         .perform(get("/api/v1/products/pending").header("Authorization", "Bearer seller-token"))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void guestsReadReviewsButCannotWriteOrVote() throws Exception {
+    mockMvc.perform(get("/api/v1/products/p-1/reviews")).andExpect(status().isOk());
+    for (String path :
+        List.of("p-1/reviews/mine", "reviews/r-1/vote?helpful=true", "reviews/r-1/report")) {
+      mockMvc.perform(put("/api/v1/products/" + path)).andExpect(status().isUnauthorized());
+    }
+  }
+
+  @Test
+  void aReviewNeedsARatingFromOneToFiveAndRealText() throws Exception {
+    when(jwtDecoder.decode("customer"))
+        .thenReturn(
+            org.springframework.security.oauth2.jwt.Jwt.withTokenValue("customer")
+                .header("alg", "none")
+                .subject(SELLER_ID.toString())
+                .claim("token_type", "user")
+                .build());
+    String review =
+        "{\"authorName\":\"Ada\",\"rating\":%d,\"title\":\"%s\",\"text\":\"Good\\nlamp\",\"recommend\":true}";
+    for (var body :
+        java.util.Map.of(
+                review.formatted(5, "Nice"),
+                200,
+                review.formatted(6, "Nice"),
+                400,
+                review.formatted(5, "  "),
+                400)
+            .entrySet()) {
+      mockMvc
+          .perform(
+              put("/api/v1/products/p-1/reviews/mine")
+                  .header("Authorization", "Bearer customer")
+                  .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                  .content(body.getKey()))
+          .andExpect(status().is(body.getValue()));
+    }
+  }
+
+  @Test
+  void customersCannotOpenTheAdminViewsOrUploadPhotos() throws Exception {
+    when(jwtDecoder.decode("customer"))
+        .thenReturn(
+            org.springframework.security.oauth2.jwt.Jwt.withTokenValue("customer")
+                .header("alg", "none")
+                .subject(SELLER_ID.toString())
+                .claim("token_type", "user")
+                .claim("roles", List.of("ROLE_CUSTOMER"))
+                .build());
+    String base = "/api/v1/products/";
+    for (var request :
+        List.of(
+            get(base + "admin/wishlists/" + SELLER_ID),
+            get(base + "admin/reviews"),
+            delete(base + "admin/reviews/r-1"),
+            delete(base + "admin/reviews/r-1/reports"),
+            post(base + "images")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"data\":\"iVBORw0KGgo=\"}"))) {
+      mockMvc
+          .perform(request.header("Authorization", "Bearer customer"))
+          .andExpect(status().isForbidden());
+    }
+    org.mockito.Mockito.verifyNoInteractions(reviewService, wishlistService, productImageService);
+  }
+
+  @Test
+  void savedProductsNeedASignIn() throws Exception {
+    mockMvc.perform(get("/api/v1/products/wishlist")).andExpect(status().isUnauthorized());
   }
 
   @Test

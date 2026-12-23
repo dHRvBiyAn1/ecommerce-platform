@@ -27,11 +27,10 @@ const Schema = z.object({
   template: `
     <div class="animate-fade-in space-y-8">
       <div>
-        <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Welcome back</p>
-        <h1 class="mt-2 font-display text-4xl font-semibold tracking-tight">Sign in</h1>
+        <h1 class="text-3xl font-semibold">Sign in</h1>
         <p class="mt-2 text-sm text-muted-foreground">
           New here?
-          <a routerLink="/register" class="font-medium underline-offset-4 hover:underline">Create an account</a>
+          <a routerLink="/register" [state]="{ from: returnTo }" class="font-medium text-foreground underline underline-offset-4">Create an account</a>
         </p>
       </div>
 
@@ -46,12 +45,7 @@ const Schema = z.object({
           />
         </app-field>
 
-        <app-field label="Password" class="relative" [error]="form.error(form.fields.password)">
-          <a
-            [routerLink]="[]"
-            class="absolute right-0 top-0 !mt-0 text-xs text-muted-foreground underline-offset-4 hover:underline"
-            >Forgot?</a
-          >
+        <app-field label="Password" [error]="form.error(form.fields.password)">
           <div class="relative">
             <input
               [type]="show() ? 'text' : 'password'"
@@ -62,7 +56,7 @@ const Schema = z.object({
             />
             <button
               type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground"
               [attr.aria-label]="show() ? 'Hide password' : 'Show password'"
               (click)="show.set(!show())"
             >
@@ -75,7 +69,7 @@ const Schema = z.object({
           </div>
         </app-field>
 
-        <button type="submit" class="btn btn-accent btn-lg w-full" [disabled]="form.saving()">
+        <button type="submit" class="btn btn-primary btn-lg w-full" [disabled]="form.saving()">
           @if (form.saving()) {
             <app-spinner />
           } @else {
@@ -84,25 +78,22 @@ const Schema = z.object({
         </button>
       </form>
 
-      <div class="flex items-center gap-3 text-xs text-muted-foreground">
-        <span class="h-px flex-1 bg-border"></span>
-        Or continue with
-        <span class="h-px flex-1 bg-border"></span>
-      </div>
-
+      @if (providers.isLoading() || providers.data()?.providers?.length) {
+        <div class="flex items-center gap-3 text-xs text-muted-foreground">
+          <span class="h-px flex-1 bg-border"></span>
+          Or continue with
+          <span class="h-px flex-1 bg-border"></span>
+        </div>
+      }
       @if (providers.isLoading()) {
         <div class="grid grid-cols-2 gap-3">
-          <div class="h-10 animate-pulse rounded-md bg-muted"></div>
-          <div class="h-10 animate-pulse rounded-md bg-muted"></div>
+          <div class="skeleton h-10 rounded-full"></div>
+          <div class="skeleton h-10 rounded-full"></div>
         </div>
       } @else {
         <div class="grid grid-cols-[repeat(auto-fit,minmax(40%,1fr))] gap-3">
           @for (p of providers.data()?.providers; track p.id) {
             <a class="btn btn-outline" [href]="p.authorizationUrl">{{ p.label }}</a>
-          } @empty {
-            <p class="rounded-md border bg-muted/40 px-3 py-2 text-center text-xs text-muted-foreground">
-              Social login isn't configured on this server. Use email + password above.
-            </p>
           }
         </div>
       }
@@ -111,7 +102,7 @@ const Schema = z.object({
 })
 export class LoginPage {
   private readonly router = inject(Router);
-  private readonly returnTo =
+  protected readonly returnTo =
     (inject(Location).getState() as { from?: string } | null)?.from ?? "/";
 
   protected readonly show = signal(false);
@@ -131,7 +122,7 @@ export class LoginPage {
       auth.setAccessToken((await login(email, password)).accessToken);
       const profile = await me();
       auth.setUser(profile);
-      await cart.fetch();
+      await cart.merge();
       toast.success(`Welcome back, ${profile.displayName ?? profile.email}`);
       await this.router.navigateByUrl(this.returnTo, { replaceUrl: true });
     } catch (err) {

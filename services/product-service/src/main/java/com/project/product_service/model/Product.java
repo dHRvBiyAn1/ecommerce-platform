@@ -43,6 +43,9 @@ public class Product {
 
   private BigDecimal price;
 
+  /** What the seller pays for one unit. Private: only the seller and administrators see it. */
+  private BigDecimal costPrice;
+
   /** Units customers can buy. Copied from inventory-service, which owns the stock. */
   private Integer stockQuantity;
 
@@ -55,11 +58,17 @@ public class Product {
 
   /**
    * Flexible product attributes stored as a MongoDB sub-document. Allows heterogeneous,
-   * category-specific fields (e.g. color, size, material, wattage) without schema changes. A
-   * wildcard index on {@code attributes.$**} enables efficient queries on any nested key.
+   * category-specific fields (e.g. color, size, material, wattage) without schema changes. The shop
+   * reads brand, features, colours, material, tags, compareAtPrice and shipsFast. A wildcard index
+   * on {@code attributes.$**} enables efficient queries on any nested key.
    */
   @org.springframework.data.mongodb.core.index.WildcardIndexed
   private Map<String, Object> attributes = new HashMap<>();
+
+  /** Average of the customer reviews, from 1 to 5; null without reviews. */
+  private Double ratingAverage;
+
+  private int ratingCount;
 
   private boolean active = true; // for soft delete / visibility
 

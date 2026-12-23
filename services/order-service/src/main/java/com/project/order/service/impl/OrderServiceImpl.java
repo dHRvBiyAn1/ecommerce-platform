@@ -17,10 +17,13 @@ import com.project.order.generated.integration.coupon.model.ValidateCouponRespon
 import com.project.order.generated.integration.inventory.model.StockReservationRequest;
 import com.project.order.generated.integration.product.model.ProductResponse;
 import com.project.order.generated.model.BillingAddressRequest;
+import com.project.order.generated.model.CustomerTotals;
+import com.project.order.generated.model.DailyRevenue;
 import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.OrderResponse;
 import com.project.order.generated.model.OrderStatusUpdateRequest;
+import com.project.order.generated.model.ProductSales;
 import com.project.order.generated.model.ShippingAddressRequest;
 import com.project.order.model.*;
 import com.project.order.repository.OrderRepository;
@@ -28,12 +31,17 @@ import com.project.order.service.OrderService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -600,6 +608,61 @@ public class OrderServiceImpl implements OrderService {
   @Override
   public Page<OrderResponse> getOrdersByStatus(OrderStatus status, Pageable pageable) {
     return orderRepository.findByStatus(status, pageable).map(orderMapper::toResponse);
+  }
+
+  @Override
+  public List<ProductSales> getProductSales(int days) {
+    LocalDate first = LocalDate.now().minusDays(days - 1L);
+    Map<String, Long[]> byProduct = new TreeMap<>();
+    for (var row : orderRepository.sumSalesSince(first.atStartOfDay())) {
+      int day = (int) ChronoUnit.DAYS.between(first, row.getDay());
+      if (day >= days) continue; // sold after midnight while this runs
+      byProduct
+              .computeIfAbsent(
+                  row.getProductId(),
+                  id -> Stream.generate(() -> 0L).limit(days).toArray(Long[]::new))[day] =
+          row.getUnits();
+    }
+    return byProduct.entrySet().stream()
+        .map(
+            e -> {
+              List<Long> daily = List.of(e.getValue());
+              return new ProductSales()
+                  .productId(e.getKey())
+                  .sold(daily.stream().mapToLong(Long::longValue).sum())
+                  .daily(daily);
+            })
+        .toList();
+  }
+
+  // shortcut: adds up amounts as if every order had the same currency, group by it when the shop
+  // sells in a second one
+  @Override
+  public List<DailyRevenue> getRevenue(int days) {
+    LocalDate first = LocalDate.now().minusDays(days - 1L);
+    Map<LocalDate, DailyRevenue> byDay = new TreeMap<>();
+    for (int i = 0; i < days; i++) {
+      LocalDate day = first.plusDays(i);
+      byDay.put(day, new DailyRevenue().day(day).orders(0L).revenue(BigDecimal.ZERO));
+    }
+    for (var row : orderRepository.sumRevenueSince(first.atStartOfDay())) {
+      byDay.computeIfPresent(
+          row.getDay(), (day, entry) -> entry.orders(row.getOrders()).revenue(row.getRevenue()));
+    }
+    return List.copyOf(byDay.values());
+  }
+
+  @Override
+  public List<CustomerTotals> getCustomerTotals() {
+    return orderRepository.sumByCustomer().stream()
+        .map(
+            row ->
+                new CustomerTotals()
+                    .userId(row.getUserId())
+                    .orders(row.getOrders())
+                    .spent(row.getSpent())
+                    .lastOrderAt(row.getLastOrderAt()))
+        .toList();
   }
 
   @Override

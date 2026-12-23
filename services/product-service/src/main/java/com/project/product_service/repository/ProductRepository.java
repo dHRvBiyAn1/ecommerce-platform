@@ -3,6 +3,7 @@ package com.project.product_service.repository;
 import com.project.product_service.model.Product;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -11,7 +12,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
 import org.springframework.data.mongodb.repository.Update;
 
-public interface ProductRepository extends MongoRepository<Product, String> {
+public interface ProductRepository extends MongoRepository<Product, String>, ProductBrowser {
 
   Page<Product> findByActiveTrue(Pageable pageable);
 
@@ -56,5 +57,8 @@ public interface ProductRepository extends MongoRepository<Product, String> {
   @Query("{ 'attributes.?0': ?1, active: true, approvalStatus: 'APPROVED' }")
   Page<Product> findByAttribute(String key, Object value, Pageable pageable);
 
-  // You can combine multiple criteria using @Query or custom implementation.
+  @Query(
+      value = "{ 'attributes.family': ?0, sellerId: ?1, active: true, approvalStatus: 'APPROVED' }",
+      sort = "{ price: 1, _id: 1 }")
+  List<Product> findVariants(String family, UUID sellerId);
 }

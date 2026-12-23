@@ -2,6 +2,7 @@ package com.project.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,6 +32,7 @@ import com.project.order.repository.OrderRepository;
 import com.project.order.service.impl.OrderServiceImpl;
 import com.project.order.service.impl.OutboxEventRelay;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
@@ -151,6 +153,41 @@ class OrderPostgresIntegrationTest {
     assertThat(service.getUserOrders(userId, PageRequest.of(0, 1)).getContent())
         .singleElement()
         .satisfies(order -> assertThat(order.getItems()).hasSize(2));
+  }
+
+  @Test
+  void salesCountPaidUnitsOnTheDayTheyWereOrdered() {
+    service.onPaymentResult(
+        checkout("sale-1", "product-a", "product-b").getId(), "payment-1", PaymentStatus.COMPLETED);
+    jdbc.update("UPDATE orders SET created_at = created_at - INTERVAL '2 days'");
+    service.onPaymentResult(
+        checkout("sale-2", "product-a").getId(), "payment-2", PaymentStatus.COMPLETED);
+    checkout("unpaid", "product-a");
+    long units = orders.findAll().get(0).getItems().get(0).getQuantity();
+
+    assertThat(service.getProductSales(3))
+        .extracting("productId", "sold", "daily")
+        .containsExactly(
+            tuple("product-a", 2 * units, List.of(units, 0L, units)),
+            tuple("product-b", units, List.of(units, 0L, 0L)));
+    assertThat(service.getProductSales(2)).extracting("sold").containsExactly(units);
+
+    var revenue = service.getRevenue(3);
+    assertThat(revenue).extracting("orders").containsExactly(1L, 0L, 1L);
+    assertThat(revenue.get(1).getRevenue()).isZero();
+    assertThat(service.getCustomerTotals())
+        .singleElement()
+        .satisfies(
+            customer -> {
+              assertThat(customer.getUserId()).isEqualTo(userId);
+              assertThat(customer.getOrders()).isEqualTo(2);
+              assertThat(customer.getSpent())
+                  .isPositive()
+                  .isEqualByComparingTo(
+                      revenue.get(0).getRevenue().add(revenue.get(2).getRevenue()));
+              assertThat(customer.getLastOrderAt().toLocalDate())
+                  .isEqualTo(revenue.get(2).getDay());
+            });
   }
 
   @Test

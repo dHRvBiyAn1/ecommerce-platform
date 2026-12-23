@@ -1,56 +1,54 @@
 import { Component } from "@angular/core";
-import { RouterOutlet } from "@angular/router";
+import { RouterLink, RouterOutlet } from "@angular/router";
+import { LucideBadgeCheck, LucideDynamicIcon, LucideStar, LucideTruck } from "@lucide/angular";
+import { formatMoney } from "@/lib/utils";
+import { FREE_SHIPPING } from "@/stores/cart";
 
-/** Brand panel on the left, the form on the right. */
+/** What the shop stands for on the left, the form on the right. */
 @Component({
   selector: "app-auth-layout",
-  imports: [RouterOutlet],
+  imports: [LucideDynamicIcon, RouterLink, RouterOutlet],
   template: `
     <div class="grid min-h-screen lg:grid-cols-2">
-      <aside class="relative hidden overflow-hidden bg-primary text-primary-foreground lg:flex lg:flex-col">
-        <div
-          aria-hidden="true"
-          class="absolute inset-0"
-          style="background-image: radial-gradient(ellipse 80% 60% at 30% 30%, hsl(var(--accent) / 0.55), transparent 60%), radial-gradient(ellipse 90% 70% at 70% 80%, hsl(220 80% 30% / 0.6), transparent 60%)"
-        ></div>
-        <div class="relative z-10 flex h-full flex-col justify-between p-12">
-          <header class="flex items-center gap-3">
-            <div
-              class="grid h-10 w-10 place-items-center rounded-md bg-accent font-display text-lg font-bold text-accent-foreground"
-            >
-              É
-            </div>
-            <span class="font-display text-xl font-semibold tracking-tight">Étoile</span>
-          </header>
-
-          <div class="space-y-6">
-            <h1 class="font-display text-5xl font-semibold leading-[1.05] tracking-tight">
-              Sell.
-              <br />
-              Discover.
-              <br />
-              <span class="text-accent">Belong.</span>
-            </h1>
-            <p class="max-w-md text-balance text-lg text-primary-foreground/70">
-              A modern marketplace for considered things.
-            </p>
+      <aside class="hidden p-4 lg:block">
+        <div class="flex h-full flex-col justify-between rounded-3xl bg-[#0C0F19] p-12 text-white">
+          <a routerLink="/" class="flex w-fit items-baseline text-2xl font-semibold tracking-tighter" aria-label="Étoile home"
+            >Étoile<span class="ml-0.5 size-2 rounded-full bg-accent"></span
+          ></a>
+          <div>
+            <p class="max-w-md font-display text-5xl font-semibold leading-[1.05]">Considered things from independent sellers</p>
+            <ul class="stagger mt-10 space-y-5">
+              @for (fact of facts; track fact.title) {
+                <li class="flex items-center gap-4">
+                  <span class="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+                    <svg [lucideIcon]="fact.icon" class="size-5"></svg>
+                  </span>
+                  <div>
+                    <p class="font-medium">{{ fact.title }}</p>
+                    <p class="text-sm text-white/60">{{ fact.text }}</p>
+                  </div>
+                </li>
+              }
+            </ul>
           </div>
-
-          <footer
-            class="flex items-end justify-between text-xs uppercase tracking-[0.18em] text-primary-foreground/50"
-          >
-            <span>vol. 01 — issue 01</span>
-            <span>2026</span>
-          </footer>
+          <p class="text-sm text-white/60">© {{ year }} Étoile</p>
         </div>
       </aside>
 
-      <main class="flex items-center justify-center bg-background p-6 lg:p-12">
-        <div class="w-full max-w-md">
-          <router-outlet />
-        </div>
+      <main class="flex flex-col p-6 lg:p-12">
+        <a routerLink="/" class="flex w-fit items-baseline text-xl font-semibold tracking-tighter lg:hidden" aria-label="Étoile home"
+          >Étoile<span class="ml-0.5 size-1.5 rounded-full bg-accent"></span
+        ></a>
+        <div class="m-auto w-full max-w-sm py-10"><router-outlet /></div>
       </main>
     </div>
   `,
 })
-export class AuthLayout {}
+export class AuthLayout {
+  protected readonly year = new Date().getFullYear();
+  protected readonly facts = [
+    { icon: LucideBadgeCheck, title: "Checked sellers", text: "We look at every shop before it can sell." },
+    { icon: LucideStar, title: "Real reviews", text: "Only customers who received a product can review it." },
+    { icon: LucideTruck, title: "Free delivery", text: `For every order from ${formatMoney(FREE_SHIPPING)}.` },
+  ];
+}

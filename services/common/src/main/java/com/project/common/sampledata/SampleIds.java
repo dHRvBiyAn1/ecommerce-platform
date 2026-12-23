@@ -77,7 +77,7 @@ public final class SampleIds {
           new SampleCategory("cat-outdoor", "Outdoor", "Travel and the long walk."),
           new SampleCategory("cat-grooming", "Grooming", "Soaps, oils, and small ceremonies."));
 
-  // ---- Products (30 — 3-4 per category) ----------------------------------
+  // ---- Products (32 — 3-6 per category) ----------------------------------
   public static final List<SampleProduct> PRODUCTS =
       List.of(
           // Apparel
@@ -327,7 +327,24 @@ public final class SampleIds {
               "cat-grooming",
               1199,
               "Pre-washed European linen.",
-              7));
+              7),
+          // More options of the linen tote. New samples go last: order samples use positions.
+          product(
+              "prod-bag-tote-linen-sage",
+              "TOTE-LIN-SAGE",
+              "Linen tote, sage",
+              "cat-bags",
+              1499,
+              "Heavy sage linen. Cotton webbing handles.",
+              1),
+          product(
+              "prod-bag-tote-linen-oat-large",
+              "TOTE-LIN-OAT-L",
+              "Linen tote, oat, large",
+              "cat-bags",
+              1999,
+              "Heavy oat linen. Cotton webbing handles.",
+              1));
 
   // ---- helpers -----------------------------------------------------------
 

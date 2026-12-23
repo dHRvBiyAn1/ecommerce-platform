@@ -1,148 +1,573 @@
-import { Component, computed } from "@angular/core";
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from "@angular/cdk/menu";
+import { NgTemplateOutlet } from "@angular/common";
+import { Component, computed, input, linkedSignal, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { LucidePlus, LucideTrash2 } from "@lucide/angular";
+import {
+  LucideArchive,
+  LucideArchiveRestore,
+  LucideChevronDown,
+  LucideCircleX,
+  LucideDownload,
+  LucideEllipsis,
+  LucideLayers,
+  LucideLayoutGrid,
+  LucideList,
+  LucidePencil,
+  LucidePlus,
+  LucideSearch,
+  LucideTag,
+  LucideTriangleAlert,
+  LucideUpload,
+  LucideX,
+} from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
-import { deleteProduct, listByApprovalStatus, myProducts, setProductActive } from "@/api/products";
+import { getProductSales } from "@/api/orders";
+import { listByApprovalStatus, listCategories, myProducts, setProductActive } from "@/api/products";
 import type { Product } from "@/api/types";
-import { type Column, DataTable, TableRow } from "@/components/data-table";
+import { AdminHeader } from "@/components/admin-header";
+import { FilterSelect } from "@/components/filter-select";
+import { ImportProducts } from "@/components/import-products";
+import { Pages } from "@/components/pages";
 import { ProductArt } from "@/components/product-art";
-import { Reveal } from "@/components/reveal";
 import { injectChange } from "@/lib/change";
-import { formatMoney, statusBadge } from "@/lib/utils";
+import { downloadCsv } from "@/lib/csv";
+import { formatMoney } from "@/lib/utils";
 import { auth } from "@/stores/auth";
 
 const LOW_STOCK = 5;
+const PAGE_SIZE = 10;
+const DAYS = 30;
+
+type Tab = "All" | "Active" | "Draft" | "Archived";
+
+const tabOf = (p: Product): Tab =>
+  !p.active ? "Archived" : p.approvalStatus && p.approvalStatus !== "APPROVED" ? "Draft" : "Active";
+const stockOf = (p: Product) => (p.stockQuantity <= 0 ? "Out of stock" : p.stockQuantity <= LOW_STOCK ? "Low stock" : "In stock");
+
+export function statusOf(p: Product) {
+  if (!p.active) return { text: "Archived", look: "badge-secondary" };
+  if (p.approvalStatus === "PENDING") return { text: "In review", look: "badge-info" };
+  if (p.approvalStatus === "REJECTED") return { text: "Rejected", look: "badge-destructive" };
+  if (p.stockQuantity <= 0) return { text: "Out of stock", look: "badge-destructive" };
+  if (p.stockQuantity <= LOW_STOCK) return { text: "Low stock", look: "badge-warning" };
+  return { text: "Active", look: "badge-success" };
+}
+
+/** Six points of five days each, for a line in a box of 56 by 20. */
+export function trend(daily: number[]) {
+  const size = Math.ceil(daily.length / 6);
+  const sums = Array.from({ length: 6 }, (_, i) => daily.slice(i * size, (i + 1) * size).reduce((a, b) => a + b, 0));
+  const top = Math.max(...sums, 1);
+  return {
+    points: sums.map((sum, i) => `${2 + i * 10.4},${18 - (16 * sum) / top}`).join(" "),
+    falling: sums[5] < sums[0],
+  };
+}
 
 @Component({
   selector: "app-admin-products",
-  imports: [DataTable, LucidePlus, LucideTrash2, ProductArt, Reveal, RouterLink, TableRow],
+  imports: [
+    AdminHeader,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
+    FilterSelect,
+    ImportProducts,
+    LucideArchive,
+    LucideArchiveRestore,
+    LucideChevronDown,
+    LucideCircleX,
+    LucideDownload,
+    LucideEllipsis,
+    LucideLayers,
+    LucideLayoutGrid,
+    LucideList,
+    LucidePencil,
+    LucidePlus,
+    LucideSearch,
+    LucideTag,
+    LucideTriangleAlert,
+    LucideUpload,
+    LucideX,
+    NgTemplateOutlet,
+    Pages,
+    ProductArt,
+    RouterLink,
+  ],
   template: `
-    <div class="space-y-8">
-      <header appReveal="fade" class="flex items-center justify-between">
-        <div>
-          <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Catalog</p>
-          <h1 class="mt-2 font-display text-3xl font-semibold tracking-tight">My products</h1>
-        </div>
-        <a routerLink="/admin/products/new" class="btn btn-accent"><svg lucidePlus></svg> New product</a>
-      </header>
+    <app-admin-header title="Products">
+      <button type="button" class="btn btn-outline btn-sm hidden sm:inline-flex" (click)="importOpen.set(true)">
+        <svg lucideUpload></svg> Import
+      </button>
+      <button type="button" class="btn btn-outline btn-sm hidden sm:inline-flex" [disabled]="!found().length" (click)="exportCsv()">
+        <svg lucideDownload></svg> Export
+      </button>
+      <a routerLink="/admin/products/new" class="btn btn-primary btn-sm"><svg lucidePlus></svg> Add product</a>
+    </app-admin-header>
+    <app-import-products [categories]="categories.data() ?? []" [(open)]="importOpen" />
 
-      @if (result.isLoading()) {
-        <div class="space-y-4 py-4" aria-busy="true">
-          <div class="skeleton h-8 w-[250px]"></div>
-          <div class="space-y-4 rounded-md border p-4">
-            @for (row of [1, 2, 3, 4, 5]; track row) {
-              <div class="skeleton h-10"></div>
+    <ng-template #stock let-p>
+      <span
+        class="block text-xs"
+        [class]="p.stockQuantity <= 0 ? 'text-destructive' : p.stockQuantity <= lowStock ? 'text-orange-600 dark:text-orange-400' : ''"
+        >{{ p.stockQuantity }} in stock</span
+      >
+      <span class="mt-1.5 block h-0.5 overflow-hidden rounded bg-border">
+        <span
+          class="block h-full origin-left animate-stretch rounded"
+          [class]="p.stockQuantity <= 0 ? 'bg-destructive' : p.stockQuantity <= lowStock ? 'bg-orange-500' : 'bg-primary'"
+          [style.width.%]="stockShare(p)"
+        ></span>
+      </span>
+    </ng-template>
+
+    <ng-template #rowMenu let-p>
+      <button
+        type="button"
+        class="btn btn-ghost size-8 p-0 text-muted-foreground"
+        [attr.aria-label]="'Actions for ' + p.name"
+        [cdkMenuTriggerFor]="actions"
+        [cdkMenuTriggerData]="{ $implicit: p }"
+      >
+        <svg lucideEllipsis></svg>
+      </button>
+    </ng-template>
+    <ng-template #actions let-p>
+      <div cdkMenu class="menu w-44">
+        <a cdkMenuItem class="menu-item" [routerLink]="['/admin/products', p.id]"><svg lucidePencil class="size-4"></svg> Edit</a>
+        <button type="button" cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="change.mutate({ rows: [p], active: !p.active })">
+          @if (p.active) {
+            <svg lucideArchive class="size-4"></svg> Archive
+          } @else {
+            <svg lucideArchiveRestore class="size-4"></svg> Restore
+          }
+        </button>
+      </div>
+    </ng-template>
+
+    <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div class="card flex items-center gap-3 p-4">
+        <span class="hidden size-9 shrink-0 place-items-center rounded-lg bg-secondary sm:grid"><svg lucideTag class="size-4"></svg></span>
+        <span class="min-w-0 text-xs text-muted-foreground">
+          Active products
+          <span class="block truncate"><b class="text-lg font-semibold tabular-nums text-foreground">{{ counts().Active }}</b> of {{ counts().All }} total</span>
+        </span>
+      </div>
+      <div class="card flex items-center gap-3 p-4">
+        <span class="hidden size-9 shrink-0 place-items-center rounded-lg bg-secondary sm:grid"><svg lucideLayers class="size-4"></svg></span>
+        <span class="min-w-0 text-xs text-muted-foreground">
+          Inventory value
+          <span class="block truncate"><b class="text-lg font-semibold tabular-nums text-foreground">{{ formatMoney(value()) }}</b></span>
+        </span>
+      </div>
+      <button type="button" class="card flex items-center gap-3 p-4 text-left transition-colors hover:border-foreground/30" (click)="showStock('Low stock')">
+        <span class="hidden size-9 shrink-0 place-items-center rounded-lg bg-orange-500/10 text-orange-600 sm:grid"
+          ><svg lucideTriangleAlert class="size-4"></svg
+        ></span>
+        <span class="min-w-0 text-xs text-muted-foreground">
+          Low stock
+          <span class="block truncate"><b class="text-lg font-semibold tabular-nums text-foreground">{{ low() }}</b> with {{ lowStock }} or fewer</span>
+        </span>
+      </button>
+      <button type="button" class="card flex items-center gap-3 p-4 text-left transition-colors hover:border-foreground/30" (click)="showStock('Out of stock')">
+        <span class="hidden size-9 shrink-0 place-items-center rounded-lg bg-red-500/10 text-red-600 sm:grid"
+          ><svg lucideCircleX class="size-4"></svg
+        ></span>
+        <span class="min-w-0 text-xs text-muted-foreground">
+          Out of stock
+          <span class="block truncate"
+            ><b class="text-lg font-semibold tabular-nums text-foreground">{{ out().length }}</b>
+            @if (losing(); as loss) {
+              losing ~{{ formatMoney(loss) }} / day
             }
-          </div>
+          </span>
+        </span>
+      </button>
+    </div>
+
+    <section class="card mt-4 overflow-hidden" [attr.aria-busy]="result.isFetching()">
+      <div class="flex items-center justify-between gap-3 border-b px-4 pt-2">
+        <div class="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Status">
+          @for (t of tabs; track t) {
+            <button
+              type="button"
+              class="flex shrink-0 items-center gap-2 border-b-2 border-transparent py-3 text-sm text-muted-foreground transition-colors hover:text-foreground aria-pressed:border-primary aria-pressed:font-medium aria-pressed:text-foreground"
+              [attr.aria-pressed]="tab() === t"
+              (click)="tab.set(t)"
+            >
+              {{ t }} <span class="rounded-full bg-secondary px-1.5 text-[11px] tabular-nums">{{ counts()[t] }}</span>
+            </button>
+          }
         </div>
-      } @else if (products().length === 0) {
-        <div class="card p-10 text-center">
-          <p class="font-display text-lg">No products yet.</p>
-          <p class="mt-2 text-sm text-muted-foreground">List your first item — it goes live in seconds.</p>
-          <a routerLink="/admin/products/new" class="btn btn-accent mt-4">Create product</a>
+        <div class="hidden rounded-full bg-secondary p-1 md:flex" role="group" aria-label="View">
+          @for (v of [false, true]; track v) {
+            <button
+              type="button"
+              class="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+              [attr.aria-label]="v ? 'Grid' : 'List'"
+              [attr.aria-pressed]="grid() === v"
+              (click)="grid.set(v)"
+            >
+              @if (v) {
+                <svg lucideLayoutGrid class="size-4"></svg>
+              } @else {
+                <svg lucideList class="size-4"></svg>
+              }
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 p-4">
+        <label class="relative w-full sm:w-60">
+          <svg lucideSearch class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"></svg>
+          <input
+            class="input h-9 border-transparent bg-secondary pl-9"
+            placeholder="Search name or SKU"
+            aria-label="Search name or SKU"
+            [value]="search()"
+            (input)="search.set($any($event.target).value)"
+          />
+        </label>
+        @for (f of filters; track f.label) {
+          @if (f.options().length) {
+            <app-filter-select [label]="f.label" [options]="f.options()" [(value)]="f.value" />
+          }
+        }
+        @if (filtered()) {
+          <button type="button" class="text-xs text-muted-foreground underline underline-offset-2" (click)="clearFilters()">Clear</button>
+        }
+        <label class="relative inline-flex items-center text-xs text-muted-foreground sm:ml-auto">
+          Sort:
+          <select
+            class="cursor-pointer appearance-none bg-transparent py-2 pl-1 pr-5 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            (change)="sort.set($any($event.target).value)"
+          >
+            @for (s of sorts(); track s) {
+              <option [value]="s" [selected]="s === sort()">{{ s }}</option>
+            }
+          </select>
+          <svg lucideChevronDown class="pointer-events-none absolute right-0 size-3"></svg>
+        </label>
+      </div>
+
+      @if (result.isPending()) {
+        <div class="space-y-2 p-4 pt-0">
+          @for (row of [1, 2, 3, 4, 5, 6]; track row) {
+            <div class="skeleton h-12"></div>
+          }
+        </div>
+      } @else if (result.isError()) {
+        <div class="p-10 text-center text-sm">
+          <p>The products did not load.</p>
+          <button type="button" class="btn btn-outline btn-sm mt-3" (click)="result.refetch()">Try again</button>
+        </div>
+      } @else if (!found().length) {
+        <div class="p-10 text-center text-sm">
+          @if (all().length) {
+            <p>No product matches.</p>
+            <button type="button" class="btn btn-outline btn-sm mt-3" (click)="clearFilters(); tab.set('All')">Show all</button>
+          } @else {
+            <p>No products yet.</p>
+            <a routerLink="/admin/products/new" class="btn btn-primary btn-sm mt-3">Add your first product</a>
+          }
         </div>
       } @else {
-        <app-data-table
-          [columns]="columns"
-          [searchBy]="name"
-          searchPlaceholder="Search products by name…"
-          emptyText="No products match your search."
-        >
-          <ng-template [appRow]="products()" let-p>
-            <td>
-              <a [routerLink]="['/admin/products', p.id]" class="flex items-center gap-3">
-                <app-product-art [seed]="p.sku || p.id" [imageUrl]="p.imageUrls?.[0]" class="h-10 w-10" />
-                <span class="font-medium hover:text-accent">{{ p.name }}</span>
-              </a>
-            </td>
-            <td class="font-mono text-xs">{{ p.sku }}</td>
-            <td class="font-mono text-xs">{{ formatMoney(p.price) }}</td>
-            <td>
-              @if (p.stockQuantity <= 0) {
-                <div class="badge badge-destructive font-mono text-[10px] uppercase tracking-wider">Out of stock</div>
-              } @else if (p.stockQuantity <= lowStock) {
-                <div class="badge badge-warning font-mono text-[10px] uppercase tracking-wider">
-                  Low · {{ p.stockQuantity }}
+        @if (!grid()) {
+          <div class="hidden overflow-x-auto md:block">
+            <table class="w-full text-sm">
+              <thead class="border-y bg-secondary/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                <tr class="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
+                  <th class="w-10 !pl-4">
+                    <input
+                      type="checkbox"
+                      class="check"
+                      aria-label="Select all on this page"
+                      [checked]="pageSelected()"
+                      (change)="selectPage()"
+                    />
+                  </th>
+                  <th>Product</th>
+                  <th>Status</th>
+                  <th>Inventory</th>
+                  <th>Category</th>
+                  <th class="text-right">Price</th>
+                  @if (sales.data()) {
+                    <th>Sold · 30d</th>
+                    <th>Trend</th>
+                  }
+                  <th class="w-12"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody class="stagger">
+                @for (p of visible(); track p.id) {
+                  @let s = status(p);
+                  <tr class="pick-row border-b last:border-0 [&>td]:px-3 [&>td]:py-2.5" [attr.aria-selected]="picked().has(p.id)">
+                    <td class="!pl-4">
+                      <input type="checkbox" class="check" [attr.aria-label]="'Select ' + p.name" [checked]="picked().has(p.id)" (change)="pick(p.id)" />
+                    </td>
+                    <td>
+                      <a [routerLink]="['/admin/products', p.id]" class="group flex min-w-52 items-center gap-3">
+                        <app-product-art [seed]="p.sku || p.id" [category]="p.categoryId" [imageUrl]="p.imageUrls?.[0]" class="size-10 shrink-0 !rounded-lg" />
+                        <span class="min-w-0">
+                          <span class="block truncate font-medium group-hover:underline">{{ p.name }}</span>
+                          <span class="block text-xs text-muted-foreground">SKU {{ p.sku }}</span>
+                        </span>
+                      </a>
+                    </td>
+                    <td><span class="badge" [class]="s.look">{{ s.text }}</span></td>
+                    <td class="min-w-28"><ng-container [ngTemplateOutlet]="stock" [ngTemplateOutletContext]="{ $implicit: p }" /></td>
+                    <td class="whitespace-nowrap">{{ categoryNames().get(p.categoryId) ?? "—" }}</td>
+                    <td class="text-right font-medium tabular-nums">{{ formatMoney(p.price) }}</td>
+                    @if (sales.data()) {
+                      @let sale = soldOf().get(p.id);
+                      <td class="whitespace-nowrap tabular-nums">{{ sale?.sold ?? 0 }} sold</td>
+                      <td>
+                        @let line = trendOf(sale?.daily);
+                        <svg
+                          viewBox="0 0 56 20"
+                          class="h-5 w-14"
+                          [class]="line.falling ? 'text-destructive' : sale ? '' : 'text-foreground/25'"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <polyline class="animate-draw" [attr.points]="line.points" pathLength="1" stroke-dasharray="1" />
+                        </svg>
+                      </td>
+                    }
+                    <td><ng-container [ngTemplateOutlet]="rowMenu" [ngTemplateOutletContext]="{ $implicit: p }" /></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <ul class="stagger border-t md:grid-cols-2 md:gap-3 md:p-4 2xl:grid-cols-3" [class]="grid() ? 'md:grid' : 'md:hidden'">
+          @for (p of visible(); track p.id) {
+            @let s = status(p);
+            <li class="pick-row flex items-center gap-3 border-b p-3 last:border-0 md:rounded-xl md:border md:last:border" [attr.aria-selected]="picked().has(p.id)">
+              <input type="checkbox" class="check" [attr.aria-label]="'Select ' + p.name" [checked]="picked().has(p.id)" (change)="pick(p.id)" />
+              <app-product-art [seed]="p.sku || p.id" [category]="p.categoryId" [imageUrl]="p.imageUrls?.[0]" class="size-12 shrink-0 !rounded-lg" />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <a [routerLink]="['/admin/products', p.id]" class="flex-1 truncate text-sm font-medium hover:underline">{{ p.name }}</a>
+                  <span class="badge" [class]="s.look">{{ s.text }}</span>
                 </div>
-              } @else {
-                <div class="badge badge-success font-mono text-[10px] uppercase tracking-wider">
-                  In stock · {{ p.stockQuantity }}
+                <div class="mt-1 flex items-start gap-2">
+                  <span class="text-xs font-medium tabular-nums">{{ formatMoney(p.price) }}</span>
+                  <span class="flex-1"><ng-container [ngTemplateOutlet]="stock" [ngTemplateOutletContext]="{ $implicit: p }" /></span>
                 </div>
-              }
-            </td>
-            <td>
-              <div class="badge" [class]="p.active ? 'badge-success' : 'badge-secondary'">
-                {{ p.active ? "Active" : "Inactive" }}
               </div>
-            </td>
-            <td>
-              @if (p.approvalStatus) {
-                <div class="badge" [class]="statusBadge(p.approvalStatus)">{{ p.approvalStatus }}</div>
-              } @else {
-                <span class="text-xs text-muted-foreground">—</span>
-              }
-            </td>
-            <td>
-              <div class="inline-flex items-center gap-2">
-                <button
-                  type="button"
-                  class="btn btn-outline btn-sm"
-                  [disabled]="toggle.isPending()"
-                  (click)="toggle.mutate(p)"
-                >
-                  {{ p.active ? "Deactivate" : "Activate" }}
-                </button>
-                <a [routerLink]="['/admin/products', p.id]" class="btn btn-ghost btn-sm">Edit</a>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  aria-label="Delete product"
-                  [disabled]="remove.isPending()"
-                  (click)="remove.mutate(p.id)"
-                >
-                  <svg lucideTrash2 class="text-destructive"></svg>
-                </button>
-              </div>
-            </td>
-          </ng-template>
-        </app-data-table>
+              <ng-container [ngTemplateOutlet]="rowMenu" [ngTemplateOutletContext]="{ $implicit: p }" />
+            </li>
+          }
+        </ul>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t p-4 text-xs text-muted-foreground">
+          <span role="status"
+            >Showing {{ page() * pageSize + 1 }}–{{ page() * pageSize + visible().length }} of {{ found().length }} products</span
+          >
+          @if (pages() > 1) {
+            <app-pages [page]="page()" [total]="pages()" (go)="page.set($event)" />
+          }
+        </div>
       }
-    </div>
+    </section>
+
+    @if (picked().size > 0) {
+      <div class="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-6 lg:pl-60">
+        <div
+          class="pointer-events-auto flex items-center gap-2 rounded-full bg-[#0C0F19] py-2 pl-4 pr-2 text-sm text-white shadow-2xl ring-1 ring-white/10 duration-300 animate-in fade-in slide-in-from-bottom-8"
+        >
+          <span class="mr-1 whitespace-nowrap font-medium" role="status">{{ picked().size }} selected</span>
+          <button type="button" class="btn btn-accent btn-sm" [disabled]="change.isPending()" (click)="change.mutate({ rows: pickedRows(), active: false })">
+            <svg lucideArchive></svg> Archive
+          </button>
+          <button type="button" class="btn btn-sm bg-white/10 hover:bg-white/20" [disabled]="change.isPending()" (click)="change.mutate({ rows: pickedRows(), active: true })">
+            <svg lucideArchiveRestore></svg> Restore
+          </button>
+          <button type="button" class="grid size-8 place-items-center rounded-full hover:bg-white/10" aria-label="Clear selection" (click)="picked.set(none)">
+            <svg lucideX class="size-4"></svg>
+          </button>
+        </div>
+      </div>
+    }
   `,
 })
 export class AdminProductsPage {
-  protected readonly lowStock = LOW_STOCK;
-  protected readonly formatMoney = formatMoney;
-  protected readonly statusBadge = statusBadge;
-  protected readonly name = (p: Product) => p.name;
-  protected readonly columns: Column<Product>[] = [
-    { label: "Product", value: this.name },
-    { label: "SKU", value: (p) => p.sku },
-    { label: "Price", value: (p) => p.price },
-    { label: "Stock", value: (p) => p.stockQuantity },
-    { label: "State", value: (p) => p.active },
-    { label: "Approval", value: (p) => p.approvalStatus },
-    { label: "" },
-  ];
+  /** From the address: what the search in the top bar looks for. */
+  readonly q = input<string>();
 
-  // Admins need deactivated products too, which the public list hides.
-  // Pending and rejected ones are on the approvals page.
+  protected readonly lowStock = LOW_STOCK;
+  protected readonly pageSize = PAGE_SIZE;
+  protected readonly tabs: Tab[] = ["All", "Active", "Draft", "Archived"];
+  protected readonly none: ReadonlySet<string> = new Set();
+  protected readonly formatMoney = formatMoney;
+  protected readonly status = statusOf;
+  protected readonly trendOf = (daily: number[] = []) => trend(daily);
+  protected readonly importOpen = signal(false);
+  protected readonly grid = signal(false);
+
+  // shortcut: the first 200 of each status, let the server filter and page when a catalog gets bigger
   protected readonly result = injectQuery(() => ({
     queryKey: ["admin", "my-products", auth.isAdmin() ? "all" : "mine"],
-    queryFn: () => (auth.isAdmin() ? listByApprovalStatus("APPROVED", { size: 200 }) : myProducts({ size: 200 })),
+    queryFn: async () => {
+      if (!auth.isAdmin()) return (await myProducts({ size: 200 })).content;
+      const statuses = ["APPROVED", "PENDING", "REJECTED"] as const;
+      const lists = await Promise.all(statuses.map((status) => listByApprovalStatus(status, { size: 200 })));
+      return lists.flatMap((list) => list.content);
+    },
   }));
-  protected readonly products = computed(() => this.result.data()?.content ?? []);
+  protected readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));
+  // Only admins may see what the whole shop sells.
+  protected readonly sales = injectQuery(() => ({
+    queryKey: ["admin", "sales", DAYS],
+    queryFn: () => getProductSales(DAYS),
+    enabled: auth.isAdmin(),
+  }));
+  protected readonly all = computed(() => this.result.data() ?? []);
+  protected readonly categoryNames = computed(() => new Map(this.categories.data()?.map((c) => [c.id, c.name])));
+  protected readonly soldOf = computed(() => new Map(this.sales.data()?.map((s) => [s.productId, s])));
 
-  protected readonly remove = injectChange({
-    send: deleteProduct,
-    done: () => "Product deactivated",
-    failed: "Delete failed",
-    reload: [["admin", "my-products"]],
+  // ---- Cards
+  protected readonly counts = computed(() => {
+    const counts: Record<Tab, number> = { All: this.all().length, Active: 0, Draft: 0, Archived: 0 };
+    for (const p of this.all()) counts[tabOf(p)]++;
+    return counts;
   });
-  protected readonly toggle = injectChange({
-    send: (p: Product) => setProductActive(p.id, !p.active),
-    done: (p) => `Product ${p.active ? "activated" : "deactivated"}`,
-    failed: "Failed to toggle",
-    reload: [["admin", "my-products"]],
+  private readonly onSale = computed(() => this.all().filter((p) => tabOf(p) === "Active"));
+  protected readonly value = computed(() => this.onSale().reduce((sum, p) => sum + p.price * p.stockQuantity, 0));
+  protected readonly low = computed(() => this.onSale().filter((p) => stockOf(p) === "Low stock").length);
+  protected readonly out = computed(() => this.onSale().filter((p) => stockOf(p) === "Out of stock"));
+  /** What the sold-out products brought in on an average day of the last month. */
+  protected readonly losing = computed(() =>
+    Math.round(this.out().reduce((sum, p) => sum + (p.price * (this.soldOf().get(p.id)?.sold ?? 0)) / DAYS, 0)),
+  );
+
+  // ---- Filters
+  protected readonly tab = signal<Tab>("All");
+  protected readonly search = linkedSignal(() => this.q() ?? "");
+  private readonly category = signal("");
+  private readonly brand = signal("");
+  private readonly stock = signal("");
+  private readonly tag = signal("");
+  private readonly options = (pickFrom: (p: Product) => string[]) =>
+    computed(() => [...new Set(this.all().flatMap(pickFrom))].sort().map((value) => ({ value, label: value })));
+  protected readonly filters = [
+    {
+      label: "Category",
+      value: this.category,
+      options: computed(() => (this.categories.data() ?? []).map((c) => ({ value: c.id, label: c.name }))),
+    },
+    { label: "Brand", value: this.brand, options: this.options((p) => (p.attributes?.brand ? [p.attributes.brand] : [])) },
+    { label: "Stock status", value: this.stock, options: this.options((p) => [stockOf(p)]) },
+    { label: "Tag", value: this.tag, options: this.options((p) => p.attributes?.tags ?? []) },
+  ];
+  protected readonly filtered = computed(() => this.search() || this.filters.some((f) => f.value()));
+
+  protected readonly sorts = computed(() => [...(auth.isAdmin() ? ["Best selling"] : []), "Name", "Price", "Stock"]);
+  protected readonly sort = linkedSignal(() => this.sorts()[0]);
+
+  protected readonly found = computed(() => {
+    const text = this.search().trim().toLowerCase();
+    const tab = this.tab();
+    const rows = this.all().filter(
+      (p) =>
+        (tab === "All" || tabOf(p) === tab) &&
+        (!text || `${p.name} ${p.sku}`.toLowerCase().includes(text)) &&
+        (!this.category() || p.categoryId === this.category()) &&
+        (!this.brand() || p.attributes?.brand === this.brand()) &&
+        (!this.stock() || stockOf(p) === this.stock()) &&
+        (!this.tag() || p.attributes?.tags?.includes(this.tag())),
+    );
+    const sold = (p: Product) => this.soldOf().get(p.id)?.sold ?? 0;
+    const byName = (a: Product, b: Product) => a.name.localeCompare(b.name);
+    const order: Record<string, (a: Product, b: Product) => number> = {
+      "Best selling": (a, b) => sold(b) - sold(a) || byName(a, b),
+      Name: byName,
+      Price: (a, b) => b.price - a.price,
+      Stock: (a, b) => a.stockQuantity - b.stockQuantity,
+    };
+    return rows.sort(order[this.sort()]);
   });
+  protected readonly pages = computed(() => Math.ceil(this.found().length / PAGE_SIZE));
+  protected readonly page = linkedSignal<number, number>({
+    source: this.pages,
+    computation: (pages, previous) => Math.min(previous?.value ?? 0, Math.max(0, pages - 1)),
+  });
+  protected readonly visible = computed(() => this.found().slice(this.page() * PAGE_SIZE, (this.page() + 1) * PAGE_SIZE));
+  private readonly mostStock = computed(() => Math.max(1, ...this.all().map((p) => p.stockQuantity)));
+
+  // ---- Ticked rows
+  protected readonly picked = signal(this.none);
+  protected readonly pickedRows = computed(() => this.all().filter((p) => this.picked().has(p.id)));
+  protected readonly pageSelected = computed(() => this.visible().every((p) => this.picked().has(p.id)));
+
+  protected readonly change = injectChange({
+    send: async ({ rows, active }: { rows: Product[]; active: boolean }) => {
+      let failed = 0;
+      let error: unknown;
+      for (const p of rows.filter((row) => row.active !== active)) {
+        await setProductActive(p.id, active).catch((err) => {
+          failed++;
+          error = err;
+        });
+      }
+      if (failed === rows.length) throw error;
+      return `${rows.length - failed} ${active ? "restored" : "archived"}${failed ? `, ${failed} failed` : ""}`;
+    },
+    done: (text) => text,
+    failed: "Could not change the products",
+    reload: [["admin", "my-products"]],
+    then: () => this.picked.set(this.none),
+  });
+
+  protected stockShare(p: Product) {
+    return p.stockQuantity <= 0 ? 2 : Math.max(4, (100 * p.stockQuantity) / this.mostStock());
+  }
+
+  protected showStock(status: string) {
+    this.tab.set("Active");
+    this.stock.set(this.stock() === status ? "" : status);
+  }
+
+  protected clearFilters() {
+    this.search.set("");
+    for (const f of this.filters) f.value.set("");
+  }
+
+  protected pick(id: string) {
+    const picked = new Set(this.picked());
+    if (!picked.delete(id)) picked.add(id);
+    this.picked.set(picked);
+  }
+
+  protected selectPage() {
+    const picked = new Set(this.picked());
+    const remove = this.pageSelected();
+    for (const p of this.visible()) {
+      if (remove) picked.delete(p.id);
+      else picked.add(p.id);
+    }
+    this.picked.set(picked);
+  }
+
+  protected exportCsv() {
+    const rows = this.found().map((p) => [
+      p.sku,
+      p.name,
+      p.description,
+      this.categoryNames().get(p.categoryId) ?? "",
+      p.price,
+      p.stockQuantity,
+      p.attributes?.brand ?? "",
+      statusOf(p).text,
+    ]);
+    downloadCsv("products.csv", [["sku", "name", "description", "category", "price", "stock", "brand", "status"], ...rows]);
+  }
 }

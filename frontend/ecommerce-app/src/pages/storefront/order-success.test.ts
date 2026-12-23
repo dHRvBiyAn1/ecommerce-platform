@@ -27,9 +27,9 @@ it("waits for the payment, then empties the bag", async () => {
 
   await open("/order-success/order-1", routes);
 
-  await screen.findByText("Payment · PENDING");
+  await screen.findByText("Payment · Pending");
   expect(cart.lines()).toHaveLength(1);
-  await screen.findByText("Payment · COMPLETED", {}, { timeout: 3500 });
+  await screen.findByText("Payment · Completed", {}, { timeout: 3500 });
   expect(cart.lines()).toEqual([]);
   expect(cart.pendingAttempt()).toBeNull();
 });
@@ -46,7 +46,20 @@ it.each([null, { idempotencyKey: "attempt-2", orderId: "order-2" }])(
 
     await open("/order-success/order-1", routes);
 
-    await screen.findByText("Payment · COMPLETED");
+    await screen.findByText("Payment · Completed");
     expect(cart.lines()).toHaveLength(1);
   },
 );
+
+it("starts a new order after a failed payment and keeps the bag", async () => {
+  cart.setPendingAttempt({ idempotencyKey: "attempt-1", orderId: "order-1", paymentId: "payment-1" });
+  server.use(
+    http.get("*/api/v1/payments/payment-1", () => HttpResponse.json({ data: { id: "payment-1", status: "FAILED" } })),
+  );
+
+  await open("/order-success/order-1", routes);
+
+  await screen.findByRole("heading", { name: "The payment did not go through." });
+  expect(cart.pendingAttempt()).toBeNull();
+  expect(cart.lines()).toHaveLength(1);
+});

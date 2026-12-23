@@ -11,7 +11,7 @@ import { LucideFrown } from "@lucide/angular";
         <svg lucideFrown class="mx-auto h-12 w-12 text-muted-foreground/50"></svg>
         <p class="mt-6 font-display text-7xl font-semibold tracking-tight">404</p>
         <p class="mt-2 text-sm text-muted-foreground">That page didn't make it past the loading dock.</p>
-        <a routerLink="/" class="btn btn-accent mt-6">Take me home</a>
+        <a routerLink="/" class="btn btn-primary mt-6">Take me home</a>
       </div>
     </div>
   `,

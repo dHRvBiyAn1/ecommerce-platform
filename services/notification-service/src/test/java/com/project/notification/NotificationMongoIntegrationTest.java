@@ -276,6 +276,19 @@ class NotificationMongoIntegrationTest {
         .satisfies(item -> assertThat(item.getUserId()).isEqualTo(owner));
   }
 
+  @Test
+  void newsletterKeepsAnAddressOnce() {
+    var newsletter = new com.project.notification.service.NewsletterService(mongoTemplate);
+    newsletter.subscribe("Ada@Example.com ");
+    newsletter.subscribe("ada@example.com");
+
+    assertThat(mongoTemplate.findAll(com.project.notification.model.NewsletterSubscriber.class))
+        .extracting("email")
+        .containsExactly("ada@example.com");
+    newsletter.unsubscribe(" ADA@example.com");
+    assertThat(newsletter.list()).isEmpty();
+  }
+
   private NotificationDelivery pendingEmail() {
     Notification notification =
         notifications.insert(notification(UUID.randomUUID(), "owner@example.com"));

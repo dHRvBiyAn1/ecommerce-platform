@@ -69,6 +69,13 @@ paths:
       operationId: get_orders
       x-spring-paginated: true
       parameters:
+      - name: userId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Orders of one customer. Only administrators can use it; others always get their own orders.
       - name: page
         in: query
         required: false
@@ -326,6 +333,51 @@ paths:
       - bearerAuth: []
       summary: get orders by status
       description: Administrator-only order listing filtered by status.
+  "/api/v1/orders/sales":
+    get:
+      tags:
+      - Orders
+      operationId: get_product_sales
+      parameters:
+      - name: days
+        in: query
+        required: false
+        description: Number of days to look back, today included.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          default: 30
+      responses:
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Operation forbidden
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseProductSales"
+      security:
+      - bearerAuth: []
+      summary: get product sales
+      description: Administrator-only units sold per product and day. Counts paid orders only.
   "/api/v1/orders/number/{orderNumber}":
     get:
       tags:
@@ -373,8 +425,159 @@ paths:
       summary: get order by number
       description: Returns the order only to its owner or an administrator. Scoped
         service clients with orders.read may read orders for internal workflows.
+  "/api/v1/orders/revenue":
+    get:
+      tags:
+      - Orders
+      operationId: get_revenue
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          default: 30
+        description: Number of days to look back, today included.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseDailyRevenue"
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      summary: get revenue
+      description: Administrator-only number and value of paid orders per day, oldest day first.
+  "/api/v1/orders/customers":
+    get:
+      tags:
+      - Orders
+      operationId: get_customer_totals
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseCustomerTotals"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      summary: get customer totals
+      description: Administrator-only totals of the paid orders per customer.
 components:
   schemas:
+    ApiResponseDailyRevenue:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DailyRevenue"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseCustomerTotals:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CustomerTotals"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    DailyRevenue:
+      type: object
+      required:
+      - day
+      - orders
+      - revenue
+      properties:
+        day:
+          type: string
+          format: date
+        orders:
+          type: integer
+          format: int64
+        revenue:
+          type: number
+    CustomerTotals:
+      type: object
+      required:
+      - userId
+      - orders
+      - spent
+      - lastOrderAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        orders:
+          type: integer
+          format: int64
+        spent:
+          type: number
+        lastOrderAt:
+          type: string
+          format: local-date-time
     OrderStatus:
       type: string
       enum:
@@ -795,6 +998,46 @@ components:
           type: string
           nullable: true
           x-jackson-json-include-policy: ALWAYS
+    ApiResponseProductSales:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ProductSales"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ProductSales:
+      type: object
+      required:
+      - productId
+      - sold
+      - daily
+      properties:
+        productId:
+          type: string
+        sold:
+          type: integer
+          format: int64
+        daily:
+          type: array
+          description: Units per day, oldest day first.
+          items:
+            type: integer
+            format: int64
     ApiResponsePageOrderResponse:
       type: object
       required:

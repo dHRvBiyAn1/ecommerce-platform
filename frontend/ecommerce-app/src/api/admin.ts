@@ -48,3 +48,33 @@ export async function listRoles(): Promise<Role[]> {
   const { data } = await client.get<ApiResponse<Role[]>>("/admin/roles");
   return data.data;
 }
+
+export async function updateUser(
+  userId: string,
+  changes: { displayName?: string; phone?: string },
+): Promise<UserProfile> {
+  const { data } = await client.put<ApiResponse<UserProfile>>(`/admin/users/${userId}`, changes);
+  return data.data;
+}
+
+/** A note of the team. The customer never sees it. */
+export interface UserNote {
+  id: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+export async function listNotes(userId: string): Promise<UserNote[]> {
+  const { data } = await client.get<UserNote[]>(`/admin/users/${userId}/notes`);
+  return data;
+}
+
+export async function addNote(userId: string, text: string): Promise<UserNote> {
+  const { data } = await client.post<UserNote>(`/admin/users/${userId}/notes`, { text });
+  return data;
+}
+
+export async function deleteNote(userId: string, noteId: string): Promise<void> {
+  await client.delete(`/admin/users/${userId}/notes/${noteId}`);
+}

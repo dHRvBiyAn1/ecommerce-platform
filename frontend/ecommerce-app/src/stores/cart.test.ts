@@ -95,3 +95,25 @@ it("never saves the payment secret in the browser", () => {
   expect(localStorage.getItem("ecom-cart-v2")).toContain(attempt.idempotencyKey);
   expect(localStorage.getItem("ecom-cart-v2")).not.toContain("secret-only-in-memory");
 });
+
+it("keeps what a guest had in the bag after the sign-in", async () => {
+  await cart.add(lamp, 5);
+  await cart.add({ id: "product-2", sku: "MUG", name: "Mug", price: 5 } as Product, 3);
+  auth.setAccessToken(CUSTOMER_TOKEN);
+  const added: unknown[] = [];
+  server.use(
+    http.get("*/api/v1/cart", () => HttpResponse.json(serverCart)),
+    http.post("*/api/v1/cart/items", async ({ request }) => {
+      const item = (await request.json()) as object;
+      added.push(item);
+      return HttpResponse.json({ ...serverCart, items: [...serverCart.items, item] });
+    }),
+    http.delete("*/api/v1/cart", () => HttpResponse.json({ items: [] })),
+  );
+
+  await cart.merge();
+
+  // The lamp was on the server already: its number there counts.
+  expect(added).toMatchObject([{ productId: "product-2", quantity: 3, unitPrice: 5 }]);
+  expect(cart.lines()).toMatchObject([{ productId: "product-1", quantity: 2 }, { productId: "product-2", quantity: 3 }]);
+});

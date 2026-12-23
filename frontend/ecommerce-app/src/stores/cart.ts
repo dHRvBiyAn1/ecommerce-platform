@@ -11,6 +11,7 @@ export interface CartLine {
   name: string;
   price: number;
   quantity: number;
+  imageUrl?: string | null;
 }
 
 export interface PendingCheckoutAttempt {
@@ -26,8 +27,8 @@ export const createPendingAttempt = (orderId?: string, paymentId?: string): Pend
   paymentId,
 });
 
-const FREE_SHIPPING = 499;
-const SHIPPING_COST = 49;
+export const FREE_SHIPPING = 499;
+export const SHIPPING_COST = 49;
 const TAX_RATE = 0.18;
 
 const EMPTY = {
@@ -53,6 +54,7 @@ const mapItem = (item: CartItem): CartLine => ({
   name: item.productName,
   price: item.unitPrice,
   quantity: item.quantity,
+  imageUrl: item.imageUrl,
 });
 
 const load = (server: Cart) =>
@@ -90,6 +92,29 @@ export const cart = {
     }
   },
 
+  /** After a sign-in: what the guest had in the bag joins what the server knows. */
+  async merge(): Promise<void> {
+    const guest = lines();
+    await cart.fetch();
+    for (const l of guest) {
+      if (lines().some((line) => line.productId === l.productId)) continue;
+      try {
+        load(
+          await cartApi.addItem({
+            productId: l.productId,
+            sku: l.sku,
+            productName: l.name,
+            imageUrl: l.imageUrl ?? null,
+            unitPrice: l.price,
+            quantity: l.quantity,
+          }),
+        );
+      } catch (err) {
+        console.error("Failed to keep a guest's product", err);
+      }
+    }
+  },
+
   async add(product: Product, quantity = 1): Promise<void> {
     if (auth.isAuthenticated()) {
       load(
@@ -110,7 +135,14 @@ export const cart = {
         ? lines().map((l) => (l.productId === product.id ? { ...l, quantity: l.quantity + quantity } : l))
         : [
             ...lines(),
-            { productId: product.id, sku: product.sku, name: product.name, price: product.price, quantity },
+            {
+              productId: product.id,
+              sku: product.sku,
+              name: product.name,
+              price: product.price,
+              quantity,
+              imageUrl: product.imageUrls?.[0],
+            },
           ],
     });
   },

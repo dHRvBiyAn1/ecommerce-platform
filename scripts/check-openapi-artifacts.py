@@ -14,8 +14,8 @@ if legacy_sources:
     raise SystemExit("Handwritten transport DTOs remain: " + ", ".join(
         str(source.relative_to(root)) for source in legacy_sources))
 
-server_operations = {"auth": 21, "product": 22, "inventory": 12, "order": 7,
-                     "payment": 7, "notification": 3, "cart": 7, "coupon": 10}
+server_operations = {"auth": 25, "product": 39, "inventory": 12, "order": 10,
+                     "payment": 7, "notification": 6, "cart": 7, "coupon": 10}
 for service, expected in server_operations.items():
     module = root / "services" / f"{service}-service"
     generated_apis = module / "target/generated-sources/openapi/src/main/java"

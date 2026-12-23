@@ -9,6 +9,9 @@ spring:
       uuid: java_legacy
     uri: mongodb://root:root@localhost:27017/product_db?authSource=admin
   data:
+    mongodb:
+      representation:
+        big-decimal: decimal128
     redis:
       host: localhost
       port: 6379

@@ -3,89 +3,61 @@ import { RouterLink } from "@angular/router";
 import { injectQuery } from "@tanstack/angular-query";
 import { approveProduct, listByApprovalStatus, rejectProduct } from "@/api/products";
 import type { Product } from "@/api/types";
+import { AdminHeader } from "@/components/admin-header";
 import { type Column, DataTable, TableRow } from "@/components/data-table";
 import { ProductArt } from "@/components/product-art";
 import { RejectDialog } from "@/components/reject-dialog";
-import { Spinner } from "@/components/spinner";
+import { PageSpinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
-import { formatMoney, statusBadge } from "@/lib/utils";
+import { ago, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
 
 @Component({
   selector: "app-admin-product-approvals",
-  imports: [DataTable, ProductArt, RejectDialog, RouterLink, Spinner, TableRow],
+  imports: [AdminHeader, DataTable, PageSpinner, ProductArt, RejectDialog, RouterLink, TableRow],
   template: `
-    <div class="space-y-8">
-      <header class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Operations</p>
-          <h1 class="mt-2 font-display text-3xl font-semibold tracking-tight">Product approvals</h1>
-        </div>
-        <div class="flex gap-2">
+    <app-admin-header title="Product approvals" />
+    @if (result.isLoading()) {
+      <app-page-spinner />
+    } @else {
+      <app-data-table
+        [columns]="columns"
+        [searchBy]="name"
+        searchPlaceholder="Search by product name"
+        [emptyText]="'No ' + filter().toLowerCase() + ' products.'"
+      >
+        <div class="-mx-4 flex max-w-[100vw] gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Status">
           @for (s of filters; track s) {
-            <button
-              type="button"
-              class="btn btn-sm"
-              [class]="filter() === s ? 'btn-accent' : 'btn-outline'"
-              [attr.aria-pressed]="filter() === s"
-              (click)="filter.set(s)"
-            >
-              {{ s }}
-            </button>
+            <button type="button" class="chip" [attr.aria-pressed]="filter() === s" (click)="filter.set(s)">{{ statusLabel(s) }}</button>
           }
         </div>
-      </header>
-
-      @if (result.isLoading()) {
-        <app-spinner />
-      } @else if (products().length === 0) {
-        <div class="card p-10 text-center text-sm text-muted-foreground">
-          No {{ filter().toLowerCase() }} products.
-        </div>
-      } @else {
-        <app-data-table
-          [columns]="columns"
-          [searchBy]="name"
-          searchPlaceholder="Search by product name…"
-          emptyText="No products match your search."
-        >
-          <ng-template [appRow]="products()" let-p>
-            <td>
-              <a [routerLink]="['/admin/products', p.id]" class="flex items-center gap-3">
-                <app-product-art [seed]="p.sku || p.id" [imageUrl]="p.imageUrls?.[0]" class="h-10 w-10" />
-                <div>
-                  <div class="font-medium hover:text-accent">{{ p.name }}</div>
-                  <div class="text-[11px] text-muted-foreground">SKU {{ p.sku }}</div>
-                </div>
-              </a>
-            </td>
-            <td class="font-mono text-xs">{{ formatMoney(p.price) }}</td>
-            <td class="font-mono text-[11px] text-muted-foreground">{{ p.sellerId.slice(0, 8) }}…</td>
-            <td>
-              <div class="badge" [class]="statusBadge(p.approvalStatus ?? '')">{{ p.approvalStatus ?? "—" }}</div>
-            </td>
-            <td>
-              @if (p.approvalStatus === "PENDING") {
-                <div class="inline-flex gap-2">
-                  <button
-                    type="button"
-                    class="btn btn-accent btn-sm"
-                    [disabled]="approve.isPending()"
-                    (click)="approve.mutate(p.id)"
-                  >
-                    Approve
-                  </button>
-                  <button type="button" class="btn btn-outline btn-sm" (click)="rejecting.set(p)">Reject</button>
-                </div>
-              } @else if (p.rejectionReason) {
-                <div class="max-w-[16rem] truncate text-[11px] text-muted-foreground" [title]="p.rejectionReason">
-                  Reason: {{ p.rejectionReason }}
-                </div>
-              }
-            </td>
-          </ng-template>
-        </app-data-table>
-      }
-    </div>
+        <ng-template [appRow]="products()" let-p>
+          <td>
+            <a [routerLink]="['/admin/products', p.id]" class="group flex items-center gap-3">
+              <app-product-art [seed]="p.sku || p.id" [category]="p.categoryId" [imageUrl]="p.imageUrls?.[0]" class="size-10 shrink-0 !rounded-lg" />
+              <span class="min-w-0">
+                <span class="block font-medium group-hover:underline">{{ p.name }}</span>
+                <span class="block text-xs text-muted-foreground">SKU {{ p.sku }}</span>
+              </span>
+            </a>
+          </td>
+          <td class="text-right font-medium tabular-nums">{{ formatMoney(p.price) }}</td>
+          <td class="whitespace-nowrap max-md:hidden">{{ ago(p.createdAt) }}</td>
+          <td class="max-md:hidden">
+            <span class="badge" [class]="statusBadge(p.approvalStatus ?? '')">{{ statusLabel(p.approvalStatus ?? "—") }}</span>
+          </td>
+          <td>
+            @if (p.approvalStatus === "PENDING") {
+              <div class="flex justify-end gap-2 max-sm:flex-col">
+                <button type="button" class="btn btn-primary btn-sm" [disabled]="approve.isPending()" (click)="approve.mutate(p.id)">Approve</button>
+                <button type="button" class="btn btn-outline btn-sm" (click)="rejecting.set(p)">Reject</button>
+              </div>
+            } @else if (p.rejectionReason) {
+              <p class="ml-auto max-w-64 truncate text-xs text-muted-foreground" [title]="p.rejectionReason">{{ p.rejectionReason }}</p>
+            }
+          </td>
+        </ng-template>
+      </app-data-table>
+    }
 
     @let rejected = rejecting();
     <app-reject-dialog
@@ -100,15 +72,17 @@ import { formatMoney, statusBadge } from "@/lib/utils";
   `,
 })
 export class AdminProductApprovalsPage {
+  protected readonly ago = ago;
   protected readonly formatMoney = formatMoney;
   protected readonly statusBadge = statusBadge;
+  protected readonly statusLabel = statusLabel;
   protected readonly filters = ["PENDING", "APPROVED", "REJECTED"] as const;
   protected readonly name = (p: Product) => p.name;
   protected readonly columns: Column<Product>[] = [
     { label: "Product", value: this.name },
-    { label: "Price", value: (p) => p.price },
-    { label: "Seller", value: (p) => p.sellerId },
-    { label: "Status", value: (p) => p.approvalStatus },
+    { label: "Price", value: (p) => p.price, right: true },
+    { label: "Added", value: (p) => p.createdAt, wide: true },
+    { label: "Status", value: (p) => p.approvalStatus, wide: true },
     { label: "" },
   ];
 
@@ -128,13 +102,13 @@ export class AdminProductApprovalsPage {
     send: approveProduct,
     done: (p) => `Approved ${p.name}`,
     failed: "Approve failed",
-    reload: [["admin", "product-approvals"], ["products"]],
+    reload: [["admin"], ["products"]],
   });
   protected readonly reject = injectChange({
     send: ({ id, reason }: { id: string; reason: string }) => rejectProduct(id, reason),
     done: (p) => `Rejected ${p.name}`,
     failed: "Reject failed",
-    reload: [["admin", "product-approvals"]],
+    reload: [["admin"]],
     then: () => this.rejecting.set(null),
   });
 }

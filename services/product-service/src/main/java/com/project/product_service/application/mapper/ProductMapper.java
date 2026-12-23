@@ -7,6 +7,8 @@ import org.mapstruct.Mapping;
 
 @Mapper(componentModel = "spring")
 public interface ProductMapper {
+  /** For everybody, so without the cost price. */
   @Mapping(target = "categoryName", ignore = true)
+  @Mapping(target = "costPrice", ignore = true)
   ProductResponse toResponse(Product product);
 }

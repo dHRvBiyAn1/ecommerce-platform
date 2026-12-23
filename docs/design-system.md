@@ -7,21 +7,42 @@ document records their current design direction; it does not prescribe a new UI.
 
 ## Foundations
 
-- **Typography:** Rubik for display headings and Nunito Sans for body text;
-  JetBrains Mono is the configured monospace stack. Tailwind exposes these as
-  `font-display`, `font-sans`, and `font-mono`.
-- **Light palette:** editorial black `#18181B`, foreground `#09090B`, near-white
-  background `#FAFAFA`, and pink accent `#EC4899`. Surfaces are white; borders,
-  muted text, and secondary colors come from semantic HSL variables in
-  `globals.css`.
-- **Dark mode:** `.dark` overrides semantic background, foreground, surface,
-  border, and muted tokens while retaining the pink accent. Components should
-  use semantic Tailwind colors such as `bg-background`, `text-foreground`,
-  `bg-primary`, and `bg-accent` rather than hard-coded light-theme colors.
-- **Shape and layout:** the shared radius is `0.5rem`; the centered container
-  uses `1.5rem` horizontal padding and a `1440px` 2xl breakpoint. Prefer the
-  existing Tailwind utilities and component primitives.
-- **Motion and access:** preserve visible keyboard focus, sufficient contrast,
+- **Typography:** Geist for headings and text, Geist Mono for code. Tailwind
+  exposes them as `font-display`, `font-sans`, and `font-mono`.
+- **Light palette:** ink `#0C0F19` for text and main buttons, white surfaces,
+  soft grey `#F4F6F8` behind them, and lime `#CAF235` as the accent. Lime is
+  used in small spots and always behind ink text; `text-accent` is ink in the
+  light theme because lime text on white cannot be read.
+- **Dark mode:** `.dark` overrides the same semantic tokens and keeps the lime.
+  Components should use `bg-background`, `text-foreground`, `bg-primary`, and
+  `bg-accent` rather than hard-coded colors.
+- **Shape and layout:** buttons, chips, and badges are pills; cards have a
+  `1rem` radius and inputs `0.5rem`. The centered container uses `1.5rem`
+  horizontal padding and a `1440px` 2xl breakpoint.
+- **Products without a photo** get a soft tile with the icon of their category
+  (`app-product-art`).
+- **Real data only:** ratings, sales, and counts come from the services. When
+  there is nothing to show, say so instead of showing an example number.
+- **Colours and editions** are products of one seller with the same `family`
+  attribute; `edition` names the version. Each has its own price and stock.
+- **Help and company pages** share one layout. Their text is in `INFO`
+  ([info.ts](../frontend/ecommerce-app/src/pages/storefront/info.ts)) and must
+  only say what the shop really does.
+- **Account pages** share the menu of
+  [account-layout.ts](../frontend/ecommerce-app/src/layouts/account-layout.ts).
+  Orders use the same parts everywhere: `app-order-progress`, `app-order-receipt`,
+  and `app-cancel-order`, which asks first. Show a status with `statusLabel`.
+- **Admin pages** start with `app-admin-header`; pages below a list pass `parent`.
+  Lists use `app-data-table` with filter chips in front of the search box, numbers
+  use `app-stat-card`, and money over time uses `app-revenue-chart`. Mark columns
+  that a phone can do without as `wide`. Deleting asks first (`app-confirm-dialog`).
+- **Customer segments** (VIP, Repeat, New, At risk) are defined once in
+  [customers.ts](../frontend/ecommerce-app/src/lib/customers.ts).
+- **Times** from the services are UTC without a time zone. Show them only through
+  the helpers in [utils.ts](../frontend/ecommerce-app/src/lib/utils.ts).
+- **Motion and access:** parts of a page rise one after the other (`.stagger`), a
+  ticked row fills from the left (`.pick-row`), and floating bars come up from
+  the bottom, all within about 0.3 s. Preserve visible keyboard focus, sufficient contrast,
   responsive layouts, and the existing `prefers-reduced-motion` override.
   Avoid layout-shifting hover effects and emoji icons.
 

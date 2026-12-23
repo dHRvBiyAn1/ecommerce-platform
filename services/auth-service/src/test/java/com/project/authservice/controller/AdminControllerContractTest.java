@@ -46,6 +46,7 @@ class AdminControllerContractTest {
             users,
             roles,
             permissions,
+            mock(com.project.authservice.repository.UserNoteRepository.class),
             profiles,
             mock(SellerApplicationService.class),
             new AuthenticatedUserValidator(),

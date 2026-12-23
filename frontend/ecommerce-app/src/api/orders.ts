@@ -1,5 +1,5 @@
 import client from "@/api/client";
-import type { ApiResponse, Order, OrderRequest, PageResponse, OrderStatus } from "@/api/types";
+import type { ApiResponse, CustomerTotals, DailyRevenue, Order, OrderRequest, PageResponse, OrderStatus, ProductSales } from "@/api/types";
 
 export async function createOrder(
   req: OrderRequest,
@@ -18,9 +18,36 @@ export async function listMyOrders(page = 0, size = 20): Promise<PageResponse<Or
   return data.data;
 }
 
-export async function listAllOrders(page = 0, size = 20): Promise<PageResponse<Order>> {
-  // Same endpoint, just admin path; backend decides scope by role.
-  return listMyOrders(page, size);
+/** Admin: orders of all customers or of one, latest first. */
+export async function listAllOrders(size: number, userId?: string): Promise<PageResponse<Order>> {
+  const { data } = await client.get<ApiResponse<PageResponse<Order>>>("/v1/orders", { params: { size, userId } });
+  return data.data;
+}
+
+/** Admin: paid orders per day, oldest day first. */
+export async function getRevenue(days: number): Promise<DailyRevenue[]> {
+  const { data } = await client.get<ApiResponse<DailyRevenue[]>>("/v1/orders/revenue", { params: { days } });
+  return data.data;
+}
+
+/** Admin: what every customer ordered so far. */
+export async function getCustomerTotals(): Promise<CustomerTotals[]> {
+  const { data } = await client.get<ApiResponse<CustomerTotals[]>>("/v1/orders/customers");
+  return data.data;
+}
+
+/** Admin: orders in one status. */
+export async function listOrdersByStatus(status: OrderStatus, page = 0, size = 20): Promise<PageResponse<Order>> {
+  const { data } = await client.get<ApiResponse<PageResponse<Order>>>(`/v1/orders/status/${status}`, {
+    params: { page, size },
+  });
+  return data.data;
+}
+
+/** Admin: units sold per product in the last days. */
+export async function getProductSales(days = 30): Promise<ProductSales[]> {
+  const { data } = await client.get<ApiResponse<ProductSales[]>>("/v1/orders/sales", { params: { days } });
+  return data.data;
 }
 
 export async function getOrder(id: string): Promise<Order> {

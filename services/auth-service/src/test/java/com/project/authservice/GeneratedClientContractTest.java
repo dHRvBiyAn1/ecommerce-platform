@@ -104,6 +104,8 @@ class GeneratedClientContractTest {
 
   @MockitoBean private PermissionRepository permissionRepository;
 
+  @MockitoBean private com.project.authservice.repository.UserNoteRepository userNoteRepository;
+
   @MockitoBean private UserProfileService userProfileService;
 
   @MockitoBean private SellerApplicationService sellerApplicationService;
@@ -694,7 +696,10 @@ class GeneratedClientContractTest {
             Map.entry("/api/admin/roles/{roleId}", Set.of(RequestMethod.DELETE)),
             Map.entry("/api/admin/roles/{roleId}/permissions", Set.of(RequestMethod.PUT)),
             Map.entry("/api/admin/users", Set.of(RequestMethod.GET)),
-            Map.entry("/api/admin/users/{userId}", Set.of(RequestMethod.GET)),
+            Map.entry("/api/admin/users/{userId}", Set.of(RequestMethod.GET, RequestMethod.PUT)),
+            Map.entry(
+                "/api/admin/users/{userId}/notes", Set.of(RequestMethod.GET, RequestMethod.POST)),
+            Map.entry("/api/admin/users/{userId}/notes/{noteId}", Set.of(RequestMethod.DELETE)),
             Map.entry("/api/admin/users/{userId}/active", Set.of(RequestMethod.PUT)),
             Map.entry("/api/admin/users/{userId}/roles", Set.of(RequestMethod.PUT)));
     var registered =

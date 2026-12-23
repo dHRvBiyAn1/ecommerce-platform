@@ -29,7 +29,7 @@ export class OAuth2RedirectPage {
     } else {
       auth.setAccessToken(token);
       try {
-        const [profile] = await Promise.all([me(), cart.fetch()]);
+        const [profile] = await Promise.all([me(), cart.merge()]);
         auth.setUser(profile);
         toast.success(`Welcome, ${profile.displayName ?? profile.email}`);
         goTo = "/";

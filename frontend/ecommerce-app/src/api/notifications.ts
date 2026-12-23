@@ -17,3 +17,17 @@ export async function markRead(id: string): Promise<Notification> {
   const { data } = await client.post<ApiResponse<Notification>>(`/v1/notifications/${id}/read`);
   return data.data;
 }
+
+export async function subscribeToNewsletter(email: string): Promise<void> {
+  await client.post("/v1/notifications/newsletter", { email });
+}
+
+/** Admin: everybody who signed up. */
+export async function listSubscribers(): Promise<{ email: string; subscribedAt: string }[]> {
+  const { data } = await client.get("/v1/notifications/newsletter");
+  return data;
+}
+
+export async function unsubscribeFromNewsletter(email: string): Promise<void> {
+  await client.post("/v1/notifications/newsletter/unsubscribe", { email });
+}

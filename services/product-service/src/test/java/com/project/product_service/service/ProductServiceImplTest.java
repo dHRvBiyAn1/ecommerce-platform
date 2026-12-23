@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -362,7 +363,7 @@ class ProductServiceImplTest {
 
     assertEquals(Map.of(), product.getAttributes());
     assertEquals(Map.of(), cleared.getAttributes());
-    verify(products, org.mockito.Mockito.times(2)).save(product);
+    verify(products, org.mockito.Mockito.times(2)).saveOnly(eq(product), any(String[].class));
   }
 
   @Test
@@ -497,6 +498,8 @@ class ProductServiceImplTest {
               if (product.getId() == null) product.setId("saved-product");
               return product;
             });
+    when(products.saveOnly(any(Product.class), any(String[].class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
     return products;
   }
 

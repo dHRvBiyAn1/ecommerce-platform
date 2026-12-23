@@ -10,7 +10,7 @@ import { expect, it, vi } from "vitest";
 import { App } from "@/app";
 import { routes } from "@/app.routes";
 import { auth } from "@/stores/auth";
-import { open } from "@/test/open";
+import { CUSTOMER_TOKEN, open } from "@/test/open";
 import { server } from "@/test/server";
 
 const seller = `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify({ sub: "s-1", roles: ["ROLE_SELLER"] }))}.signature`;
@@ -24,13 +24,28 @@ it("sends a guest to the login page and remembers where they wanted to go", asyn
   expect(TestBed.inject(Location).getState()).toMatchObject({ from: "/checkout?coupon=SAVE10" });
 });
 
-it.each(["/products", "/cart", "/checkout", "/admin/users"])("does not let a seller open %s", async (url) => {
+it.each(["/products", "/cart", "/checkout", "/account/saved", "/admin/users"])("does not let a seller open %s", async (url) => {
   auth.setAccessToken(seller);
   server.use(http.get("*/api/v1/cart", () => HttpResponse.json({ items: [] })));
 
   await open(url, routes);
 
   expect(screen.getByRole("heading", { name: "Access Restricted" })).toBeInTheDocument();
+});
+
+it("shows a customer their saved products", async () => {
+  auth.setAccessToken(CUSTOMER_TOKEN);
+  server.use(
+    http.get("*/api/v1/cart", () => HttpResponse.json({ items: [] })),
+    http.get("*/api/v1/categories", () => HttpResponse.json([])),
+    http.get("*/api/v1/products/wishlist", () =>
+      HttpResponse.json([{ id: "p-1", sku: "L", name: "Lamp", price: 100, stockQuantity: 3, active: true }]),
+    ),
+  );
+
+  await open("/account/saved", routes);
+
+  expect(await screen.findByText("Lamp")).toBeInTheDocument();
 });
 
 it("shows a way out when a page crashes, and can try again", async () => {

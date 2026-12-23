@@ -1,89 +1,145 @@
-import { Component, inject, signal } from "@angular/core";
-import { Router, RouterLink } from "@angular/router";
-import { LucideMinus, LucidePlus, LucideShoppingBag, LucideTrash2 } from "@lucide/angular";
+import { Component, computed, signal } from "@angular/core";
+import { RouterLink } from "@angular/router";
+import {
+  LucideArrowRight,
+  LucideHeart,
+  LucideLock,
+  LucideMinus,
+  LucidePlus,
+  LucideShoppingCart,
+  LucideTrash2,
+  LucideTruck,
+} from "@lucide/angular";
+import { getProduct } from "@/api/products";
 import { OrderTotals } from "@/components/order-totals";
 import { ProductArt } from "@/components/product-art";
 import { toast } from "@/components/toaster";
+import { seo } from "@/lib/seo";
+import { injectShopping } from "@/lib/shopping";
 import { errorMessage, formatMoney } from "@/lib/utils";
 import { auth } from "@/stores/auth";
-import { cart } from "@/stores/cart";
+import { FREE_SHIPPING, cart } from "@/stores/cart";
+import { saved } from "@/stores/saved";
 
 @Component({
   selector: "app-cart",
-  imports: [LucideMinus, LucidePlus, LucideShoppingBag, LucideTrash2, OrderTotals, ProductArt, RouterLink],
+  imports: [
+    LucideArrowRight,
+    LucideHeart,
+    LucideLock,
+    LucideMinus,
+    LucidePlus,
+    LucideShoppingCart,
+    LucideTrash2,
+    LucideTruck,
+    OrderTotals,
+    ProductArt,
+    RouterLink,
+  ],
   template: `
     @if (cart.lines().length === 0) {
-      <div class="container py-24 text-center">
-        <svg lucideShoppingBag class="mx-auto h-12 w-12 text-muted-foreground/50"></svg>
-        <h1 class="mt-6 font-display text-3xl font-semibold tracking-tight">Your bag is empty</h1>
-        <p class="mt-2 text-sm text-muted-foreground">Choose something worth keeping.</p>
-        <a routerLink="/products" class="btn btn-accent mt-6">Browse products</a>
+      <div class="container py-20 text-center md:py-28">
+        <span class="mx-auto grid size-16 place-items-center rounded-full bg-secondary">
+          <svg lucideShoppingCart class="size-6 text-muted-foreground"></svg>
+        </span>
+        <h1 class="mt-6 text-3xl font-semibold">Your cart is empty</h1>
+        <p class="mt-2 text-muted-foreground">Choose something worth keeping.</p>
+        <div class="mt-6 flex justify-center gap-3">
+          <a routerLink="/products" class="btn btn-primary">Browse products</a>
+          @if (saved.items().length > 0) {
+            <a routerLink="/account/saved" class="btn btn-outline">Saved products ({{ saved.items().length }})</a>
+          }
+        </div>
       </div>
     } @else {
-      <div class="container py-12">
-        <header class="mb-10">
-          <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Bag</p>
-          <h1 class="mt-2 font-display text-4xl font-semibold tracking-tight">Review your selection</h1>
-        </header>
+      <div class="container py-8 md:py-10">
+        <div class="flex items-baseline justify-between gap-4">
+          <h1 class="text-3xl font-semibold">
+            Cart
+            <span class="text-sm font-normal tracking-normal text-muted-foreground"
+              >{{ cart.totalItems() }} {{ cart.totalItems() === 1 ? "item" : "items" }}</span
+            >
+          </h1>
+          <button
+            type="button"
+            class="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            (click)="cart.clear()"
+          >
+            Clear cart
+          </button>
+        </div>
 
-        <div class="grid gap-10 lg:grid-cols-[1fr_22rem]">
-          <ul class="divide-y rounded-xl border">
-            @for (l of cart.lines(); track l.productId) {
-              <li class="flex gap-4 p-4 sm:p-6">
-                <a [routerLink]="['/products', l.productId]" class="shrink-0" [attr.aria-label]="l.name">
-                  <app-product-art [seed]="l.sku || l.productId" class="h-24 w-24 sm:h-28 sm:w-28" />
-                </a>
-                <div class="flex flex-1 flex-col gap-2">
-                  <div class="flex items-start justify-between">
-                    <div>
-                      <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">SKU · {{ l.sku }}</p>
-                      <a
-                        [routerLink]="['/products', l.productId]"
-                        class="font-display text-base font-semibold tracking-tight hover:text-accent"
-                        >{{ l.name }}</a
-                      >
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="Remove"
-                      class="rounded p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                      (click)="remove(l.productId)"
-                    >
-                      <svg lucideTrash2 class="h-4 w-4"></svg>
-                    </button>
-                  </div>
-                  <div class="mt-auto flex items-center justify-between">
-                    <div class="inline-flex items-center rounded-md border">
-                      <button
-                        type="button"
-                        aria-label="Decrement"
-                        class="grid h-8 w-8 place-items-center"
-                        (click)="setQuantity(l.productId, l.quantity - 1)"
-                      >
-                        <svg lucideMinus class="h-4 w-4"></svg>
-                      </button>
-                      <span class="min-w-[3ch] px-2 text-center font-mono text-sm">{{ l.quantity }}</span>
-                      <button
-                        type="button"
-                        aria-label="Increment"
-                        class="grid h-8 w-8 place-items-center"
-                        (click)="setQuantity(l.productId, l.quantity + 1)"
-                      >
-                        <svg lucidePlus class="h-4 w-4"></svg>
-                      </button>
-                    </div>
-                    <span class="font-mono text-sm">{{ formatMoney(l.price * l.quantity) }}</span>
-                  </div>
-                </div>
-              </li>
-            }
-          </ul>
+        <div class="mt-6 grid gap-8 lg:grid-cols-[1fr_24rem] lg:gap-12">
+          <div>
+            <div class="rounded-2xl bg-secondary p-5">
+              <p class="flex items-center gap-2 text-sm font-medium" role="status">
+                <svg lucideTruck class="size-4 shrink-0"></svg>
+                @if (missing() > 0) {
+                  <span>Add {{ formatMoney(missing()) }} more for free delivery</span>
+                } @else {
+                  <span>You get free delivery</span>
+                }
+              </p>
+              <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-background">
+                <div
+                  class="h-full origin-left rounded-full bg-accent transition-transform duration-500"
+                  [style.transform]="'scaleX(' + reached() + ')'"
+                ></div>
+              </div>
+            </div>
 
-          <div class="card h-fit space-y-4 p-6 lg:sticky lg:top-24">
-            <h2 class="font-display text-lg font-semibold tracking-tight">Order summary</h2>
+            <ul class="stagger divide-y">
+              @for (l of cart.lines(); track l.productId) {
+                <li class="flex gap-4 py-6 sm:gap-5">
+                  <a [routerLink]="['/products', l.productId]" class="group shrink-0" [attr.aria-label]="l.name">
+                    <app-product-art [seed]="l.sku || l.productId" [imageUrl]="l.imageUrl" class="w-24 sm:w-28" />
+                  </a>
+                  <div class="flex min-w-0 flex-1 flex-col">
+                    <div class="flex items-start justify-between gap-4">
+                      <div class="min-w-0">
+                        <a [routerLink]="['/products', l.productId]" class="font-medium hover:underline">{{ l.name }}</a>
+                        <p class="mt-0.5 text-sm text-muted-foreground">{{ formatMoney(l.price) }} each</p>
+                      </div>
+                      <span class="font-semibold tabular-nums">{{ formatMoney(l.price * l.quantity) }}</span>
+                    </div>
+                    <div class="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 text-sm">
+                      <div class="inline-flex h-10 items-center rounded-full border">
+                        <button
+                          type="button"
+                          aria-label="Decrement"
+                          class="grid size-10 place-items-center rounded-full hover:bg-secondary"
+                          (click)="setQuantity(l.productId, l.quantity - 1)"
+                        >
+                          <svg lucideMinus class="size-4"></svg>
+                        </button>
+                        <span class="min-w-6 text-center font-medium tabular-nums">{{ l.quantity }}</span>
+                        <button
+                          type="button"
+                          aria-label="Increment"
+                          class="grid size-10 place-items-center rounded-full hover:bg-secondary"
+                          (click)="setQuantity(l.productId, l.quantity + 1)"
+                        >
+                          <svg lucidePlus class="size-4"></svg>
+                        </button>
+                      </div>
+                      <button type="button" [class]="action" (click)="saveForLater(l.productId)">
+                        <svg lucideHeart class="size-4"></svg> Save for later
+                      </button>
+                      <button type="button" [class]="action" (click)="remove(l.productId)">
+                        <svg lucideTrash2 class="size-4"></svg> Remove
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              }
+            </ul>
+          </div>
+
+          <div class="card h-fit space-y-5 p-6 lg:sticky lg:top-24">
+            <h2 class="text-lg font-semibold">Order summary</h2>
             <app-order-totals>
               @if (auth.isAuthenticated()) {
-                <div class="flex gap-2">
+                <div class="flex gap-2 border-t pt-4">
                   <input
                     class="input"
                     placeholder="Coupon code"
@@ -94,7 +150,7 @@ import { cart } from "@/stores/cart";
                   />
                   @if (cart.couponCode()) {
                     <button type="button" class="btn btn-outline" [disabled]="applying()" (click)="removeCoupon()">
-                      Remove
+                      Remove coupon
                     </button>
                   } @else {
                     <button
@@ -107,19 +163,15 @@ import { cart } from "@/stores/cart";
                     </button>
                   }
                 </div>
-                <div class="separator"></div>
               }
             </app-order-totals>
-            <button type="button" class="btn btn-accent btn-lg w-full" (click)="checkout()">
-              {{ auth.isAuthenticated() ? "Checkout" : "Sign in to checkout" }}
-            </button>
-            <button
-              type="button"
-              class="w-full text-xs text-muted-foreground underline-offset-4 hover:text-destructive hover:underline"
-              (click)="cart.clear()"
-            >
-              Clear bag
-            </button>
+            <!-- The route guard sends guests to the login page and brings them back. -->
+            <a routerLink="/checkout" class="btn btn-primary btn-lg w-full">
+              {{ auth.isAuthenticated() ? "Checkout" : "Sign in to checkout" }} <svg lucideArrowRight></svg>
+            </a>
+            <p class="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <svg lucideLock class="size-3.5"></svg> Secure card payment by Stripe
+            </p>
           </div>
         </div>
       </div>
@@ -127,13 +179,35 @@ import { cart } from "@/stores/cart";
   `,
 })
 export class CartPage {
-  private readonly router = inject(Router);
+  private readonly shopping = injectShopping();
 
   protected readonly auth = auth;
   protected readonly cart = cart;
   protected readonly formatMoney = formatMoney;
   protected readonly coupon = signal("");
   protected readonly applying = signal(false);
+  protected readonly saved = saved;
+  protected readonly action =
+    "inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground";
+
+  /** What is missing for free delivery, and how far it is from 0 to 1. */
+  protected readonly missing = computed(() => Math.max(0, FREE_SHIPPING - cart.totals().subtotal));
+  protected readonly reached = computed(() => 1 - this.missing() / FREE_SHIPPING);
+
+  constructor() {
+    seo({ title: "Cart", noindex: true });
+  }
+
+  protected async saveForLater(productId: string) {
+    if (this.shopping.needsSignIn("Sign in to save products")) return;
+    try {
+      if (!saved.has(productId)) await saved.toggle(await getProduct(productId));
+      await cart.remove(productId);
+      toast.success("Moved to your saved products");
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not save this product"));
+    }
+  }
 
   protected async remove(productId: string) {
     await cart
@@ -170,10 +244,5 @@ export class CartPage {
     } finally {
       this.applying.set(false);
     }
-  }
-
-  protected checkout() {
-    // The route guard sends guests to the login page and brings them back.
-    void this.router.navigateByUrl("/checkout");
   }
 }

@@ -1,15 +1,18 @@
-import { Component, computed, inject } from "@angular/core";
+import { Location } from "@angular/common";
+import { Component, computed, inject, signal } from "@angular/core";
 import { FormField } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
-import { LucideArrowRight, LucideCircleCheck } from "@lucide/angular";
+import { LucideArrowRight, LucideCircleCheck, LucideEye, LucideEyeOff } from "@lucide/angular";
 import { z } from "zod";
 import { login, me, register } from "@/api/auth";
 import { Field } from "@/components/field";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
+import { seo } from "@/lib/seo";
 import { errorMessage } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
 import { auth } from "@/stores/auth";
+import { cart } from "@/stores/cart";
 
 const Schema = z.object({
   displayName: z.string().min(2, "Min 2 characters").max(80),
@@ -24,15 +27,14 @@ const Schema = z.object({
 
 @Component({
   selector: "app-register",
-  imports: [Field, FormField, LucideArrowRight, LucideCircleCheck, RouterLink, Spinner],
+  imports: [Field, FormField, LucideArrowRight, LucideCircleCheck, LucideEye, LucideEyeOff, RouterLink, Spinner],
   template: `
     <div class="animate-fade-in space-y-8">
       <div>
-        <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Create your account</p>
-        <h1 class="mt-2 font-display text-4xl font-semibold tracking-tight">Join us</h1>
+        <h1 class="text-3xl font-semibold">Create your account</h1>
         <p class="mt-2 text-sm text-muted-foreground">
           Already have one?
-          <a routerLink="/login" class="font-medium underline-offset-4 hover:underline">Sign in</a>
+          <a routerLink="/login" [state]="{ from: returnTo }" class="font-medium text-foreground underline underline-offset-4">Sign in</a>
         </p>
       </div>
 
@@ -57,13 +59,27 @@ const Schema = z.object({
         </app-field>
 
         <app-field label="Password">
-          <input
-            type="password"
-            autocomplete="new-password"
-            placeholder="••••••••••"
-            class="input"
-            [formField]="form.fields.password"
-          />
+          <div class="relative">
+            <input
+              [type]="show() ? 'text' : 'password'"
+              autocomplete="new-password"
+              placeholder="••••••••••"
+              class="input pr-10"
+              [formField]="form.fields.password"
+            />
+            <button
+              type="button"
+              class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+              [attr.aria-label]="show() ? 'Hide password' : 'Show password'"
+              (click)="show.set(!show())"
+            >
+              @if (show()) {
+                <svg lucideEyeOff class="h-4 w-4"></svg>
+              } @else {
+                <svg lucideEye class="h-4 w-4"></svg>
+              }
+            </button>
+          </div>
           <ul class="grid grid-cols-2 gap-1 pt-1 text-xs text-muted-foreground">
             @for (c of checks(); track c.label) {
               <li class="inline-flex items-center gap-1.5" [class.text-emerald-600]="c.ok">
@@ -74,7 +90,7 @@ const Schema = z.object({
           </ul>
         </app-field>
 
-        <button type="submit" class="btn btn-accent btn-lg w-full" [disabled]="form.saving()">
+        <button type="submit" class="btn btn-primary btn-lg w-full" [disabled]="form.saving()">
           @if (form.saving()) {
             <app-spinner />
           } @else {
@@ -83,7 +99,7 @@ const Schema = z.object({
         </button>
 
         <p class="text-center text-xs text-muted-foreground">
-          By creating an account you agree to the editorial-tier terms of service.
+          Read which data we keep in our <a routerLink="/privacy" class="underline underline-offset-4">privacy notes</a>.
         </p>
       </form>
     </div>
@@ -91,7 +107,10 @@ const Schema = z.object({
 })
 export class RegisterPage {
   private readonly router = inject(Router);
+  protected readonly returnTo =
+    (inject(Location).getState() as { from?: string } | null)?.from ?? "/";
 
+  protected readonly show = signal(false);
   protected readonly form = zodForm(
     Schema,
     { displayName: "", email: "", password: "" },
@@ -107,13 +126,18 @@ export class RegisterPage {
     ];
   });
 
+  constructor() {
+    seo({ title: "Create your account" });
+  }
+
   protected readonly onSubmit = async (values: z.infer<typeof Schema>) => {
     try {
       await register(values);
       auth.setAccessToken((await login(values.email, values.password)).accessToken);
       auth.setUser(await me());
-      toast.success("Welcome aboard.");
-      await this.router.navigateByUrl("/", { replaceUrl: true });
+      await cart.merge();
+      toast.success("Welcome to Étoile");
+      await this.router.navigateByUrl(this.returnTo, { replaceUrl: true });
     } catch (err) {
       toast.error(errorMessage(err, "Registration failed"));
     }

@@ -71,6 +71,7 @@ const types = {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (url.pathname === "/_e2e/requests") return json(response, requests);
+  if (["/api/v1/categories", "/api/v1/products/wishlist"].includes(url.pathname)) return json(response, []);
   if (url.pathname === "/api/v1/cart" && request.method === "GET") return json(response, cart);
   if (url.pathname === "/api/v1/cart" && request.method === "DELETE") return json(response, { ...cart, items: [] });
   if (url.pathname === "/api/v1/orders" && request.method === "POST") {

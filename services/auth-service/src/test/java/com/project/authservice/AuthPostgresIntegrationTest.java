@@ -40,6 +40,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -145,6 +146,81 @@ class AuthPostgresIntegrationTest {
         throw interrupted;
       }
     }
+  }
+
+  @Autowired private com.project.authservice.repository.UserNoteRepository notes;
+
+  @Test
+  void adminsKeepNotesAboutACustomerAndCustomersCannotReadThem() throws Exception {
+    User team = user("team@example.com");
+    team.setDisplayName("Tess");
+    UUID admin = userRepository.save(team).getId();
+    UUID customer = userRepository.save(user("customer@example.com")).getId();
+    String url = "/api/admin/users/" + customer + "/notes";
+    var asAdmin = signedIn(admin, "admin:users:read", "admin:users:write");
+
+    mockMvc
+        .perform(note(url, "Call before delivery").with(asAdmin))
+        .andExpect(status().isCreated());
+    mockMvc.perform(note(url, "").with(asAdmin)).andExpect(status().isBadRequest());
+    mockMvc
+        .perform(note("/api/admin/users/" + UUID.randomUUID() + "/notes", "x").with(asAdmin))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(MockMvcRequestBuilders.get(url).with(signedIn(customer)))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(MockMvcRequestBuilders.get(url).with(asAdmin))
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].authorName").value("Tess"))
+        .andExpect(jsonPath("$[0].text").value("Call before delivery"));
+
+    String id = notes.findByUserIdOrderByCreatedAtDesc(customer).getFirst().getId().toString();
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.delete("/api/admin/users/" + admin + "/notes/" + id)
+                .with(asAdmin))
+        .andExpect(status().isNoContent());
+    assertThat(notes.count()).as("a note of somebody else stays").isEqualTo(1);
+    mockMvc
+        .perform(MockMvcRequestBuilders.delete(url + "/" + id).with(asAdmin))
+        .andExpect(status().isNoContent());
+    assertThat(notes.count()).isZero();
+  }
+
+  @Test
+  void anEmptyPhoneNumberRemovesIt() throws Exception {
+    User customer = user("customer@example.com");
+    customer.setPhone("+1 555 0100");
+    UUID id = userRepository.save(customer).getId();
+    var asAdmin = signedIn(UUID.randomUUID(), "admin:users:write");
+
+    for (String[] change : new String[][] {{"{}", "+1 555 0100"}, {"{\"phone\":\"\"}", null}}) {
+      mockMvc
+          .perform(
+              MockMvcRequestBuilders.put("/api/admin/users/" + id)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(change[0])
+                  .with(asAdmin))
+          .andExpect(status().isOk());
+      assertThat(userRepository.findById(id).orElseThrow().getPhone()).isEqualTo(change[1]);
+    }
+  }
+
+  private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder note(
+      String url, String text) {
+    return post(url).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"" + text + "\"}");
+  }
+
+  private static org.springframework.test.web.servlet.request.RequestPostProcessor signedIn(
+      UUID user, String... permissions) {
+    return org.springframework.security.test.web.servlet.request
+        .SecurityMockMvcRequestPostProcessors.authentication(
+        new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+            user.toString(),
+            null,
+            org.springframework.security.core.authority.AuthorityUtils.createAuthorityList(
+                permissions)));
   }
 
   @Test

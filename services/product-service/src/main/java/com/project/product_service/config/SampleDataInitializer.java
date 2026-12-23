@@ -5,19 +5,28 @@ import com.project.product_service.model.Category;
 import com.project.product_service.model.Product;
 import com.project.product_service.repository.CategoryRepository;
 import com.project.product_service.repository.ProductRepository;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Idempotent sample-data seeder for product-service.
  *
- * <p>Seeds 8 categories and 30 products using stable IDs from {@link SampleIds}. Skipped when
- * {@code seed.enabled=false} or when either collection already has more than a handful of rows (so
- * re-running with existing real data is safe).
+ * <p>Seeds 8 categories and 32 products using stable IDs from {@link SampleIds}. Skipped when
+ * {@code seed.enabled=false}. Products that exist are never replaced.
  */
 @Slf4j
 @Component
@@ -36,6 +45,7 @@ public class SampleDataInitializer implements CommandLineRunner {
 
     seedCategories();
     seedProducts();
+    fillInDetails();
   }
 
   private void seedCategories() {
@@ -55,12 +65,9 @@ public class SampleDataInitializer implements CommandLineRunner {
   }
 
   private void seedProducts() {
-    if (productRepository.count() > 0) {
-      log.info("Products already populated ({}); skipping", productRepository.count());
-      return;
-    }
     int defaultStock = 25;
     for (var p : SampleIds.PRODUCTS) {
+      if (productRepository.existsById(p.id())) continue;
       Product product = new Product();
       product.setId(p.id());
       product.setSku(p.sku());
@@ -78,6 +85,37 @@ public class SampleDataInitializer implements CommandLineRunner {
       product.setReviewedAt(java.time.LocalDateTime.now());
       productRepository.save(product);
     }
-    log.info("Seeded {} products", SampleIds.PRODUCTS.size());
+  }
+
+  /**
+   * Gives sample products their brand, colours and other details, unless they already have some.
+   */
+  private void fillInDetails() {
+    Map<String, Map<String, Object>> details;
+    try (InputStream file = getClass().getResourceAsStream("/sample-product-details.json")) {
+      details = JsonMapper.shared().readValue(file, new TypeReference<>() {});
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    Map<UUID, String> brands =
+        SampleIds.SELLERS.stream()
+            .collect(Collectors.toMap(SampleIds.SampleUser::id, SampleIds.SampleUser::displayName));
+    for (Product product : productRepository.findAllById(details.keySet())) {
+      Map<String, Object> sample = details.get(product.getId());
+      Map<String, Object> attributes = new HashMap<>(product.getAttributes());
+      if (attributes.isEmpty()) {
+        attributes.putAll(sample);
+        attributes.put("brand", brands.get(product.getSellerId()));
+      } else if (sample.containsKey("family") && !attributes.containsKey("family")) {
+        // Databases filled before products had options.
+        for (String key : List.of("family", "edition")) {
+          if (sample.containsKey(key)) attributes.putIfAbsent(key, sample.get(key));
+        }
+      } else {
+        continue;
+      }
+      product.setAttributes(attributes);
+      productRepository.save(product);
+    }
   }
 }

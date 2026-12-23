@@ -1,248 +1,180 @@
-import { Component } from "@angular/core";
+import { Component, computed } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { LucideArrowRight, LucideArrowUpRight, LucideSparkles } from "@lucide/angular";
+import { LucideArrowRight, LucideChevronRight, LucideStore } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
-import { listCategories, listProducts } from "@/api/products";
-import { DecryptedText, DotField, TypedText } from "@/components/bits";
+import { browseProducts, getProductFacets, listCategories } from "@/api/products";
+import type { Product } from "@/api/types";
 import { ProductArt } from "@/components/product-art";
-import { Reveal } from "@/components/reveal";
+import { ProductCard } from "@/components/product-card";
+import { seo } from "@/lib/seo";
 import { formatMoney } from "@/lib/utils";
+import { FREE_SHIPPING } from "@/stores/cart";
 
 @Component({
   selector: "app-home",
-  imports: [
-    DecryptedText,
-    DotField,
-    LucideArrowRight,
-    LucideArrowUpRight,
-    LucideSparkles,
-    ProductArt,
-    Reveal,
-    RouterLink,
-    TypedText,
-  ],
+  imports: [LucideArrowRight, LucideChevronRight, LucideStore, ProductArt, ProductCard, RouterLink],
   template: `
-    <div class="space-y-24 pb-24">
-      <section class="relative overflow-hidden pt-12">
-        <app-dot-field />
-        <div class="container relative">
-          <div appReveal="slide-up" class="grid items-center gap-10 lg:grid-cols-12">
-            <div class="lg:col-span-7">
+    <div class="container space-y-14 pt-4 md:space-y-20 md:pt-6">
+      <section class="grid gap-8 overflow-hidden rounded-3xl bg-secondary p-6 md:p-10 lg:grid-cols-[1.1fr_1fr] lg:p-14">
+        <div class="stagger flex flex-col items-start justify-center">
+          <h1 class="text-balance text-4xl font-semibold leading-[1.05] sm:text-5xl lg:text-6xl">
+            Considered things from independent sellers
+          </h1>
+          <p class="mt-5 max-w-md text-pretty text-muted-foreground md:text-lg">
+            Clothes, bags, home and kitchen goods, made by people who care how they are made.
+          </p>
+          <div class="mt-8 flex flex-wrap gap-3">
+            <a routerLink="/products" class="btn btn-primary btn-lg">Shop all <svg lucideArrowRight></svg></a>
+            <a routerLink="/products" [queryParams]="{ onSale: true }" class="btn btn-outline btn-lg">See the deals</a>
+          </div>
+          @if (numbers(); as n) {
+            <dl class="mt-10 flex flex-wrap gap-x-8 gap-y-4">
+              @for (fact of n; track fact.label) {
+                <div class="flex flex-col-reverse">
+                  <dt class="text-xs text-muted-foreground">{{ fact.label }}</dt>
+                  <dd class="text-2xl font-semibold tabular-nums tracking-tight">{{ fact.value }}</dd>
+                </div>
+              }
+            </dl>
+          }
+        </div>
+
+        <div class="stagger grid grid-cols-2 gap-3 md:gap-4" aria-label="New products">
+          @for (p of fresh().slice(0, 4); track p.id) {
+            <a
+              [routerLink]="['/products', p.id]"
+              class="group relative rounded-2xl"
+              [class]="$index % 2 ? 'lg:translate-y-6' : 'lg:-translate-y-2'"
+            >
+              <app-product-art
+                class="!rounded-2xl"
+                ratio="wide"
+                [seed]="p.sku"
+                [category]="p.categoryId"
+                [imageUrl]="p.imageUrls?.[0]"
+              />
               <span
-                class="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground"
+                class="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#0C0F19] shadow-sm"
               >
-                <svg lucideSparkles class="h-3.5 w-3.5 text-accent"></svg>
-                <app-decrypted-text text="Vol. 01 · The arrival edition" />
+                <span class="truncate">{{ p.name }}</span>
+                <span class="hidden tabular-nums sm:inline">{{ formatMoney(p.price) }}</span>
               </span>
-              <h1 class="mt-6 font-display text-5xl font-semibold leading-[1.02] tracking-tight md:text-7xl">
-                Goods that <em class="font-display not-italic text-accent">linger</em>.<br />
-                Stories that
-                <span class="underline decoration-accent decoration-2 underline-offset-8">stay</span>.
-              </h1>
-              <p class="mt-6 max-w-xl text-balance text-lg text-muted-foreground">
-                An editorial marketplace for makers, sellers, and buyers who care about the difference between a
-                product and a thing worth keeping.
-              </p>
-              <div class="mt-8 flex flex-wrap items-center gap-3">
-                <div class="glow">
-                  <a routerLink="/products" class="btn btn-accent btn-lg">
-                    Shop the collection <svg lucideArrowRight></svg>
-                  </a>
-                </div>
-                <a routerLink="/register" class="btn btn-outline btn-lg backdrop-blur-sm">
-                  Become a seller <svg lucideArrowUpRight></svg>
-                </a>
-              </div>
-            </div>
-
-            <div class="lg:col-span-5">
-              <div class="grid grid-cols-2 gap-3">
-                <div class="space-y-3">
-                  <app-product-art seed="A1" label="No. 01" class="ring-border" />
-                  <app-product-art seed="A22-tall" ratio="portrait" label="No. 02" class="ring-border" />
-                </div>
-                <div class="mt-12 space-y-3">
-                  <app-product-art seed="B7" ratio="portrait" label="No. 03" class="ring-border" />
-                  <app-product-art seed="C4" label="No. 04" class="ring-border" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="container">
-        <div appReveal="fade" class="mb-8 flex items-end justify-between gap-4">
-          <div>
-            <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Browse</p>
-            <h2 class="mt-2 font-display text-3xl font-semibold tracking-tight md:text-4xl">By interest</h2>
-          </div>
-          <a
-            routerLink="/products"
-            class="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-accent"
-          >
-            All products <svg lucideArrowRight class="h-4 w-4"></svg>
-          </a>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6">
-          @if (categories.isLoading()) {
-            @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-              <div class="space-y-3 rounded-xl border p-4">
-                <div class="skeleton aspect-square w-full"></div>
-                <div class="flex justify-between">
-                  <div class="skeleton h-4 w-2/3"></div>
-                  <div class="skeleton h-4 w-4"></div>
-                </div>
-              </div>
-            }
-          } @else {
-            @for (c of categories.data()?.slice(0, 12); track c.id; let i = $index) {
-              <div appReveal="scale" [delay]="i * 0.05">
-                <div class="border-glow h-full">
-                  <a
-                    [routerLink]="['/categories', c.id]"
-                    class="group block overflow-hidden p-4 transition-all active:scale-[0.98]"
-                  >
-                    <app-product-art [seed]="c.id" [label]="number(i)" />
-                    <div class="mt-3 flex items-center justify-between">
-                      <span class="font-display text-sm font-semibold tracking-tight">{{ c.name }}</span>
-                      <svg
-                        lucideArrowUpRight
-                        class="h-4 w-4 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent"
-                      ></svg>
-                    </div>
-                  </a>
-                </div>
-              </div>
-            } @empty {
-              <div class="card col-span-full border-dashed p-6 text-sm text-muted-foreground">
-                <app-typed-text
-                  text="No categories yet. Once an admin creates them they will appear here."
-                  [cursor]="false"
-                />
-              </div>
+            </a>
+          } @empty {
+            @if (newest.isPending()) {
+              @for (i of [1, 2, 3, 4]; track i) {
+                <div class="skeleton aspect-[11/10] rounded-2xl"></div>
+              }
             }
           }
         </div>
       </section>
 
-      <section class="container">
-        <div appReveal="fade" class="mb-8 flex items-end justify-between gap-4">
-          <div>
-            <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">In rotation</p>
-            <h2 class="mt-2 font-display text-3xl font-semibold tracking-tight md:text-4xl">Newly listed</h2>
-          </div>
-          <a
-            routerLink="/products"
-            [queryParams]="{ sort: 'createdAt,desc' }"
-            class="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-accent"
-          >
-            See all <svg lucideArrowRight class="h-4 w-4"></svg>
-          </a>
-        </div>
-
-        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          @if (products.isLoading()) {
-            @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
-              <div class="space-y-4">
-                <div class="skeleton aspect-[3/4] w-full rounded-xl"></div>
-                <div class="space-y-2">
-                  <div class="skeleton h-3 w-1/4"></div>
-                  <div class="flex justify-between gap-4">
-                    <div class="skeleton h-5 w-2/3"></div>
-                    <div class="skeleton h-5 w-1/4"></div>
-                  </div>
-                </div>
-              </div>
-            }
-          } @else {
-            @for (p of products.data()?.content; track p.id; let i = $index) {
-              <div appReveal="slide-up" [delay]="i * 0.05">
-                <div class="border-glow rounded-2xl">
-                  <a [routerLink]="['/products', p.id]" class="group block p-2">
-                    <div class="relative overflow-hidden rounded-xl">
-                      <app-product-art
-                        [seed]="p.sku || p.id"
-                        ratio="portrait"
-                        [label]="'No. ' + number(i)"
-                        class="transition-transform duration-700 ease-out group-hover:scale-110"
-                      />
-                      <div
-                        class="absolute inset-0 bg-black/0 transition-colors duration-500 group-hover:bg-black/10"
-                      ></div>
-                    </div>
-                    <div class="mt-4 flex items-start justify-between gap-3 px-1">
-                      <div class="min-w-0">
-                        <p class="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">{{ p.sku }}</p>
-                        <h3 class="mt-1 truncate font-display text-base font-semibold tracking-tight">
-                          {{ p.name }}
-                        </h3>
-                      </div>
-                      <span class="shrink-0 font-mono text-sm">{{ formatMoney(p.price) }}</span>
-                    </div>
-                  </a>
-                </div>
-              </div>
-            } @empty {
-              <div class="card col-span-full border-dashed p-10 text-center">
-                <p class="text-sm text-muted-foreground">
-                  <app-typed-text text="No products yet. Sellers, the front page is yours to claim." />
-                </p>
-                <div class="glow mt-4">
-                  <a routerLink="/admin/products/new" class="btn btn-accent btn-sm">List your first product</a>
-                </div>
-              </div>
-            }
-          }
-        </div>
-      </section>
-
-      <section class="container">
-        <div
-          appReveal="fade"
-          class="relative grid items-center gap-10 overflow-hidden rounded-3xl border bg-card p-10 text-card-foreground md:grid-cols-2 md:p-16"
-        >
-          <div aria-hidden="true" class="absolute inset-0 overflow-hidden opacity-10 dark:opacity-20">
-            <div
-              class="absolute inset-[-100%] animate-slow-spin bg-[conic-gradient(from_0deg,#DB2777,#F472B6,#CA8A04,#2563EB)] opacity-30 blur-[100px]"
-            ></div>
-          </div>
-          <div class="relative z-10">
-            <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">For sellers</p>
-            <h2 class="mt-3 font-display text-4xl font-semibold leading-tight tracking-tight md:text-5xl">
-              Sell to people who notice.
-            </h2>
-            <p class="mt-4 max-w-md text-balance text-lg text-muted-foreground">
-              Listings go live in minutes. Stripe, GST and shipping on us. We don't take a cut for being clever.
-            </p>
-            <div class="glow mt-8">
-              <a routerLink="/register" class="btn btn-accent btn-lg shadow-xl shadow-accent/10">
-                Open a seller account <svg lucideArrowRight></svg>
+      @if (tiles().length) {
+        <section aria-labelledby="categories">
+          <h2 id="categories" class="text-2xl font-semibold">Shop by category</h2>
+          <div class="stagger mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 md:gap-4">
+            @for (c of tiles(); track c.id) {
+              <a
+                routerLink="/products"
+                [queryParams]="{ category: c.id }"
+                class="group card flex items-center gap-3 p-3 transition-colors hover:border-foreground/40 active:scale-[0.99]"
+              >
+                <app-product-art class="w-14 shrink-0 [&_svg]:w-6" [seed]="c.id" [category]="c.id" [imageUrl]="c.imageUrl" />
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-medium">{{ c.name }}</span>
+                  @if (c.count) {
+                    <span class="text-xs tabular-nums text-muted-foreground"
+                      >{{ c.count }} {{ c.count === 1 ? "product" : "products" }}</span
+                    >
+                  }
+                </span>
               </a>
-            </div>
+            }
           </div>
-          <div class="relative">
-            <div
-              class="aspect-[5/4] w-full rounded-2xl shadow-2xl ring-1 ring-white/10"
-              style="background-image: linear-gradient(135deg, hsl(var(--accent) / 0.85), hsl(220 80% 30%))"
-            ></div>
+        </section>
+      }
+
+      @for (shelf of shelves(); track shelf.title) {
+        <section [attr.aria-label]="shelf.title">
+          <div class="flex items-end justify-between gap-4">
+            <h2 class="text-2xl font-semibold">{{ shelf.title }}</h2>
+            <a
+              routerLink="/products"
+              [queryParams]="shelf.query"
+              class="flex items-center gap-1 text-sm font-medium hover:underline"
+              >View all <svg lucideChevronRight class="size-4"></svg
+            ></a>
           </div>
+          <div class="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-5">
+            @for (p of shelf.products; track p.id) {
+              <app-product-card [product]="p" [category]="names().get(p.categoryId)" />
+            }
+          </div>
+        </section>
+      }
+
+      @if (newest.isError()) {
+        <p class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+          The products could not be loaded.
+          <button type="button" class="underline underline-offset-4" (click)="newest.refetch()">Try again</button>
+        </p>
+      } @else if (newest.isSuccess() && !fresh().length) {
+        <p class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">There are no products yet.</p>
+      }
+
+      <section class="grid items-center gap-6 rounded-3xl bg-[#0C0F19] p-8 text-white md:grid-cols-[auto_1fr_auto] md:p-12">
+        <span class="grid size-14 place-items-center rounded-2xl bg-accent text-accent-foreground"
+          ><svg lucideStore class="size-6"></svg
+        ></span>
+        <div>
+          <h2 class="text-2xl font-semibold md:text-3xl">Sell on Étoile</h2>
+          <p class="mt-2 max-w-lg text-white/70">
+            Apply with your shop. Once we have approved it, you list products, keep stock and follow your orders in one place.
+          </p>
         </div>
+        <a routerLink="/account/become-seller" class="btn btn-accent btn-lg justify-self-start">Apply to sell</a>
       </section>
     </div>
   `,
 })
 export class HomePage {
   protected readonly formatMoney = formatMoney;
-  protected readonly number = (index: number) => String(index + 1).padStart(2, "0");
 
-  protected readonly products = injectQuery(() => ({
-    queryKey: ["products", "featured"],
-    queryFn: () => listProducts({ size: 8, sort: "createdAt,desc" }),
+  private readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));
+  private readonly facets = injectQuery(() => ({ queryKey: ["facets", {}], queryFn: () => getProductFacets({}) }));
+  protected readonly newest = injectQuery(() => ({
+    queryKey: ["products", "newest"],
+    queryFn: () => browseProducts({ size: 8, sort: "createdAt,desc" }),
   }));
-  protected readonly categories = injectQuery(() => ({
-    queryKey: ["categories"],
-    queryFn: listCategories,
+  private readonly onSale = injectQuery(() => ({
+    queryKey: ["products", "on-sale"],
+    queryFn: () => browseProducts({ size: 4, onSale: "true", sort: "createdAt,desc" }),
   }));
+
+  protected readonly fresh = computed<Product[]>(() => this.newest.data()?.content ?? []);
+  protected readonly names = computed(() => new Map(this.categories.data()?.map((c) => [c.id, c.name])));
+  protected readonly tiles = computed(() => {
+    const counts = new Map(this.facets.data()?.categories.map((c) => [c.value, c.count]));
+    return (this.categories.data() ?? []).slice(0, 8).map((c) => ({ ...c, count: counts.get(c.id) }));
+  });
+  protected readonly shelves = computed(() =>
+    [
+      { title: "On sale", query: { onSale: true }, products: this.onSale.data()?.content ?? [] },
+      { title: "New in the shop", query: { sort: "createdAt,desc" }, products: this.fresh() },
+    ].filter((shelf) => shelf.products.length),
+  );
+  protected readonly numbers = computed(() => {
+    const facets = this.facets.data();
+    if (!facets?.categories.length) return null;
+    return [
+      { label: "Products", value: facets.categories.reduce((sum, c) => sum + c.count, 0) },
+      { label: "Brands", value: facets.brands.length },
+      { label: "Free delivery from", value: formatMoney(FREE_SHIPPING) },
+    ];
+  });
+
+  constructor() {
+    seo({});
+  }
 }

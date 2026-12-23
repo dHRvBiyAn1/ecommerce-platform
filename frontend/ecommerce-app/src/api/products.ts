@@ -2,6 +2,7 @@ import client from "@/api/client";
 import type {
   Category,
   Product,
+  ProductFacets,
   ProductRequest,
   SpringPage,
 } from "@/api/types";
@@ -19,25 +20,45 @@ export async function listProducts(q: ProductQuery = {}): Promise<SpringPage<Pro
   return data;
 }
 
-export async function searchProducts(
-  keyword: string,
-  q: ProductQuery = {},
-): Promise<SpringPage<Product>> {
-  const { data } = await client.get<SpringPage<Product>>("/v1/products/search", {
-    params: { keyword, page: q.page ?? 0, size: q.size ?? 20 },
-  });
+export interface ProductFilter {
+  keyword?: string;
+  category?: string[];
+  brand?: string[];
+  feature?: string[];
+  colour?: string[];
+  material?: string[];
+  minPrice?: string;
+  maxPrice?: string;
+  minRating?: string;
+  inStock?: string;
+  onSale?: string;
+  shipsFast?: string;
+}
+
+/** Repeats the name of a list (brand=A&brand=B), as Spring expects it. */
+const paramsSerializer = { indexes: null };
+
+export async function browseProducts(params: ProductFilter & ProductQuery): Promise<SpringPage<Product>> {
+  const { data } = await client.get<SpringPage<Product>>("/v1/products/browse", { params, paramsSerializer });
   return data;
 }
 
-export async function productsByCategory(
-  categoryId: string,
-  q: ProductQuery = {},
-): Promise<SpringPage<Product>> {
-  const { data } = await client.get<SpringPage<Product>>(
-    `/v1/products/category/${categoryId}`,
-    { params: { page: q.page ?? 0, size: q.size ?? 20 } },
-  );
+export async function getProductFacets(params: ProductFilter): Promise<ProductFacets> {
+  const { data } = await client.get<ProductFacets>("/v1/products/facets", { params, paramsSerializer });
   return data;
+}
+
+export async function getWishlist(): Promise<Product[]> {
+  const { data } = await client.get<Product[]>("/v1/products/wishlist");
+  return data;
+}
+
+export async function addToWishlist(id: string): Promise<void> {
+  await client.put(`/v1/products/wishlist/${id}`);
+}
+
+export async function removeFromWishlist(id: string): Promise<void> {
+  await client.delete(`/v1/products/wishlist/${id}`);
 }
 
 export async function productsBySeller(
@@ -58,17 +79,6 @@ export async function myProducts(q: ProductQuery = {}): Promise<SpringPage<Produ
   return data;
 }
 
-export async function productByPrice(
-  minPrice: number,
-  maxPrice: number,
-  q: ProductQuery = {},
-): Promise<SpringPage<Product>> {
-  const { data } = await client.get<SpringPage<Product>>("/v1/products/filter", {
-    params: { minPrice, maxPrice, page: q.page ?? 0, size: q.size ?? 20 },
-  });
-  return data;
-}
-
 export async function getProduct(id: string): Promise<Product> {
   const { data } = await client.get<Product>(`/v1/products/${id}`);
   return data;
@@ -84,16 +94,24 @@ export async function updateProduct(id: string, req: ProductRequest): Promise<Pr
   return data;
 }
 
-export async function deleteProduct(id: string): Promise<void> {
-  await client.delete(`/v1/products/${id}`);
-}
-
 export async function setProductActive(id: string, active: boolean): Promise<Product> {
   const { data } = await client.put<Product>(
     `/v1/products/${id}/active`,
     null,
     { params: { active } },
   );
+  return data;
+}
+
+/** Stores a photo and returns its address. `data` is the file in base64. */
+export async function uploadImage(data: string): Promise<string> {
+  const response = await client.post<{ url: string }>("/v1/products/images", { data });
+  return response.data.url;
+}
+
+/** Admin: the products a customer saved. */
+export async function getWishlistOf(userId: string): Promise<Product[]> {
+  const { data } = await client.get<Product[]>(`/v1/products/admin/wishlists/${userId}`);
   return data;
 }
 

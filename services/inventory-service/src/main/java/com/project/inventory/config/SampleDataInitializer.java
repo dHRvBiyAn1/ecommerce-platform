@@ -30,14 +30,10 @@ public class SampleDataInitializer implements CommandLineRunner {
   @Override
   public void run(String... args) {
     if (!seedEnabled) return;
-    if (inventoryRepository.count() > 0) {
-      log.info("Inventory already populated ({}); skipping", inventoryRepository.count());
-      return;
-    }
-
     int i = 0;
     for (var p : SampleIds.PRODUCTS) {
       int qty = quantityFor(i++);
+      if (inventoryRepository.findByProductId(p.id()).isPresent()) continue;
       inventoryService.createInventory(
           new InventoryRequest()
               .productId(p.id())
@@ -47,7 +43,6 @@ public class SampleDataInitializer implements CommandLineRunner {
               .location("WH-IN-MUM-01"));
       inventoryService.linkSeller(p.id(), p.sellerId());
     }
-    log.info("Seeded {} inventory items", SampleIds.PRODUCTS.size());
   }
 
   /** Mix: ~70% healthy stock, ~20% low (1-4 units), ~10% sold out. */

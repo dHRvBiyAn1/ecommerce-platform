@@ -8,9 +8,11 @@ import {
   inject,
   input,
   linkedSignal,
+  model,
   signal,
 } from "@angular/core";
 import { LucideArrowUpDown, LucideChevronDown, LucideChevronUp, LucideSearch } from "@lucide/angular";
+import { Pages } from "@/components/pages";
 
 const PAGE_SIZE = 20;
 
@@ -18,6 +20,9 @@ export interface Column<T> {
   label: string;
   /** What to sort by. A column without it cannot be sorted. */
   value?: (row: T) => string | number | boolean | null | undefined;
+  right?: boolean;
+  /** Not on a phone. The cell needs the class max-md:hidden too. */
+  wide?: boolean;
 }
 
 /** The rows of an app-data-table, and the cells of one row: `<ng-template [appRow]="rows()" let-row>`. */
@@ -31,103 +36,92 @@ export class TableRow<T> {
   }
 }
 
-/** Table with a search box, sorting by column header and pages. */
+/** Table with a search box, sorting by column header and pages. What is put inside stands left of the search box. */
 @Component({
   selector: "app-data-table",
-  imports: [LucideArrowUpDown, LucideChevronDown, LucideChevronUp, LucideSearch, NgTemplateOutlet],
-  host: { class: "block space-y-3" },
+  imports: [LucideArrowUpDown, LucideChevronDown, LucideChevronUp, LucideSearch, NgTemplateOutlet, Pages],
+  host: { class: "card block overflow-hidden" },
   template: `
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="relative">
-        <svg
-          lucideSearch
-          class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-        ></svg>
+    <div class="flex flex-wrap items-center gap-2 p-4">
+      <ng-content />
+      <label class="relative w-full sm:ml-auto sm:w-60">
+        <svg lucideSearch class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"></svg>
         <input
-          class="input h-9 w-[260px] pl-8"
+          class="input h-9 border-transparent bg-secondary pl-9"
           [placeholder]="searchPlaceholder()"
           [attr.aria-label]="searchPlaceholder()"
           (input)="search.set($any($event.target).value)"
         />
-      </div>
-      <div class="ml-auto text-xs text-muted-foreground" role="status">
-        {{ found().length }} result{{ found().length === 1 ? "" : "s" }}
-      </div>
+      </label>
     </div>
 
-    <div class="overflow-x-auto rounded-lg border">
+    <div class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead
-          class="border-b bg-secondary/30 text-left text-xs uppercase tracking-[0.18em] text-muted-foreground"
-        >
-          <tr>
+        <thead class="border-y bg-secondary/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+          <tr class="[&>th:first-child]:pl-4 [&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
+            @if (rowId()) {
+              <th class="w-10">
+                <input type="checkbox" class="check" aria-label="Select all on this page" [checked]="pageSelected()" (change)="selectPage()" />
+              </th>
+            }
             @for (column of columns(); track column.label) {
               @let direction = sort()?.column === column ? sort()!.direction : 0;
               <th
-                class="p-4 font-medium"
+                [class.text-right]="column.right"
+                [class.max-md:hidden]="column.wide"
                 [attr.aria-sort]="direction === 1 ? 'ascending' : direction === -1 ? 'descending' : null"
               >
                 @if (column.value) {
                   <button
                     type="button"
-                    class="inline-flex select-none items-center gap-1.5 font-medium uppercase tracking-[0.18em] hover:text-foreground"
+                    class="inline-flex select-none items-center gap-1.5 whitespace-nowrap font-medium uppercase tracking-wide hover:text-foreground"
                     (click)="toggleSort(column)"
                   >
                     {{ column.label }}
                     @if (direction === 1) {
-                      <svg lucideChevronUp class="h-3 w-3"></svg>
+                      <svg lucideChevronUp class="size-3"></svg>
                     } @else if (direction === -1) {
-                      <svg lucideChevronDown class="h-3 w-3"></svg>
+                      <svg lucideChevronDown class="size-3"></svg>
                     } @else {
-                      <svg lucideArrowUpDown class="h-3 w-3 opacity-40"></svg>
+                      <svg lucideArrowUpDown class="size-3 opacity-40"></svg>
                     }
                   </button>
                 } @else {
-                  {{ column.label }}
+                  <span [class.sr-only]="!column.label">{{ column.label || "Actions" }}</span>
                 }
               </th>
             }
           </tr>
         </thead>
-        <tbody>
+        <tbody class="stagger">
           @for (row of visible(); track row) {
-            <tr class="border-b last:border-b-0 hover:bg-secondary/40 [&>td]:p-4">
+            @let id = rowId()?.(row);
+            <tr
+              class="pick-row border-b last:border-0 [&>td:first-child]:pl-4 [&>td]:px-3 [&>td]:py-3"
+              [attr.aria-selected]="id ? picked().has(id) : null"
+            >
+              @if (id) {
+                <td>
+                  <input type="checkbox" class="check" [attr.aria-label]="'Select ' + searchBy()(row)" [checked]="picked().has(id)" (change)="pick([id], !picked().has(id))" />
+                </td>
+              }
               <ng-container [ngTemplateOutlet]="rows().template" [ngTemplateOutletContext]="{ $implicit: row }" />
             </tr>
           } @empty {
             <tr>
-              <td [attr.colspan]="columns().length" class="p-10 text-center text-muted-foreground">
-                {{ emptyText() }}
-              </td>
+              <td [attr.colspan]="columns().length + (rowId() ? 1 : 0)" class="p-10 text-center text-muted-foreground">{{ emptyText() }}</td>
             </tr>
           }
         </tbody>
       </table>
     </div>
 
-    @if (pages() > 1) {
-      <div class="flex items-center justify-between text-xs text-muted-foreground">
-        <span>Page {{ page() + 1 }} of {{ pages() }}</span>
-        <div class="space-x-2">
-          <button
-            type="button"
-            class="btn btn-outline btn-sm"
-            [disabled]="page() === 0"
-            (click)="page.set(page() - 1)"
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            class="btn btn-outline btn-sm"
-            [disabled]="page() + 1 >= pages()"
-            (click)="page.set(page() + 1)"
-          >
-            Next
-          </button>
-        </div>
-      </div>
-    }
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t p-4 text-xs text-muted-foreground">
+      <span role="status">{{ found().length }} result{{ found().length === 1 ? "" : "s" }}</span>
+      @if (pages() > 1) {
+        <app-pages [page]="page()" [total]="pages()" (go)="page.set($event)" />
+      }
+    </div>
   `,
 })
 export class DataTable<T> {
@@ -136,6 +130,9 @@ export class DataTable<T> {
   readonly searchBy = input.required<(row: T) => string>();
   readonly searchPlaceholder = input.required<string>();
   readonly emptyText = input.required<string>();
+  /** Gives the rows a checkbox. */
+  readonly rowId = input<(row: T) => string>();
+  readonly picked = model<ReadonlySet<string>>(new Set());
 
   protected readonly rows = contentChild.required<TableRow<T>>(TableRow);
   protected readonly search = signal("");
@@ -155,13 +152,32 @@ export class DataTable<T> {
     return [...this.found()].sort((a, b) => sort.direction * compare(value(a), value(b)));
   });
   protected readonly pages = computed(() => Math.ceil(this.found().length / PAGE_SIZE));
-  protected readonly page = linkedSignal(() => {
-    this.sorted();
-    return 0;
+  /** A new search or order starts at the first page. Loading the rows again keeps the page. */
+  protected readonly page = linkedSignal<{ search: string; sort: unknown; pages: number }, number>({
+    source: () => ({ search: this.search(), sort: this.sort(), pages: this.pages() }),
+    computation: (now, before) =>
+      before?.source.search === now.search && before.source.sort === now.sort
+        ? Math.min(before.value, Math.max(0, now.pages - 1))
+        : 0,
   });
   protected readonly visible = computed(() =>
     this.sorted().slice(this.page() * PAGE_SIZE, (this.page() + 1) * PAGE_SIZE),
   );
+
+  protected readonly pageSelected = computed(() => this.visible().every((row) => this.picked().has(this.rowId()!(row))));
+
+  protected selectPage() {
+    this.pick(this.visible().map(this.rowId()!), !this.pageSelected());
+  }
+
+  protected pick(ids: string[], on: boolean) {
+    const picked = new Set(this.picked());
+    for (const id of ids) {
+      if (on) picked.add(id);
+      else picked.delete(id);
+    }
+    this.picked.set(picked);
+  }
 
   /** First click sorts text from A to Z and numbers from high to low, the next one turns it round, the third stops. */
   protected toggleSort(column: Column<T>) {

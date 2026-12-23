@@ -2,63 +2,58 @@ import { Component, computed, inject } from "@angular/core";
 import { LucideBell, LucideCheck } from "@lucide/angular";
 import { QueryClient, injectMutation, injectQuery } from "@tanstack/angular-query";
 import { listMyNotifications, markRead, unreadCount } from "@/api/notifications";
-import { Spinner } from "@/components/spinner";
+import { PageSpinner } from "@/components/spinner";
+import { seo } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
 @Component({
   selector: "app-notifications",
-  imports: [LucideBell, LucideCheck, Spinner],
+  imports: [LucideBell, LucideCheck, PageSpinner],
   template: `
-    <div class="container py-12">
-      <header class="mb-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Account</p>
-          <h1 class="mt-2 font-display text-4xl font-semibold tracking-tight">Notifications</h1>
-        </div>
-        @if (unread.data()) {
-          <div class="badge badge-accent">{{ unread.data() }} unread</div>
-        }
-      </header>
-
-      @if (result.isLoading()) {
-        <app-spinner label="Loading…" />
-      } @else if (notifications().length === 0) {
-        <div class="card p-10 text-center">
-          <svg lucideBell class="mx-auto h-8 w-8 text-muted-foreground"></svg>
-          <p class="mt-4 font-display text-lg">All caught up.</p>
-        </div>
-      } @else {
-        <ul class="space-y-3">
-          @for (n of notifications(); track n.id) {
-            @let read = n.status === "READ";
-            <li class="card flex items-start gap-3 p-4">
-              <div
-                class="mt-1 grid h-8 w-8 place-items-center rounded-full"
-                [class]="read ? 'bg-secondary' : 'bg-accent/15 text-accent'"
-              >
-                <svg lucideBell class="h-4 w-4"></svg>
-              </div>
-              <div class="flex-1">
-                <div class="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 class="font-display text-base font-semibold tracking-tight">{{ n.subject }}</h3>
-                  <span class="text-xs text-muted-foreground">{{ formatDate(n.createdAt) }}</span>
-                </div>
-                <p class="mt-1 whitespace-pre-line text-sm text-muted-foreground">{{ n.body }}</p>
-                <div class="mt-2 flex items-center gap-2">
-                  <div class="badge badge-outline">{{ n.category }}</div>
-                  <div class="badge" [class]="read ? 'badge-secondary' : 'badge-info'">{{ n.status }}</div>
-                </div>
-              </div>
-              @if (!read) {
-                <button type="button" class="btn btn-ghost btn-sm" (click)="markRead.mutate(n.id)">
-                  <svg lucideCheck></svg> Mark read
-                </button>
-              }
-            </li>
-          }
-        </ul>
+    <h1 class="text-3xl font-semibold">
+      Notifications
+      @if (unread.data()) {
+        <span class="text-sm font-normal tracking-normal text-muted-foreground">{{ unread.data() }} unread</span>
       }
-    </div>
+    </h1>
+    @if (result.isLoading()) {
+      <app-page-spinner />
+    } @else {
+      <ul class="stagger mt-6 divide-y border-y">
+        @for (n of notifications(); track n.id) {
+          @let read = n.status === "READ";
+          <li class="flex items-start gap-4 py-5">
+            <span
+              class="grid size-10 shrink-0 place-items-center rounded-full"
+              [class]="read ? 'bg-secondary text-muted-foreground' : 'bg-accent text-accent-foreground'"
+            >
+              <svg lucideBell class="size-4"></svg>
+            </span>
+            <div class="min-w-0 flex-1">
+              <h2 class="text-base font-medium tracking-normal">{{ n.subject }}</h2>
+              <p class="mt-1 whitespace-pre-line break-words text-sm text-muted-foreground">{{ n.body }}</p>
+              <p class="mt-2 text-xs text-muted-foreground">{{ formatDate(n.createdAt) }}</p>
+            </div>
+            @if (!read) {
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                [attr.aria-label]="'Mark as read: ' + n.subject"
+                (click)="markRead.mutate(n.id)"
+              >
+                <svg lucideCheck></svg> <span class="hidden sm:inline">Mark read</span>
+              </button>
+            }
+          </li>
+        } @empty {
+          <li class="p-10 text-center">
+            <svg lucideBell class="mx-auto size-6 text-muted-foreground"></svg>
+            <p class="mt-3 font-medium">Nothing new</p>
+            <p class="mt-1 text-sm text-muted-foreground">Order updates show up here.</p>
+          </li>
+        }
+      </ul>
+    }
   `,
 })
 export class NotificationsPage {
@@ -71,6 +66,10 @@ export class NotificationsPage {
   }));
   protected readonly notifications = computed(() => this.result.data()?.content ?? []);
   protected readonly unread = injectQuery(() => ({ queryKey: ["notifications-unread"], queryFn: unreadCount }));
+
+  constructor() {
+    seo({ title: "Notifications", noindex: true });
+  }
 
   protected readonly markRead = injectMutation(() => ({
     mutationFn: markRead,

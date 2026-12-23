@@ -1,4 +1,4 @@
-import { Component } from "@angular/core";
+import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { screen } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
@@ -14,7 +14,7 @@ interface Item {
   imports: [DataTable, TableRow],
   template: `
     <app-data-table [columns]="columns" [searchBy]="name" searchPlaceholder="Search" emptyText="Nothing found">
-      <ng-template [appRow]="items" let-item>
+      <ng-template [appRow]="items()" let-item>
         <td>{{ item.name }}</td>
       </ng-template>
     </app-data-table>
@@ -22,7 +22,7 @@ interface Item {
 })
 class Page {
   // Item 1 to Item 25. The price goes down while the number goes up.
-  items: Item[] = Array.from({ length: 25 }, (_, i) => ({ name: `Item ${i + 1}`, price: 100 - i }));
+  items = signal<Item[]>(Array.from({ length: 25 }, (_, i) => ({ name: `Item ${i + 1}`, price: 100 - i })));
   name = (item: Item) => item.name;
   columns: Column<Item>[] = [
     { label: "Name", value: this.name },
@@ -33,11 +33,16 @@ class Page {
 const names = () => screen.getAllByRole("cell").map((cell) => cell.textContent.trim());
 
 it("searches, sorts and shows 20 rows a page", async () => {
-  await TestBed.createComponent(Page).whenStable();
+  const page = TestBed.createComponent(Page);
+  await page.whenStable();
   expect(names()).toHaveLength(20);
 
-  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  await userEvent.click(screen.getByRole("button", { name: "Next page" }));
   expect(names()).toEqual(["Item 21", "Item 22", "Item 23", "Item 24", "Item 25"]);
+  // Loading the rows again, after a change to one of them, stays on the page.
+  page.componentInstance.items.update((items) => [...items]);
+  await page.whenStable();
+  expect(names()[0]).toBe("Item 21");
 
   const price = screen.getByRole("button", { name: "Price" });
   await userEvent.click(price);

@@ -17,7 +17,7 @@ import { Spinner } from "@/components/spinner";
     >
       @if (about()) {
         <div class="space-y-1.5">
-          <h2 class="font-display text-lg font-semibold leading-none tracking-tight">{{ heading() }}</h2>
+          <h2 class="pr-6 text-lg font-semibold">{{ heading() }}</h2>
           <p class="text-sm text-muted-foreground">{{ about() }}</p>
         </div>
         <app-field class="py-2" [label]="label()">
@@ -30,7 +30,7 @@ import { Spinner } from "@/components/spinner";
           ></textarea>
         </app-field>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn btn-ghost" [disabled]="saving()" (click)="closed.emit()">Cancel</button>
+          <button type="button" class="btn btn-outline" [disabled]="saving()" (click)="closed.emit()">Cancel</button>
           <button
             type="button"
             class="btn btn-destructive"
