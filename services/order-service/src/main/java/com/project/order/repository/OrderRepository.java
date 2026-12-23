@@ -32,6 +32,12 @@ public interface OrderRepository extends JpaRepository<Order, String> {
           + "AND o.sagaState.nextAttemptAt <= :now")
   List<Order> findOrdersWithRecoverableSaga(LocalDateTime now);
 
+  /** Orders that wait for a payment and whose checkout is finished. */
+  @Query(
+      "SELECT o.id FROM Order o WHERE o.status = PENDING AND o.createdAt < :before "
+          + "AND o.sagaState.workflow = CHECKOUT AND o.sagaState.stage = COMPLETED")
+  List<String> findUnpaidOrderIds(LocalDateTime before);
+
   /** Units sold per product and day. Unpaid, cancelled and refunded orders do not count. */
   @Query(
       "SELECT i.productId AS productId, CAST(o.createdAt AS LocalDate) AS day, "

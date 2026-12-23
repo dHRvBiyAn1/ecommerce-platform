@@ -17,8 +17,8 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 /**
- * Order-owned coupon lifecycle ledger. A row starts reserved and reaches one terminal state:
- * committed after checkout succeeds, or released on failure.
+ * Order-owned coupon lifecycle ledger. A row starts reserved. It is committed after the payment,
+ * and released when the checkout fails or the order is cancelled.
  */
 @Entity
 @Table(name = "coupon_redemptions")

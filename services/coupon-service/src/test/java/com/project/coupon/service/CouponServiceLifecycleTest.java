@@ -194,24 +194,21 @@ class CouponServiceLifecycleTest {
   }
 
   @Test
-  void committedRedemptionCannotBeReleasedAndDoesNotMutateCouponOrRedemption() {
+  void aUsedCouponCanBeUsedAgainAfterItsOrderIsCancelled() {
     CouponRedemption committed = reservation("order-committed", RedemptionStatus.COMMITTED);
     coupon.setReservedCount(3);
     coupon.setUsageCount(2);
     when(redemptionRepository.findByOrderIdForUpdate("order-committed"))
         .thenReturn(Optional.of(committed));
+    when(couponRepository.findByIdForUpdate(any())).thenReturn(Optional.of(coupon));
+    when(redemptionRepository.save(any())).thenAnswer(call -> call.getArgument(0));
 
-    assertThatThrownBy(
-            () -> service.release(transitionRequest("SAVE10", userId, "order-committed")))
-        .isInstanceOf(CouponReservationConflictException.class);
+    service.release(transitionRequest("SAVE10", userId, "order-committed"));
+    service.release(transitionRequest("SAVE10", userId, "order-committed"));
 
-    assertThat(committed.getStatus()).isEqualTo(RedemptionStatus.COMMITTED);
-    assertThat(committed.getReleasedAt()).isNull();
+    assertThat(committed.getStatus()).isEqualTo(RedemptionStatus.RELEASED);
     assertThat(coupon.getReservedCount()).isEqualTo(3);
-    assertThat(coupon.getUsageCount()).isEqualTo(2);
-    verify(couponRepository, never()).findByIdForUpdate(any());
-    verify(couponRepository, never()).save(any());
-    verify(redemptionRepository, never()).save(any());
+    assertThat(coupon.getUsageCount()).isEqualTo(1);
   }
 
   @Test

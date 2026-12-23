@@ -9,11 +9,13 @@ import com.stripe.model.Refund;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.RefundCreateParams;
+import com.stripe.param.RefundListParams;
 import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -31,6 +33,9 @@ import org.springframework.stereotype.Component;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression(
     "!'${stripe.secret-key:}'.isEmpty()")
 public class StripeGateway implements PaymentGateway {
+
+  /** A payment that is still processing can succeed. It is refunded when that happens. */
+  private static final Set<String> FINISHED = Set.of("succeeded", "canceled", "processing");
 
   @Value("${stripe.secret-key}")
   private String secretKey;
@@ -72,6 +77,18 @@ public class StripeGateway implements PaymentGateway {
   }
 
   @Override
+  public void cancelIntent(Payment payment) {
+    // Payments from the sandbox gateway do not exist at Stripe.
+    if (!payment.getTransactionId().startsWith("pi_")) return;
+    try {
+      PaymentIntent intent = PaymentIntent.retrieve(payment.getTransactionId());
+      if (!FINISHED.contains(intent.getStatus())) intent.cancel();
+    } catch (StripeException e) {
+      throw new PaymentException("Stripe cancel failed: " + e.getMessage());
+    }
+  }
+
+  @Override
   public boolean confirm(Payment payment) {
     // Confirmation happens client-side via Stripe.js → final status arrives by webhook.
     // We treat this server call as a no-op success.
@@ -87,11 +104,23 @@ public class StripeGateway implements PaymentGateway {
   public void refund(Payment payment, BigDecimal amount, String reason, String idempotencyKey) {
     long minorUnits = toMinorUnits(amount, payment.getCurrency());
     try {
+      // Stripe forgets idempotency keys after a day, so a late retry looks for its refund first.
+      boolean done =
+          Refund.list(
+                  RefundListParams.builder()
+                      .setPaymentIntent(payment.getTransactionId())
+                      .setLimit(100L)
+                      .build())
+              .getData()
+              .stream()
+              .anyMatch(refund -> idempotencyKey.equals(refund.getMetadata().get("operation")));
+      if (done) return;
       RefundCreateParams params =
           RefundCreateParams.builder()
               .setPaymentIntent(payment.getTransactionId())
               .setAmount(minorUnits)
               .setReason(mapReason(reason))
+              .putMetadata("operation", idempotencyKey)
               .build();
       RequestOptions opts =
           RequestOptions.builder()

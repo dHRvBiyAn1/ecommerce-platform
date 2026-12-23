@@ -38,7 +38,7 @@ it("filters the orders and offers to cancel only those that were not sent", asyn
   expect(screen.queryByText("ORD-1")).toBeNull();
 });
 
-it("asks before it cancels, says that a refund is not automatic and shows the new state", async () => {
+it("asks before it cancels, promises the refund and shows the new state", async () => {
   let current = order;
   server.use(
     http.get("*/api/v1/orders/order-1", () => HttpResponse.json({ data: current })),
@@ -50,10 +50,10 @@ it("asks before it cancels, says that a refund is not automatic and shows the ne
   await open("/orders/order-1", [{ path: "orders/:id", component: OrderDetailPage }]);
 
   await userEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
-  expect(screen.getByRole("dialog")).toHaveTextContent("You paid ₹167. The refund is not automatic");
+  expect(screen.getByRole("dialog")).toHaveTextContent("You get back the ₹167 you paid");
   expect(current.status).toBe("CONFIRMED");
   await userEvent.click(button("Yes, cancel"));
 
-  expect(await screen.findByText(/Your payment was not refunded yet/)).toBeInTheDocument();
+  expect(await screen.findByText(/We are sending your money back/)).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull());
 });

@@ -23,6 +23,9 @@ public interface PaymentGateway {
     return false;
   }
 
+  /** Makes sure that an unpaid intent cannot be paid any more. Does nothing if it was paid. */
+  default void cancelIntent(Payment payment) {}
+
   /** Capture / confirm. Returns true on success. */
   boolean confirm(Payment payment);
 

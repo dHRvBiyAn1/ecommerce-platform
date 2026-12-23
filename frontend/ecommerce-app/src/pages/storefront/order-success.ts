@@ -1,9 +1,10 @@
-import { Component, computed, effect, input } from "@angular/core";
+import { Component, DestroyRef, computed, effect, inject, input, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { LucideCheck, LucideLoaderCircle, LucideX } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { getOrder } from "@/api/orders";
 import { getPayment } from "@/api/payments";
+import { CancelOrder } from "@/components/cancel-order";
 import { OrderProgress } from "@/components/order-progress";
 import { OrderReceipt } from "@/components/order-receipt";
 import { PageSpinner } from "@/components/spinner";
@@ -13,7 +14,7 @@ import { cart } from "@/stores/cart";
 
 @Component({
   selector: "app-order-success",
-  imports: [LucideCheck, LucideLoaderCircle, LucideX, OrderProgress, OrderReceipt, PageSpinner, RouterLink],
+  imports: [CancelOrder, LucideCheck, LucideLoaderCircle, LucideX, OrderProgress, OrderReceipt, PageSpinner, RouterLink],
   template: `
     @if (order.data(); as o) {
       <div class="container max-w-3xl py-12 md:py-16">
@@ -39,6 +40,12 @@ import { cart } from "@/stores/cart";
               </span>
               <h1 class="mt-6 text-3xl font-semibold md:text-4xl">We are checking your payment.</h1>
               <p class="mt-3 text-muted-foreground">This page updates by itself. You can also close it.</p>
+              @if (slow()) {
+                <p class="mt-3 text-muted-foreground">
+                  Did you not finish the payment? Cancel this order to try again. Your cart stays as it is.
+                </p>
+                <div class="mt-4"><app-cancel-order [order]="o" /></div>
+              }
             }
           }
           <p class="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm">
@@ -98,11 +105,16 @@ export class OrderSuccessPage {
 
   protected readonly state = computed(() => {
     const status: string | undefined = this.paymentStatus();
-    if (status === "COMPLETED") return "paid";
-    return status === "FAILED" || this.order.data()?.status === "CANCELLED" ? "failed" : "waiting";
+    if (status === "FAILED" || this.order.data()?.status === "CANCELLED") return "failed";
+    return status === "COMPLETED" ? "paid" : "waiting";
   });
 
+  /** A paid order is confirmed within seconds. After a reload the payment may never have been made. */
+  protected readonly slow = signal(false);
+
   constructor() {
+    const timer = setTimeout(() => this.slow.set(true), 15_000);
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
     seo({ title: "Your order", noindex: true });
     effect(() => {
       const state = this.state();

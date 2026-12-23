@@ -135,6 +135,20 @@ class InventoryPostgresIntegrationTest {
   }
 
   @Test
+  void releaseReturnsSoldUnitsOnceWhenAPaidOrderIsCancelled() throws Exception {
+    create("product-1", 10);
+    service.reserveStock("product-1", 4, "order-1");
+    service.commitStock("product-1", 4, "order-1");
+    assertStock("product-1", 6, 0);
+
+    assertThatThrownBy(() -> service.releaseStock("product-1", 3, "order-1"))
+        .hasMessageContaining("does not match");
+    runTogether(repeat(() -> service.releaseStock("product-1", 4, "order-1")));
+
+    assertStock("product-1", 10, 0);
+  }
+
+  @Test
   void aReserveCallThatArrivesAfterItsReleaseIsRejected() {
     create("product-1", 10);
 

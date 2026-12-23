@@ -267,6 +267,70 @@ class OrderPostgresIntegrationTest {
   }
 
   @Test
+  void onlyUnpaidOrdersAreCancelledAfterThirtyMinutes() {
+    String old = checkout("checkout-old", "product-1").getId();
+    String paid = checkout("checkout-paid", "product-1").getId();
+    service.onPaymentResult(paid, "payment-1", PaymentStatus.COMPLETED);
+    jdbc.update("UPDATE orders SET created_at = created_at - INTERVAL '31 minutes'");
+    String recent = checkout("checkout-new", "product-1").getId();
+
+    service.cancelUnpaidOrders();
+    service.cancelUnpaidOrders();
+
+    Order expired = orders.findById(old).orElseThrow();
+    assertThat(expired.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    assertThat(expired.getOutboxEvents())
+        .extracting(OutboxEvent::getEventType)
+        .containsExactly("CREATED", "CANCELLED");
+    verify(inventory).release("product-1", new StockReservationRequest(1, old));
+    assertThat(orders.findById(paid).orElseThrow().getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+    assertThat(orders.findById(recent).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
+  }
+
+  @Test
+  void aCancelledPaidOrderGivesItsStockBackLaterWhenInventoryIsDown() {
+    String id = checkout("checkout-c", "product-1").getId();
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+    when(inventory.release(any(), any()))
+        .thenThrow(new IllegalStateException("inventory is down"))
+        .thenReturn(null);
+
+    service.cancelOrder(id, userId, false);
+    service.cancelOrder(id, userId, false);
+    jdbc.update("UPDATE orders SET saga_next_attempt_at = TIMESTAMP '2000-01-01 00:00:00'");
+    service.recoverOrders();
+    service.onPaymentResult(id, "payment-1", PaymentStatus.REFUNDED);
+
+    verify(inventory, times(2)).release("product-1", new StockReservationRequest(1, id));
+    Order saved = orders.findById(id).orElseThrow();
+    assertThat(saved.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    assertThat(saved.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(saved.getSagaState().getStage()).isEqualTo(SagaState.Stage.COMPLETED);
+    assertThat(saved.getOutboxEvents())
+        .extracting(OutboxEvent::getEventType)
+        .containsExactly("CREATED", "PAYMENT_COMPLETED", "CANCELLED");
+  }
+
+  @Test
+  void aPaymentForACancelledOrderAsksForItsRefundOnce() {
+    String id = checkout("checkout-late", "product-1").getId();
+    service.cancelOrder(id, userId, false);
+    service.onPaymentResult(id, "payment-1", PaymentStatus.FAILED); // the payment was cancelled
+
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+    service.onPaymentResult(id, "payment-1", PaymentStatus.REFUNDED);
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED); // Kafka sends it again
+
+    Order saved = orders.findById(id).orElseThrow();
+    assertThat(saved.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    assertThat(saved.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(saved.getOutboxEvents())
+        .extracting(OutboxEvent::getEventType)
+        .containsExactly("CREATED", "CANCELLED", "CANCELLED");
+    verify(inventory, never()).commit(any(), any());
+  }
+
+  @Test
   void theRelaySendsEventsOnceAndInOrder() {
     when(publisher.publish(any())).thenReturn(CompletableFuture.completedFuture(null));
     String id = checkout("checkout-7", "product-1").getId();
