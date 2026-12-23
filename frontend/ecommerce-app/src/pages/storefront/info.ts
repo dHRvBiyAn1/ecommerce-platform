@@ -22,7 +22,7 @@ export const INFO: Record<string, Info> = {
     intro: "Short answers to common questions.",
     parts: [
       ["Where is my order?", "Sign in and open Track order. Every order shows its state: confirmed, processing, shipped or delivered."],
-      ["Can I cancel an order?", "Yes, until it is shipped. Open the order and press Cancel order. If you paid already, our team has to start the refund."],
+      ["Can I cancel an order?", "Yes, until it is shipped. Open the order and press Cancel order. If you paid already, you get your money back automatically, usually in 5 to 10 working days."],
       ["What does delivery cost?", `${COST} per order. Orders from ${FREE} are delivered free.`],
       ["How can I pay?", "By Visa, Mastercard or American Express card. The payment is handled by Stripe. We never see your card number."],
       ["My card was declined. What now?", "Nothing is lost. Your cart stays as it is, so you can try again or use another card."],

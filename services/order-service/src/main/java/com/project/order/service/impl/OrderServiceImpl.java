@@ -41,6 +41,7 @@ import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,6 +61,7 @@ public class OrderServiceImpl implements OrderService {
 
   private static final int MAX_OPTIMISTIC_ATTEMPTS = 3;
   private static final Duration OPERATION_LEASE = Duration.ofSeconds(30);
+  private static final Duration PAYMENT_WINDOW = Duration.ofMinutes(30);
 
   private final OrderRepository orderRepository;
   private final ProductClient productClient;
@@ -402,6 +404,9 @@ public class OrderServiceImpl implements OrderService {
             case CHECKOUT_FAILURE -> {
               // Nobody was told about this order, so there is nothing to announce.
             }
+            case CANCELLATION -> {
+              // Announced when it was cancelled. This only gave back the stock and the coupon.
+            }
             case PAYMENT_COMPLETION -> {
               order.setPaymentId(saga.getPaymentId());
               order.setPaymentStatus(PaymentStatus.COMPLETED);
@@ -568,15 +573,50 @@ public class OrderServiceImpl implements OrderService {
     };
   }
 
-  public void cancelOrderInternal(String orderId) {
-    Order order = orderRepository.findById(orderId).orElse(null);
-    if (order != null) {
-      order.setStatus(OrderStatus.CANCELLED);
-      order.setCancelledAt(LocalDateTime.now());
-      order.setUpdatedAt(LocalDateTime.now());
-      saveOutboxEvent(order, "CANCELLED");
-      orderRepository.save(order);
+  /**
+   * Cancels at once. The saga then gives stock and coupon back, and the event makes payment-service
+   * give the money back.
+   */
+  private Order cancel(String orderId, Predicate<Order> wanted) {
+    Order cancelled =
+        updateOrderWithRetry(
+            orderId,
+            order -> {
+              if (!wanted.test(order)) return;
+              order.setStatus(OrderStatus.CANCELLED);
+              order.setCancelledAt(LocalDateTime.now());
+              order.setUpdatedAt(LocalDateTime.now());
+              order.setSagaState(paymentSaga(order, null, SagaState.Workflow.CANCELLATION));
+              saveOutboxEvent(order, "CANCELLED");
+            });
+    try {
+      return executeSaga(orderId, false);
+    } catch (RuntimeException exception) {
+      log.warn("Release deferred for cancelled order {}", orderId, exception);
+      return cancelled;
     }
+  }
+
+  @Scheduled(fixedDelayString = "${order.unpaid.check-delay-ms:60000}")
+  public void cancelUnpaidOrders() {
+    for (String orderId :
+        orderRepository.findUnpaidOrderIds(LocalDateTime.now().minus(PAYMENT_WINDOW))) {
+      try {
+        cancel(orderId, OrderServiceImpl::isUnpaid);
+        log.info("Cancelled order {} because it was not paid in time", orderId);
+      } catch (RuntimeException exception) {
+        log.warn("Could not cancel unpaid order {}", orderId, exception);
+      }
+    }
+  }
+
+  /** False as soon as a payment result is being applied. */
+  private static boolean isUnpaid(Order order) {
+    SagaState saga = order.getSagaState();
+    return order.getStatus() == OrderStatus.PENDING
+        && saga != null
+        && saga.getWorkflow() == SagaState.Workflow.CHECKOUT
+        && saga.getStage() == SagaState.Stage.COMPLETED;
   }
 
   @Override
@@ -691,34 +731,20 @@ public class OrderServiceImpl implements OrderService {
 
   @Override
   public OrderResponse cancelOrder(String orderId, UUID userId, boolean isAdmin) {
-    Order order =
-        orderRepository
-            .findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
-    if (!isAdmin && !order.getUserId().equals(userId)) {
-      throw new ForbiddenOperationException("Not your order");
-    }
-    if (order.getStatus() == OrderStatus.SHIPPED || order.getStatus() == OrderStatus.DELIVERED) {
-      throw new OrderValidationException("Cannot cancel a shipped or delivered order");
-    }
-
-    // Compensation: release any reserved stock (Feign HTTP I/O - OUTSIDE TRANSACTION)
-    for (OrderItem item : order.getItems()) {
-      try {
-        inventoryClient.release(
-            item.getProductId(), new StockReservationRequest(item.getQuantity(), orderId));
-      } catch (Exception e) {
-        log.error(
-            "Stock release on cancel failed for {} qty {}",
-            item.getProductId(),
-            item.getQuantity(),
-            e);
-      }
-    }
-    releaseCoupon(order);
-
-    cancelOrderInternal(orderId);
-    return orderMapper.toResponse(orderRepository.findById(orderId).orElse(order));
+    return orderMapper.toResponse(
+        cancel(
+            orderId,
+            order -> {
+              if (!isAdmin && !order.getUserId().equals(userId)) {
+                throw new ForbiddenOperationException("Not your order");
+              }
+              if (order.getStatus() == OrderStatus.SHIPPED
+                  || order.getStatus() == OrderStatus.DELIVERED) {
+                throw new OrderValidationException("Cannot cancel a shipped or delivered order");
+              }
+              return order.getStatus() != OrderStatus.CANCELLED
+                  && order.getStatus() != OrderStatus.REFUNDED;
+            }));
   }
 
   @Override
@@ -757,6 +783,10 @@ public class OrderServiceImpl implements OrderService {
     updateOrderWithRetry(
         orderId,
         order -> {
+          if (order.getStatus() == OrderStatus.CANCELLED) {
+            recordPaymentAfterCancel(order, paymentId, workflow);
+            return;
+          }
           SagaState current = order.getSagaState();
           if (current != null
               && current.getWorkflow() == workflow
@@ -773,6 +803,20 @@ public class OrderServiceImpl implements OrderService {
     }
   }
 
+  /** A payment can still arrive for a cancelled order. Announcing the cancel again refunds it. */
+  private void recordPaymentAfterCancel(
+      Order order, String paymentId, SagaState.Workflow workflow) {
+    boolean paid = workflow == SagaState.Workflow.PAYMENT_COMPLETION;
+    if (order.getPaymentStatus() != PaymentStatus.PENDING
+        && !(paid && order.getPaymentStatus() == PaymentStatus.FAILED)) {
+      return;
+    }
+    order.setPaymentId(paymentId);
+    order.setPaymentStatus(paid ? PaymentStatus.COMPLETED : PaymentStatus.FAILED);
+    order.setUpdatedAt(LocalDateTime.now());
+    if (paid) saveOutboxEvent(order, "CANCELLED");
+  }
+
   public void onPaymentRefundedInternal(
       String orderId, String paymentId, PaymentStatus paymentStatus) {
     if (orderRepository.findById(orderId).isPresent()) {
@@ -782,7 +826,10 @@ public class OrderServiceImpl implements OrderService {
             order.setPaymentId(paymentId);
             order.setPaymentStatus(paymentStatus);
             order.setUpdatedAt(LocalDateTime.now());
-            saveOutboxEvent(order, "STATUS_CHANGED");
+            // The customer already knows that the order is cancelled.
+            if (order.getStatus() != OrderStatus.CANCELLED) {
+              saveOutboxEvent(order, "STATUS_CHANGED");
+            }
           });
     }
   }
@@ -806,17 +853,6 @@ public class OrderServiceImpl implements OrderService {
 
   private CouponTransitionRequest couponTransition(Order order) {
     return new CouponTransitionRequest(order.getCouponCode(), order.getUserId(), order.getId());
-  }
-
-  private void releaseCoupon(Order order) {
-    if (!hasCoupon(order)) {
-      return;
-    }
-    try {
-      couponClient.release(couponTransition(order));
-    } catch (Exception exception) {
-      log.error("Coupon release failed for order {}", order.getId(), exception);
-    }
   }
 
   private String generateOrderNumber() {

@@ -163,10 +163,16 @@ export class CheckoutPage {
       // After a change to the cart or the address, the old order must not be paid.
       const request = JSON.stringify(wanted);
       const last = cart.pendingAttempt();
-      const attempt = last?.request === request ? last : { ...createPendingAttempt(), request };
+      let attempt = last?.request === request ? last : { ...createPendingAttempt(), request };
       cart.setPendingAttempt(attempt);
 
-      const order = await createOrder(wanted, attempt.idempotencyKey);
+      let order = await createOrder(wanted, attempt.idempotencyKey);
+      if (order.status === "CANCELLED") {
+        // It was not paid in time, so this is a new order.
+        attempt = { ...createPendingAttempt(), request };
+        cart.setPendingAttempt(attempt);
+        order = await createOrder(wanted, attempt.idempotencyKey);
+      }
       const initiated = await createPayment(
         {
           orderId: order.id,

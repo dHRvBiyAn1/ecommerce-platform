@@ -18,8 +18,8 @@ import { formatMoney } from "@/lib/utils";
         <p class="text-sm text-muted-foreground">
           You cannot undo this.
           @if (order().paymentStatus === "COMPLETED") {
-            You paid {{ formatMoney(order().totalAmount, order().currency) }}. The refund is not automatic: our team has to
-            start it.
+            You get back the {{ formatMoney(order().totalAmount, order().currency) }} you paid, usually in 5 to 10 working
+            days.
           }
         </p>
         <div class="flex justify-end gap-2">

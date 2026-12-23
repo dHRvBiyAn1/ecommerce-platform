@@ -33,7 +33,11 @@ import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
         <section class="card p-6" aria-label="Progress">
           <app-order-progress [order]="o" />
           @if (o.status === "CANCELLED" && o.paymentStatus === "COMPLETED") {
-            <p class="mt-4 text-sm text-muted-foreground">Your payment was not refunded yet. Our team has to start the refund.</p>
+            <p class="mt-4 text-sm text-muted-foreground">We are sending your money back.</p>
+          } @else if (o.status === "CANCELLED" && o.paymentStatus === "REFUNDED") {
+            <p class="mt-4 text-sm text-muted-foreground">
+              We sent your money back. It usually arrives in 5 to 10 working days.
+            </p>
           }
         </section>
         <div class="grid gap-5 xl:grid-cols-[1fr_18rem]">

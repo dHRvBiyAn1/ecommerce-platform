@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.project.common.event.PaymentEvent;
@@ -409,6 +410,123 @@ class PaymentDurabilityTest {
     service.cancelPaymentByOrderId("order-1");
     assertThat(persistence.outbox).hasSize(1);
     assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+  }
+
+  @Test
+  void aCancelledOrderCancelsItsOpenPaymentAtTheProvider() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment pending = pendingPayment(userId);
+    pending.setTransactionId("pi-1");
+    persistence.persist(pending);
+    PaymentGateway gateway = gateway();
+    org.mockito.Mockito.doThrow(new PaymentException("Stripe is down"))
+        .doNothing()
+        .when(gateway)
+        .cancelIntent(any());
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    assertThatThrownBy(() -> service.cancelPaymentByOrderId("order-1"))
+        .isInstanceOf(PaymentException.class);
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.PENDING);
+
+    service.recoverCancelsAndRefunds();
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+    assertThat(persistence.outbox)
+        .extracting(PaymentOutboxEvent::getEventType)
+        .containsExactly("CANCELLED");
+  }
+
+  @Test
+  void aPaidOrderIsRefundedOnceWhenItIsCancelled() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    persistence.persist(completedPayment(userId));
+    PaymentGateway gateway = gateway();
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    service.cancelPaymentByOrderId("order-1");
+    service.cancelPaymentByOrderId("order-1");
+    service.recoverCancelsAndRefunds();
+
+    verify(gateway, org.mockito.Mockito.times(1))
+        .refund(any(), org.mockito.ArgumentMatchers.eq(new BigDecimal("100.00")), any(), any());
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(persistence.outbox)
+        .extracting(PaymentOutboxEvent::getEventType)
+        .containsExactly("REFUNDED");
+    assertThat(persistence.operations).allMatch(o -> "COMPLETED".equals(o.getStatus()));
+  }
+
+  @Test
+  void aCancelAfterAPartRefundReturnsOnlyTheRest() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    persistence.persist(completedPayment(userId));
+    PaymentGateway gateway = gateway();
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+    service.refundPayment("payment-1", "damaged", new BigDecimal("30.00"), "part-1");
+
+    service.cancelPaymentByOrderId("order-1");
+
+    verify(gateway)
+        .refund(any(), org.mockito.ArgumentMatchers.eq(new BigDecimal("70.00")), any(), any());
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+  }
+
+  @Test
+  void anInterruptedRefundIsFinishedLaterWithTheSameKey() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    persistence.persist(completedPayment(userId));
+    List<String> keys = new ArrayList<>();
+    PaymentGateway gateway = gateway();
+    doAnswer(
+            invocation -> {
+              keys.add(invocation.getArgument(3));
+              if (keys.size() < 3) throw new IllegalStateException("timeout after request");
+              return null;
+            })
+        .when(gateway)
+        .refund(any(), any(), any(), any());
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    assertThatThrownBy(() -> service.cancelPaymentByOrderId("order-1"))
+        .isInstanceOf(IllegalStateException.class);
+    service.recoverCancelsAndRefunds(); // fails again
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.COMPLETED);
+    service.recoverCancelsAndRefunds();
+    service.recoverCancelsAndRefunds();
+
+    assertThat(keys).hasSize(3).containsOnly(keys.get(0));
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(persistence.operations).allMatch(o -> "COMPLETED".equals(o.getStatus()));
+    assertThat(persistence.outbox).hasSize(1);
+  }
+
+  @Test
+  void aPaymentThatArrivesAfterTheCancelIsAcceptedAndThenRefunded() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment pending = pendingPayment(userId);
+    pending.setTransactionId("pi-1");
+    persistence.persist(pending);
+    PaymentGateway gateway = gateway();
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+    service.cancelPaymentByOrderId("order-1");
+
+    service.handleStripeWebhook(
+        "evt-late",
+        "payment_intent.succeeded",
+        "PAY-1",
+        new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null),
+        10000,
+        "usd");
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.COMPLETED);
+    service.cancelPaymentByOrderId("order-1"); // the order answers with a second cancel
+
+    verify(gateway).refund(any(), any(), any(), any());
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
   }
 
   @Test
@@ -1065,6 +1183,17 @@ class PaymentDurabilityTest {
           .thenAnswer(invocation -> insertOperation(invocation.getArgument(0)));
       when(operationRepository.save(any(PaymentOperation.class)))
           .thenAnswer(invocation -> saveOperation(invocation.getArgument(0)));
+      when(operationRepository.findUnfinishedCancelsAndRefunds(any()))
+          .thenAnswer(
+              invocation -> {
+                synchronized (this) {
+                  return operations.stream()
+                      .filter(o -> List.of("CANCEL", "REFUND").contains(o.getOperation()))
+                      .filter(o -> !List.of("COMPLETED", "BLOCKED").contains(o.getStatus()))
+                      .map(o -> copy(o, PaymentOperation.class))
+                      .toList();
+                }
+              });
       when(receiptRepository.saveAndFlush(any(WebhookReceipt.class)))
           .thenAnswer(invocation -> insertReceipt(invocation.getArgument(0)));
       when(receiptRepository.save(any(WebhookReceipt.class)))

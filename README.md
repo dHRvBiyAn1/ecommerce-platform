@@ -367,10 +367,14 @@ establish a successful live smoke result.
 - Orders: real saga — fetches authoritative price from product-service, reserves
   stock and coupon capacity, persists, emits `OrderEvent.CREATED`, listens for
   `PaymentEvent`, and commits or compensates reservations.
+  An order that is not paid within 30 minutes is cancelled. Every cancel gives
+  the stock and the coupon back.
 - Payments: Stripe (when `STRIPE_SECRET_KEY` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the
   authoritative order rather than trusted from the browser.
+  When an order is cancelled, its open payment is cancelled at Stripe or its
+  money is refunded. Interrupted cancels and refunds are tried again.
 - Notifications: Mongo-persisted; consumer for user/order/payment/inventory
   events; DLT for poison pills; owner-scoped REST API for listing and marking
   notifications read; configurable SMTP delivery.

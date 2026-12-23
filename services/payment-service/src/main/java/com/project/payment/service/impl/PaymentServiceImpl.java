@@ -29,12 +29,15 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
@@ -429,32 +432,41 @@ public class PaymentServiceImpl implements PaymentService {
       throw new PaymentException("Refund operation requires reconciliation");
     }
 
+    return paymentMapper.toResponse(executeRefund(paymentId, operation));
+  }
+
+  private Payment executeRefund(String paymentId, PaymentOperation operation) {
     Payment claimed;
     try {
       claimed = claimRefund(paymentId, operation);
     } catch (RuntimeException exception) {
-      operation.setStatus("BLOCKED");
-      operation.setCompletedAt(LocalDateTime.now());
-      operationRepository.save(operation);
+      if ("CLAIMED".equals(operation.getStatus())) { // else Stripe may have it already
+        operation.setStatus("BLOCKED");
+        operation.setCompletedAt(LocalDateTime.now());
+        operationRepository.save(operation);
+      }
       throw exception;
     }
     operation.setStatus("GATEWAY_STARTED");
     operation = operationRepository.save(operation);
     try {
-      gateway.refund(claimed, requested.amount(), reason, durableKey);
+      gateway.refund(
+          claimed, operation.getAmount(), operation.getReason(), operation.getIdempotencyKey());
     } catch (RuntimeException exception) {
       operation.setStatus("RECONCILE");
       operationRepository.save(operation);
       throw exception;
     }
 
-    Payment saved = finishRefund(paymentId, operation, requested.amount(), reason);
-    PaymentEvent.Type type =
+    Payment saved =
+        finishRefund(paymentId, operation, operation.getAmount(), operation.getReason());
+    completeOperation(
+        operation,
         saved.getStatus() == PaymentStatus.REFUNDED
             ? PaymentEvent.Type.REFUNDED
-            : PaymentEvent.Type.PARTIALLY_REFUNDED;
-    completeOperation(operation, type, saved);
-    return paymentMapper.toResponse(saved);
+            : PaymentEvent.Type.PARTIALLY_REFUNDED,
+        saved);
+    return saved;
   }
 
   private Payment claimRefund(String paymentId, PaymentOperation operation) {
@@ -527,18 +539,71 @@ public class PaymentServiceImpl implements PaymentService {
     try {
       operation =
           existingOrClaimStateOperation(
-              "CANCEL", payment, orderId, PaymentStatus.PENDING, PaymentStatus.PROCESSING);
+              "CANCEL",
+              payment,
+              orderId,
+              PaymentStatus.PENDING,
+              PaymentStatus.PROCESSING,
+              PaymentStatus.COMPLETED,
+              PaymentStatus.PARTIALLY_REFUNDED);
     } catch (PaymentException exception) {
-      if (payment.getStatus() == PaymentStatus.CANCELLED) return;
-      throw exception;
+      return; // it failed or was refunded or cancelled before, so no money is left to return
     }
-    applyStateOperation(
-        operation,
-        PaymentEvent.Type.CANCELLED,
-        current -> {
-          transitionValidator.validate(current.getStatus(), PaymentStatus.CANCELLED);
-          current.setStatus(PaymentStatus.CANCELLED);
-        });
+    switch (payment.getStatus()) {
+      case COMPLETED, PARTIALLY_REFUNDED -> {
+        // A new key after each part refund, because then a different amount is left.
+        refundPayment(
+            payment.getId(),
+            "Order cancelled",
+            null,
+            "cancel:" + orderId + ":" + payment.getRefundedAmount());
+        finishWithoutEvent(operation);
+      }
+      case REFUNDED, FAILED -> finishWithoutEvent(operation);
+      default -> {
+        if (payment.getStatus() != PaymentStatus.CANCELLED && payment.getTransactionId() != null) {
+          gateway.cancelIntent(payment);
+        }
+        applyStateOperation(
+            operation,
+            PaymentEvent.Type.CANCELLED,
+            current -> {
+              transitionValidator.validate(current.getStatus(), PaymentStatus.CANCELLED);
+              current.setStatus(PaymentStatus.CANCELLED);
+            });
+      }
+    }
+  }
+
+  private void finishWithoutEvent(PaymentOperation operation) {
+    if ("COMPLETED".equals(operation.getStatus())) return;
+    operation.setStatus("COMPLETED");
+    operation.setCompletedAt(LocalDateTime.now());
+    operationRepository.save(operation);
+  }
+
+  /** Tries cancels and refunds again that Stripe or a restart interrupted. */
+  @Scheduled(fixedDelayString = "${payment.recovery.delay-ms:300000}")
+  public void recoverCancelsAndRefunds() {
+    for (PaymentOperation operation :
+        operationRepository.findUnfinishedCancelsAndRefunds(LocalDateTime.now().minusMinutes(1))) {
+      try {
+        if ("CANCEL".equals(operation.getOperation())) {
+          cancelPaymentByOrderId(operation.getOrderId());
+          continue;
+        }
+        recoverOperation(operation, findPayment(operation.getPaymentId()));
+        if (!"COMPLETED".equals(operation.getStatus())) {
+          executeRefund(operation.getPaymentId(), operation);
+        }
+      } catch (RuntimeException exception) {
+        log.error(
+            "{} of payment {} is still not done",
+            operation.getOperation(),
+            operation.getPaymentId(),
+            exception);
+      }
+    }
   }
 
   private PaymentOperation existingOrClaimStateOperation(
@@ -744,7 +809,10 @@ public class PaymentServiceImpl implements PaymentService {
           case "CANCELLED" -> PaymentStatus.CANCELLED;
           default -> throw new PaymentException("Unknown webhook status: " + webhook.getStatus());
         };
-    transitionValidator.validate(payment.getStatus(), next);
+    // The customer paid while the order was being cancelled. The order then asks for the refund.
+    boolean paidAfterCancel =
+        payment.getStatus() == PaymentStatus.CANCELLED && next == PaymentStatus.COMPLETED;
+    if (!paidAfterCancel) transitionValidator.validate(payment.getStatus(), next);
     payment.setStatus(next);
     payment.setGatewayResponse("Webhook: " + webhook.getStatus());
     if (next == PaymentStatus.COMPLETED) payment.setCompletedAt(LocalDateTime.now());

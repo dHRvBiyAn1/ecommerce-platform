@@ -21,11 +21,8 @@ public class OrderEventListener {
 
     log.info("Received order event {} for order {}", event.getType(), event.getOrderId());
     if (event.getType() == OrderEvent.Type.CANCELLED) {
-      try {
-        paymentService.cancelPaymentByOrderId(event.getOrderId());
-      } catch (Exception e) {
-        log.error("Failed to cancel payment for order {}", event.getOrderId(), e);
-      }
+      // An error must leave this method, so that Kafka sends the event again.
+      paymentService.cancelPaymentByOrderId(event.getOrderId());
     }
   }
 }

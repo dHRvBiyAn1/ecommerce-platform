@@ -38,7 +38,8 @@ public class SagaState {
     CHECKOUT,
     CHECKOUT_FAILURE,
     PAYMENT_COMPLETION,
-    PAYMENT_FAILURE
+    PAYMENT_FAILURE,
+    CANCELLATION
   }
 
   public enum Action {

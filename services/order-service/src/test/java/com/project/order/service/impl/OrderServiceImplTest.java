@@ -27,6 +27,7 @@ import com.project.order.model.Order;
 import com.project.order.model.OrderItem;
 import com.project.order.model.OrderStatus;
 import com.project.order.model.PaymentStatus;
+import com.project.order.model.SagaState;
 import com.project.order.repository.OrderRepository;
 import java.math.BigDecimal;
 import java.util.List;
@@ -236,8 +237,7 @@ class OrderServiceImplTest {
         .hasMessage("Unable to reserve checkout resources");
 
     verify(couponClient, never()).release(any());
-    assertThat(persisted.get().getSagaState().getStage())
-        .isEqualTo(com.project.order.model.SagaState.Stage.RETRYABLE);
+    assertThat(persisted.get().getSagaState().getStage()).isEqualTo(SagaState.Stage.RETRYABLE);
     assertThat(persisted.get().getSagaState().getOperations())
         .extracting("resourceType", "action")
         .containsExactly(
@@ -316,8 +316,6 @@ class OrderServiceImplTest {
     when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
     when(orderRepository.save(any(Order.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(inventoryClient.release(any(), any()))
-        .thenThrow(new IllegalStateException("inventory unavailable"));
     org.mockito.Mockito.doThrow(new IllegalStateException("coupon unavailable"))
         .when(couponClient)
         .release(any());
@@ -329,6 +327,68 @@ class OrderServiceImplTest {
         .singleElement()
         .extracting(event -> event.getEventType())
         .isEqualTo("CANCELLED");
+    assertThat(order.getSagaState().getStage()).isEqualTo(SagaState.Stage.RETRYABLE);
+  }
+
+  @Test
+  void anOrderWhosePaymentArrivesInTheLastSecondDoesNotExpire() {
+    Order paying = pendingOrder();
+    paying.setSagaState(saga(SagaState.Workflow.PAYMENT_COMPLETION, SagaState.Stage.RESERVING));
+    Order stillReserving = pendingOrder();
+    stillReserving.setSagaState(saga(SagaState.Workflow.CHECKOUT, SagaState.Stage.RETRYABLE));
+    Order shipped = pendingOrder();
+    shipped.setStatus(OrderStatus.SHIPPED);
+    when(orderRepository.findUnpaidOrderIds(any()))
+        .thenReturn(List.of("missing", "paying", "reserving", "shipped"));
+    when(orderRepository.findById("missing")).thenReturn(Optional.empty());
+    // Paid between the search and the cancel. The empty second answer ends the test there.
+    when(orderRepository.findById("paying")).thenReturn(Optional.of(paying), Optional.empty());
+    when(orderRepository.findById("reserving"))
+        .thenReturn(Optional.of(stillReserving), Optional.empty());
+    when(orderRepository.findById("shipped")).thenReturn(Optional.of(shipped), Optional.empty());
+
+    service.cancelUnpaidOrders();
+
+    assertThat(paying.getStatus()).isEqualTo(OrderStatus.PENDING);
+    assertThat(stillReserving.getStatus()).isEqualTo(OrderStatus.PENDING);
+    assertThat(shipped.getStatus()).isEqualTo(OrderStatus.SHIPPED);
+    verify(inventoryClient, never()).release(any(), any());
+  }
+
+  @Test
+  void aCancelIsKeptWhenTheDatabaseFailsBeforeTheStockIsReturned() {
+    Order order = pendingOrder();
+    when(orderRepository.findById("order-1"))
+        .thenReturn(Optional.of(order))
+        .thenThrow(new IllegalStateException("database is down"));
+    when(orderRepository.save(any(Order.class))).thenAnswer(call -> call.getArgument(0));
+
+    OrderResponse response = service.cancelOrder("order-1", null, true);
+
+    assertThat(response.getStatus())
+        .isEqualTo(com.project.order.generated.model.OrderResponse.StatusEnum.CANCELLED);
+    assertThat(order.getSagaState().getStage()).isEqualTo(SagaState.Stage.RESERVING);
+  }
+
+  @Test
+  void deliveredOrdersCannotBeCancelledAndRefundedOnesStayAsTheyAre() {
+    Order order = pendingOrder();
+    order.setSagaState(null);
+    when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+    when(orderRepository.save(any(Order.class))).thenAnswer(call -> call.getArgument(0));
+
+    order.setStatus(OrderStatus.DELIVERED);
+    assertThatThrownBy(() -> service.cancelOrder("order-1", null, true))
+        .isInstanceOf(OrderValidationException.class);
+    order.setStatus(OrderStatus.REFUNDED);
+    service.cancelOrder("order-1", null, true);
+
+    assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUNDED);
+    verify(inventoryClient, never()).release(any(), any());
+  }
+
+  private static SagaState saga(SagaState.Workflow workflow, SagaState.Stage stage) {
+    return SagaState.builder().workflow(workflow).stage(stage).build();
   }
 
   @Test

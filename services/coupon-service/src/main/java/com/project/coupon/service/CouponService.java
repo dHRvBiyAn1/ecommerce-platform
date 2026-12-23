@@ -202,16 +202,14 @@ public class CouponService {
     if (redemption.getStatus() == RedemptionStatus.RELEASED) {
       return couponMapper.toReservationResponse(redemption);
     }
-    if (redemption.getStatus() == RedemptionStatus.COMMITTED) {
-      throw new CouponReservationConflictException(
-          "Committed coupon redemption cannot be released");
-    }
 
     Coupon coupon = findCouponForUpdate(redemption.getCouponId());
-    if (coupon.getReservedCount() <= 0) {
+    boolean used = redemption.getStatus() == RedemptionStatus.COMMITTED;
+    if ((used ? coupon.getUsageCount() : coupon.getReservedCount()) <= 0) {
       throw new CouponReservationConflictException("Coupon reservation capacity is inconsistent");
     }
-    coupon.setReservedCount(coupon.getReservedCount() - 1);
+    if (used) coupon.setUsageCount(coupon.getUsageCount() - 1); // a paid order was cancelled
+    else coupon.setReservedCount(coupon.getReservedCount() - 1);
     couponRepository.save(coupon);
 
     redemption.setStatus(RedemptionStatus.RELEASED);
