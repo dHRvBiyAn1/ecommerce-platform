@@ -9,7 +9,7 @@ import { AddressFields, AddressSchema, EMPTY_ADDRESS, PhoneSchema } from "@/comp
 import { Field } from "@/components/field";
 import { PageSpinner, Spinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
-import { statusBadge } from "@/lib/utils";
+import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
 
 const Schema = z.object({
@@ -36,13 +36,11 @@ const Schema = z.object({
       <app-page-spinner />
     } @else {
       @let data = application.data();
-      <div class="container max-w-3xl py-12">
+      <div class="max-w-3xl">
         <header class="mb-8">
-          <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Account</p>
-          <h1 class="mt-2 font-display text-4xl font-semibold tracking-tight">Become a seller</h1>
-          <p class="mt-2 text-sm text-muted-foreground">
-            List your products on the platform. Applications are reviewed by an admin and typically take 1-2 business
-            days.
+          <h1 class="text-3xl font-semibold">Become a seller</h1>
+          <p class="mt-2 text-muted-foreground">
+            Tell us about your shop. We check every application before you can list products.
           </p>
         </header>
 
@@ -50,7 +48,7 @@ const Schema = z.object({
           <div class="card mb-6">
             <div class="card-header flex-row items-center justify-between gap-2">
               <h2 class="card-title">Your application</h2>
-              <div class="badge" [class]="statusBadge(data.status)">{{ data.status }}</div>
+              <div class="badge" [class]="statusBadge(data.status)">{{ statusLabel(data.status) }}</div>
             </div>
             <div class="card-content space-y-3 text-sm">
               <div>
@@ -62,8 +60,8 @@ const Schema = z.object({
                 <span>{{ localTime(data.submittedAt) }}</span>
               </div>
               @if (data.status === "REJECTED" && data.rejectionReason) {
-                <div class="rounded border border-destructive/30 bg-destructive/5 p-3">
-                  <div class="text-xs font-semibold uppercase tracking-wide text-destructive">Reason for rejection</div>
+                <div class="rounded-xl bg-red-500/10 p-4">
+                  <div class="font-medium text-red-700 dark:text-red-300">Reason for rejection</div>
                   <div class="mt-1">{{ data.rejectionReason }}</div>
                   <div class="mt-2 text-xs text-muted-foreground">
                     You can submit a new application below addressing this feedback.
@@ -71,7 +69,7 @@ const Schema = z.object({
                 </div>
               }
               @if (data.status === "APPROVED") {
-                <div class="rounded border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm">
+                <div class="rounded-xl bg-emerald-500/10 p-4 text-sm">
                   Welcome! You can now
                   <a routerLink="/admin/products/new" class="underline">list your first product</a>.
                 </div>
@@ -104,7 +102,7 @@ const Schema = z.object({
                 />
               </app-field>
 
-              <p class="mt-2 text-xs uppercase tracking-[0.18em] text-muted-foreground sm:col-span-2">Pickup address</p>
+              <h3 class="mt-2 font-medium tracking-normal sm:col-span-2">Pickup address</h3>
               <app-address-fields [fields]="form.fields.pickup" [error]="form.error" />
 
               <app-field label="Bank account last 4 (optional)" [error]="form.error(form.fields.bankAccountLast4)">
@@ -125,7 +123,7 @@ const Schema = z.object({
 
               <div class="flex items-center justify-between gap-2 pt-2 sm:col-span-2">
                 <button type="button" class="btn btn-ghost" (click)="location.back()">Cancel</button>
-                <button type="submit" class="btn btn-accent" [disabled]="apply.isPending()">
+                <button type="submit" class="btn btn-primary" [disabled]="apply.isPending()">
                   @if (apply.isPending()) {
                     <app-spinner />
                   } @else {
@@ -143,7 +141,8 @@ const Schema = z.object({
 export class BecomeSellerPage {
   protected readonly location = inject(Location);
   protected readonly statusBadge = statusBadge;
-  protected readonly localTime = (iso: string) => new Date(iso).toLocaleString();
+  protected readonly statusLabel = statusLabel;
+  protected readonly localTime = formatDate;
 
   protected readonly application = injectQuery(() => ({
     queryKey: ["seller-application", "me"],

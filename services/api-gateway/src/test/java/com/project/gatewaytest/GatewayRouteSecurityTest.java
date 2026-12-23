@@ -74,8 +74,23 @@ class GatewayRouteSecurityTest {
     mockMvc.perform(get(path)).andExpect(status().isOk());
   }
 
+  @Test
+  void guestsCanOnlySignUpForTheNewsletter() throws Exception {
+    String path = "/api/v1/notifications/newsletter";
+    mockMvc.perform(post(path)).andExpect(status().isOk());
+    mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+    mockMvc.perform(post(path + "/other")).andExpect(status().isUnauthorized());
+  }
+
   @ParameterizedTest
-  @ValueSource(strings = {"/api/v1/products", "/api/v1/products/product-1", "/api/v1/categories"})
+  @ValueSource(
+      strings = {
+        "/api/v1/products",
+        "/api/v1/products/product-1",
+        "/api/v1/products/product-1/reviews/mine",
+        "/api/v1/products/reviews/review-1/vote",
+        "/api/v1/categories"
+      })
   void keepsCatalogWritesProtected(String path) throws Exception {
     mockMvc.perform(post(path)).andExpect(status().isUnauthorized());
     mockMvc.perform(put(path)).andExpect(status().isUnauthorized());
@@ -87,6 +102,7 @@ class GatewayRouteSecurityTest {
       strings = {
         "/api/v1/products/seller",
         "/api/v1/products/seller/seller-1",
+        "/api/v1/products/wishlist",
         "/api/v1/products/admin/by-status",
         "/api/v1/cart",
         "/api/v1/orders",

@@ -27,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -72,15 +74,21 @@ public class OrderController implements OrdersApi {
     return new ResponseEntity<>(envelope(Responses.created(response)), HttpStatus.CREATED);
   }
 
-  /** List endpoint: admins see everything, customers see only their own orders. */
+  /**
+   * List endpoint: admins see everything or the orders of one customer, customers see only their
+   * own orders.
+   */
   @Override
   @PreAuthorize("hasAuthority('" + Permissions.ORDERS_READ + "')")
   public ResponseEntity<com.project.order.generated.model.ApiResponsePageOrderResponse> getOrders(
-      Pageable pageable) {
+      UUID userId,
+      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+          Pageable pageable) {
+    UUID owner = CurrentUser.isAdmin() ? userId : CurrentUser.requireId();
     Page<OrderResponse> page =
-        CurrentUser.isAdmin()
+        owner == null
             ? orderService.getAllOrders(pageable)
-            : orderService.getUserOrders(CurrentUser.requireId(), pageable);
+            : orderService.getUserOrders(owner, pageable);
     return ResponseEntity.ok(envelopePage(Responses.success(page)));
   }
 
@@ -142,10 +150,55 @@ public class OrderController implements OrdersApi {
   @Override
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<com.project.order.generated.model.ApiResponsePageOrderResponse>
-      getOrdersByStatus(com.project.order.generated.model.OrderStatus status, Pageable pageable) {
+      getOrdersByStatus(
+          com.project.order.generated.model.OrderStatus status,
+          @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+              Pageable pageable) {
     OrderStatus orderStatus = OrderStatus.valueOf(status.getValue());
     return ResponseEntity.ok(
         envelopePage(Responses.success(orderService.getOrdersByStatus(orderStatus, pageable))));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<com.project.order.generated.model.ApiResponseProductSales> getProductSales(
+      Integer days) {
+    var response = Responses.success(orderService.getProductSales(days));
+    return ResponseEntity.ok(
+        new com.project.order.generated.model.ApiResponseProductSales()
+            .status(response.getStatus())
+            .message(response.getMessage())
+            .traceId(response.getTraceId())
+            .timestamp(OffsetDateTime.ofInstant(response.getTimestamp(), ZoneOffset.UTC))
+            .data(response.getData()));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<com.project.order.generated.model.ApiResponseDailyRevenue> getRevenue(
+      Integer days) {
+    var response = Responses.success(orderService.getRevenue(days));
+    return ResponseEntity.ok(
+        new com.project.order.generated.model.ApiResponseDailyRevenue()
+            .status(response.getStatus())
+            .message(response.getMessage())
+            .traceId(response.getTraceId())
+            .timestamp(OffsetDateTime.ofInstant(response.getTimestamp(), ZoneOffset.UTC))
+            .data(response.getData()));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<com.project.order.generated.model.ApiResponseCustomerTotals>
+      getCustomerTotals() {
+    var response = Responses.success(orderService.getCustomerTotals());
+    return ResponseEntity.ok(
+        new com.project.order.generated.model.ApiResponseCustomerTotals()
+            .status(response.getStatus())
+            .message(response.getMessage())
+            .traceId(response.getTraceId())
+            .timestamp(OffsetDateTime.ofInstant(response.getTimestamp(), ZoneOffset.UTC))
+            .data(response.getData()));
   }
 
   private com.project.order.generated.model.ApiResponseOrderResponse envelope(

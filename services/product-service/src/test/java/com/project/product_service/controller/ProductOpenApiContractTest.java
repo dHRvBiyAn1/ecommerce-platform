@@ -42,6 +42,10 @@ class ProductOpenApiContractTest {
 
   @MockitoBean private ProductService productService;
 
+  @MockitoBean private com.project.product_service.service.PurchaseService purchaseService;
+
+  @MockitoBean private com.project.product_service.service.ProductImageService productImageService;
+
   @MockitoBean private CategoryService categoryService;
 
   @MockitoBean private JwtDecoder jwtDecoder;

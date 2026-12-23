@@ -2,6 +2,8 @@ package com.project.order.repository;
 
 import com.project.order.model.Order;
 import com.project.order.model.OrderStatus;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -29,4 +31,53 @@ public interface OrderRepository extends JpaRepository<Order, String> {
       "SELECT o FROM Order o WHERE o.sagaState.stage IN (RESERVING, RETRYABLE) "
           + "AND o.sagaState.nextAttemptAt <= :now")
   List<Order> findOrdersWithRecoverableSaga(LocalDateTime now);
+
+  /** Units sold per product and day. Unpaid, cancelled and refunded orders do not count. */
+  @Query(
+      "SELECT i.productId AS productId, CAST(o.createdAt AS LocalDate) AS day, "
+          + "SUM(i.quantity) AS units FROM Order o JOIN o.items i "
+          + "WHERE o.createdAt >= :from AND o.status NOT IN (PENDING, CANCELLED, REFUNDED) "
+          + "GROUP BY i.productId, CAST(o.createdAt AS LocalDate)")
+  List<DailySales> sumSalesSince(LocalDateTime from);
+
+  /** Number and value of the paid orders per day. */
+  @Query(
+      "SELECT CAST(o.createdAt AS LocalDate) AS day, COUNT(o) AS orders, "
+          + "SUM(o.totalAmount) AS revenue FROM Order o "
+          + "WHERE o.createdAt >= :from AND o.status NOT IN (PENDING, CANCELLED, REFUNDED) "
+          + "GROUP BY CAST(o.createdAt AS LocalDate)")
+  List<DailyRevenueRow> sumRevenueSince(LocalDateTime from);
+
+  /** What each customer ordered and paid for so far. */
+  @Query(
+      "SELECT o.userId AS userId, COUNT(o) AS orders, SUM(o.totalAmount) AS spent, "
+          + "MAX(o.createdAt) AS lastOrderAt FROM Order o "
+          + "WHERE o.status NOT IN (PENDING, CANCELLED, REFUNDED) GROUP BY o.userId")
+  List<CustomerTotalsRow> sumByCustomer();
+
+  interface DailyRevenueRow {
+    LocalDate getDay();
+
+    long getOrders();
+
+    BigDecimal getRevenue();
+  }
+
+  interface CustomerTotalsRow {
+    UUID getUserId();
+
+    long getOrders();
+
+    BigDecimal getSpent();
+
+    LocalDateTime getLastOrderAt();
+  }
+
+  interface DailySales {
+    String getProductId();
+
+    LocalDate getDay();
+
+    long getUnits();
+  }
 }

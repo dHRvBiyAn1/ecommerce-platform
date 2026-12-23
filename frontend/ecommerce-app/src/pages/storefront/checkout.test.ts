@@ -3,7 +3,8 @@ import { screen, waitFor } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Product } from "@/api/types";
+import type { Product, UserProfile } from "@/api/types";
+import { auth } from "@/stores/auth";
 import { cart } from "@/stores/cart";
 import { open, textPage } from "@/test/open";
 import { server } from "@/test/server";
@@ -70,7 +71,7 @@ it("tries a declined card again as the same order and payment", async () => {
   await userEvent.type(screen.getByLabelText("Street"), "1 Analytical Engine Way");
   await userEvent.type(screen.getByLabelText("City"), "London");
   await userEvent.type(screen.getByLabelText("State"), "London");
-  await userEvent.type(screen.getByLabelText("ZIP / Postal code"), "SW1A");
+  await userEvent.type(screen.getByLabelText("ZIP / postal code"), "SW1A");
   await userEvent.click(placeOrder);
   await waitFor(() => expect(confirmCardPayment).toHaveBeenCalledOnce());
   expect(localStorage.getItem("ecom-cart-v2")).not.toContain("pi_secret");
@@ -93,4 +94,25 @@ it("follows up a payment from before a reload instead of paying again", async ()
 
   expect(await screen.findByText("order page")).toBeInTheDocument();
   expect(keys).toEqual([]);
+});
+
+it("fills in the saved address and bills the saved billing address", async () => {
+  const home = { fullName: "Ada", phone: "1234567890", street: "1 Way", city: "Pune", state: "MH", zipCode: "411001", country: "IN" };
+  const office = { ...home, street: "2 Office Road" };
+  auth.setUser({ displayName: "Ada", shippingAddress: home, billingAddress: office } as UserProfile);
+  let sent: unknown;
+  server.use(
+    http.post("*/api/v1/orders", async ({ request }) => {
+      sent = await request.json();
+      return HttpResponse.json({ data: order });
+    }),
+  );
+  confirmCardPayment.mockResolvedValue({ error: { message: "Card declined" } });
+  await open("/checkout", routes);
+  const placeOrder = screen.getByRole("button", { name: "Place order" });
+  await waitFor(() => expect(placeOrder).toBeEnabled());
+
+  await userEvent.click(placeOrder);
+
+  await waitFor(() => expect(sent).toMatchObject({ shippingAddress: home, billingAddress: office }));
 });

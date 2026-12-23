@@ -5,6 +5,7 @@ import { beforeEach, expect, it } from "vitest";
 import type { Product } from "@/api/types";
 import { auth } from "@/stores/auth";
 import { cart } from "@/stores/cart";
+import { saved } from "@/stores/saved";
 import { CUSTOMER_TOKEN, open } from "@/test/open";
 import { server } from "@/test/server";
 import { CartPage } from "./cart";
@@ -23,12 +24,12 @@ it("changes, removes and clears the lines of the bag", async () => {
   expect(cart.lines()[0].quantity).toBe(3);
 
   await userEvent.click(button("Remove"));
-  expect(screen.getByRole("heading", { name: "Your bag is empty" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your cart is empty" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Browse products" })).toHaveAttribute("href", "/products");
 
   await cart.add({ id: "product-2", sku: "MUG", name: "Mug", price: 5 } as Product);
-  await waitFor(() => button("Clear bag"));
-  await userEvent.click(button("Clear bag"));
+  await waitFor(() => button("Clear cart"));
+  await userEvent.click(button("Clear cart"));
   expect(cart.lines()).toEqual([]);
 });
 
@@ -49,9 +50,25 @@ it("applies and removes a coupon for a signed-in customer", async () => {
   await screen.findByText("Discount");
   expect(screen.getByLabelText("Coupon code")).toBeDisabled();
 
-  await waitFor(() => expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2));
-  await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+  await userEvent.click(await screen.findByRole("button", { name: "Remove coupon" }));
   await waitFor(() => expect(screen.queryByText("Discount")).toBeNull());
   await fixture.whenStable();
   expect(screen.getByLabelText("Coupon code")).toHaveValue("");
+});
+
+it("shows what is missing for free delivery and moves a product to the saved ones", async () => {
+  auth.setAccessToken(CUSTOMER_TOKEN);
+  server.use(
+    http.get("*/api/v1/products/product-1", () => HttpResponse.json({ id: "product-1", name: "Lamp" })),
+    http.put("*/api/v1/products/wishlist/product-1", () => new HttpResponse(null, { status: 204 })),
+    http.delete("*/api/v1/cart/items/product-1", () => HttpResponse.json({ items: [] })),
+    http.delete("*/api/v1/cart", () => HttpResponse.json({ items: [] })),
+  );
+  await open("/cart", routes);
+  expect(screen.getByText("Add ₹299 more for free delivery")).toBeInTheDocument();
+
+  await userEvent.click(button("Save for later"));
+
+  expect(await screen.findByRole("heading", { name: "Your cart is empty" })).toBeInTheDocument();
+  expect(saved.has("product-1")).toBe(true);
 });

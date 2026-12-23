@@ -48,13 +48,12 @@ export default {
           foreground: "hsl(var(--card-foreground))",
         },
       },
+      // Lime text is unreadable on white, so accent text is ink in the light theme.
+      textColor: { accent: { DEFAULT: "hsl(var(--accent-text))", foreground: "hsl(var(--accent-foreground))" } },
       fontFamily: {
-        // Rubik = display: geometric, modern, distinctive (per ui-ux-pro-max skill)
-        // Nunito Sans = body: refined, readable
-        // Mono kept distinctive (JetBrains Mono not Fira Code default)
-        display: ['"Rubik"', "system-ui", "sans-serif"],
-        sans: ['"Nunito Sans"', "system-ui", "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
+        display: ["Geist", "system-ui", "sans-serif"],
+        sans: ["Geist", "system-ui", "sans-serif"],
+        mono: ['"Geist Mono"', "ui-monospace", "monospace"],
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -66,19 +65,19 @@ export default {
           from: { opacity: "0", transform: "translateY(8px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
-        marquee: {
-          from: { transform: "translateX(0)" },
-          to: { transform: "translateX(-50%)" },
-        },
-        "slow-spin": {
-          from: { transform: "rotate(0deg)" },
-          to: { transform: "rotate(360deg)" },
-        },
+        rise: { from: { opacity: "0", transform: "translateY(10px)" } },
+        grow: { from: { transform: "scaleY(0)" } },
+        stretch: { from: { transform: "scaleX(0)" } },
+        draw: { from: { strokeDashoffset: "1" } },
+        pop: { "40%": { transform: "scale(1.25)" } },
       },
       animation: {
         "fade-in": "fade-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both",
-        marquee: "marquee 40s linear infinite",
-        "slow-spin": "slow-spin 10s linear infinite",
+        rise: "rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        grow: "grow 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards",
+        stretch: "stretch 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards",
+        draw: "draw 0.6s ease-out 0.15s backwards",
+        pop: "pop 0.25s ease-out",
       },
     },
   },

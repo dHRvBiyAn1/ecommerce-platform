@@ -7,7 +7,8 @@ import { LucideX } from "@lucide/angular";
   imports: [LucideX],
   host: {
     "(close)": "open.set(false)",
-    "(pointerdown)": "$event.target === el && open.set(false)",
+    // A handler that returns false would block the press for everything inside the dialog.
+    "(pointerdown)": "open.set(open() && $event.target !== el)",
   },
   template: `
     <div>

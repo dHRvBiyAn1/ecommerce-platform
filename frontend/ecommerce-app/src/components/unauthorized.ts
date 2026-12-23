@@ -8,15 +8,8 @@ import { auth } from "@/stores/auth";
   selector: "app-unauthorized",
   imports: [RouterLink, LucideArrowLeft, LucideLogOut, LucideShieldAlert],
   template: `
-    <div class="relative flex min-h-[80vh] items-center justify-center overflow-hidden p-6">
-      <div class="absolute inset-0 -z-10 flex items-center justify-center">
-        <div class="h-96 w-96 rounded-full bg-destructive/10 blur-3xl"></div>
-        <div class="ml-24 h-72 w-72 rounded-full bg-accent/5 blur-3xl"></div>
-      </div>
-
-      <div
-        class="w-full max-w-md rounded-2xl border border-white/10 bg-background/40 p-8 text-center shadow-2xl backdrop-blur-xl md:p-10"
-      >
+    <div class="grid min-h-[70vh] place-items-center p-6">
+      <div class="card w-full max-w-md p-8 text-center md:p-10">
         <div class="mx-auto mb-6 grid h-16 w-16 place-items-center rounded-full bg-destructive/10 text-destructive">
           <svg lucideShieldAlert class="h-8 w-8"></svg>
         </div>
@@ -30,7 +23,7 @@ import { auth } from "@/stores/auth";
 
         <div class="mt-8 flex flex-col gap-3">
           @if (auth.isSeller()) {
-            <a routerLink="/admin" class="btn btn-accent w-full">Go to Console</a>
+            <a routerLink="/admin" class="btn btn-primary w-full">Go to Console</a>
           } @else {
             <a routerLink="/" class="btn btn-outline w-full"><svg lucideArrowLeft></svg> Back to Home</a>
           }

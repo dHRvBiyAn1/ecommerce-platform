@@ -1,9 +1,13 @@
 package com.project.order.service;
 
+import com.project.order.generated.model.CustomerTotals;
+import com.project.order.generated.model.DailyRevenue;
 import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.OrderResponse;
 import com.project.order.generated.model.OrderStatusUpdateRequest;
+import com.project.order.generated.model.ProductSales;
 import com.project.order.model.OrderStatus;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +26,14 @@ public interface OrderService {
   Page<OrderResponse> getAllOrders(Pageable pageable);
 
   Page<OrderResponse> getOrdersByStatus(OrderStatus status, Pageable pageable);
+
+  /** Units sold per product in the last days, today included. */
+  List<ProductSales> getProductSales(int days);
+
+  /** One entry per day, oldest first; days without a paid order are 0. */
+  List<DailyRevenue> getRevenue(int days);
+
+  List<CustomerTotals> getCustomerTotals();
 
   OrderResponse updateOrderStatus(String orderId, OrderStatusUpdateRequest request);
 

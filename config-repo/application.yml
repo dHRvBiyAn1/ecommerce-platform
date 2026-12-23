@@ -41,7 +41,7 @@ management:
       application: ${spring.application.name}
 
 # Sample-data seeders: each service runs its DataInitializer on startup
-# only when both `seed.enabled=true` AND its target collection/table is empty.
+# only when `seed.enabled=true`, and never replaces data that exists.
 # Default true for dev; flip to false in production via env.
 seed:
   enabled: ${SEED_ENABLED}

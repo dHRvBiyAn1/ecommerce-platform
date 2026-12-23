@@ -24,6 +24,8 @@ tags:
   description: Coupon administration, validation, and checkout lifecycle
 - name: 'inventory: Inventory'
   description: Stock availability and reservation operations
+- name: 'notification: Newsletter'
+  description: Newsletter sign-up
 - name: 'notification: Notifications'
   description: Authenticated user's notification history
 - name: 'order: Orders'
@@ -36,6 +38,10 @@ tags:
   description: Categories operations owned by product-service.
 - name: 'product: Products'
   description: Products operations owned by product-service.
+- name: 'product: Reviews'
+  description: Customer reviews of products.
+- name: 'product: Wishlist'
+  description: Saved products of the signed-in user.
 paths:
   /.well-known/jwks.json:
     get:
@@ -594,6 +600,58 @@ paths:
     - url: http://localhost:8080
       description: Local API gateway
   /api/admin/users/{userId}:
+    put:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_updateUser
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/auth_UserUpdateRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ApiResponseUserProfileDto'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission to manage users is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '404':
+          description: User not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Update the contact details of a user
+      description: Changes the fields that are sent; the others stay.
     get:
       tags:
       - 'auth: Administration'
@@ -697,6 +755,142 @@ paths:
       description: Activates or deactivates the specified user account.
       security:
       - auth_bearerAuth: []
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/admin/users/{userId}/notes:
+    get:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_listUserNotes
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/auth_UserNote'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission to manage users is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: List the notes about a user
+      description: Notes of the team, latest first. The user never sees them.
+    post:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_addUserNote
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/auth_UserNoteRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_UserNote'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission to manage users is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '404':
+          description: User not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Add a note about a user
+      description: Stores a note under the name of the signed-in administrator.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/admin/users/{userId}/notes/{noteId}:
+    delete:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_deleteUserNote
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: noteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Done.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission to manage users is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Delete a note
+      description: Removes a note for good.
     servers:
     - url: http://localhost:8081
       description: Local auth-service direct access
@@ -2607,6 +2801,104 @@ paths:
       description: Direct service API
     - url: http://localhost:8080
       description: API gateway
+  /api/v1/notifications/newsletter:
+    get:
+      tags:
+      - 'notification: Newsletter'
+      operationId: notification_list_newsletter_subscribers
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/notification_NewsletterSubscriber'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notification_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notification_ErrorResponse'
+      security:
+      - notification_bearerAuth: []
+      summary: List newsletter subscribers
+      description: Administrator-only list of everybody who signed up.
+    post:
+      tags:
+      - 'notification: Newsletter'
+      summary: Sign up for the newsletter
+      operationId: notification_subscribe_to_newsletter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/notification_NewsletterRequest'
+      responses:
+        '204':
+          description: Signed up
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notification_ErrorResponse'
+      security: []
+      description: Stores the address once. The answer does not tell whether it was known before.
+    servers:
+    - url: http://localhost:8086
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
+  /api/v1/notifications/newsletter/unsubscribe:
+    post:
+      tags:
+      - 'notification: Newsletter'
+      operationId: notification_unsubscribe_from_newsletter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/notification_NewsletterRequest'
+      responses:
+        '204':
+          description: Done.
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notification_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notification_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notification_ErrorResponse'
+      security:
+      - notification_bearerAuth: []
+      summary: Take an address off the newsletter
+      description: Administrator-only.
+    servers:
+    - url: http://localhost:8086
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
   /api/v1/notifications/unread/count:
     get:
       tags:
@@ -2692,6 +2984,13 @@ paths:
       operationId: order_get_orders
       x-spring-paginated: true
       parameters:
+      - name: userId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Orders of one customer. Only administrators can use it; others always get their own orders.
       - name: page
         in: query
         required: false
@@ -2796,6 +3095,39 @@ paths:
       description: Direct service API
     - url: http://localhost:8080
       description: API gateway
+  /api/v1/orders/customers:
+    get:
+      tags:
+      - 'order: Orders'
+      operationId: order_get_customer_totals
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseCustomerTotals'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+      summary: get customer totals
+      description: Administrator-only totals of the paid orders per customer.
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
   /api/v1/orders/number/{orderNumber}:
     get:
       tags:
@@ -2842,6 +3174,106 @@ paths:
       - order_bearerAuth: []
       summary: get order by number
       description: Returns the order only to its owner or an administrator. Scoped service clients with orders.read may read orders for internal workflows.
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
+  /api/v1/orders/revenue:
+    get:
+      tags:
+      - 'order: Orders'
+      operationId: order_get_revenue
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          default: 30
+        description: Number of days to look back, today included.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseDailyRevenue'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+      summary: get revenue
+      description: Administrator-only number and value of paid orders per day, oldest day first.
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
+  /api/v1/orders/sales:
+    get:
+      tags:
+      - 'order: Orders'
+      operationId: order_get_product_sales
+      parameters:
+      - name: days
+        in: query
+        required: false
+        description: Number of days to look back, today included.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          default: 30
+      responses:
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Operation forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseProductSales'
+      security:
+      - order_bearerAuth: []
+      summary: get product sales
+      description: Administrator-only units sold per product and day. Counts paid orders only.
     servers:
     - url: http://localhost:8084
       description: Direct service API
@@ -3625,6 +4057,327 @@ paths:
       description: Local product-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  /api/v1/products/admin/reviews:
+    get:
+      tags:
+      - 'product: Reviews'
+      operationId: product_listAllReviews
+      parameters:
+      - name: reported
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Only reviews that customers reported.
+      - name: userId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_AdminReviews'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: List reviews of all products
+      description: Administrator-only list, latest first.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin/reviews/{reviewId}:
+    delete:
+      tags:
+      - 'product: Reviews'
+      operationId: product_removeReview
+      parameters:
+      - name: reviewId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Done.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Review not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Remove a review
+      description: Administrator-only removal; the rating of the product is counted again.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin/reviews/{reviewId}/reports:
+    delete:
+      tags:
+      - 'product: Reviews'
+      operationId: product_clearReviewReports
+      parameters:
+      - name: reviewId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Done.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Review not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Keep a reported review
+      description: Administrator-only; the review stays and its reports are cleared.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin/wishlists/{userId}:
+    get:
+      tags:
+      - 'product: Wishlist'
+      operationId: product_getWishlistOfUser
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: List the saved products of a customer
+      description: Administrator-only view of the products a customer saved, latest first.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/browse:
+    get:
+      tags:
+      - 'product: Products'
+      operationId: product_browseProducts
+      x-spring-paginated: true
+      parameters:
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Words to look for in the name and description.
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Category ids; a product in any of them matches.
+      - name: brand
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Brand names; any of them matches.
+      - name: feature
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Features; any of them matches.
+      - name: colour
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Colours; any of them matches.
+      - name: material
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Materials; any of them matches.
+      - name: minPrice
+        in: query
+        required: false
+        schema:
+          type: number
+        description: Lowest price.
+      - name: maxPrice
+        in: query
+        required: false
+        schema:
+          type: number
+        description: Highest price.
+      - name: minRating
+        in: query
+        required: false
+        schema:
+          type: number
+        description: Lowest average rating, from 1 to 5.
+      - name: inStock
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Only products that can be bought now.
+      - name: onSale
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Only products below their earlier price.
+      - name: shipsFast
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Only products that ship within two days.
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+        description: Zero-based page index; defaults to 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+        description: Page size; defaults to 20, or 50 for moderation listing.
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Sort criteria in property,direction form; repeat for multiple keys.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_PageProductResponse'
+      summary: Browse the catalog
+      description: Public catalog page that matches every given filter.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
   /api/v1/products/category/{categoryId}:
     get:
       tags:
@@ -3670,6 +4423,108 @@ paths:
                 $ref: '#/components/schemas/product_PageProductResponse'
       summary: getProductsByCategory
       description: getProductsByCategory.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/facets:
+    get:
+      tags:
+      - 'product: Products'
+      operationId: product_getProductFacets
+      parameters:
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Words to look for in the name and description.
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Category ids; a product in any of them matches.
+      - name: brand
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Brand names; any of them matches.
+      - name: feature
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Features; any of them matches.
+      - name: colour
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Colours; any of them matches.
+      - name: material
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Materials; any of them matches.
+      - name: minPrice
+        in: query
+        required: false
+        schema:
+          type: number
+        description: Lowest price.
+      - name: maxPrice
+        in: query
+        required: false
+        schema:
+          type: number
+        description: Highest price.
+      - name: minRating
+        in: query
+        required: false
+        schema:
+          type: number
+        description: Lowest average rating, from 1 to 5.
+      - name: inStock
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Only products that can be bought now.
+      - name: onSale
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Only products below their earlier price.
+      - name: shipsFast
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Only products that ship within two days.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductFacets'
+      summary: Count the filter choices
+      description: Number of products behind each filter choice. The counts of a group ignore the choices made in that group.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -3780,6 +4635,159 @@ paths:
                 $ref: '#/components/schemas/product_PageProductResponse'
       summary: filterByAttribute
       description: filterByAttribute.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/images:
+    post:
+      tags:
+      - 'product: Products'
+      operationId: product_uploadProductImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_ImageUpload'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ImageAddress'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Permission to create products is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Upload a photo
+      description: Stores a JPEG, PNG or WebP photo and returns its address for imageUrls.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/images/{imageId}:
+    get:
+      tags:
+      - 'product: Products'
+      operationId: product_getProductImage
+      parameters:
+      - name: imageId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Photo not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security: []
+      summary: Get a photo
+      description: Returns an uploaded photo.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/reviews/{reviewId}/report:
+    put:
+      tags:
+      - 'product: Reviews'
+      operationId: product_reportReview
+      parameters:
+      - name: reviewId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Reported.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Review not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Report a review
+      description: Marks a review for a check by an administrator.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/reviews/{reviewId}/vote:
+    put:
+      tags:
+      - 'product: Reviews'
+      operationId: product_voteReview
+      parameters:
+      - name: reviewId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: helpful
+        in: query
+        required: true
+        schema:
+          type: boolean
+      responses:
+        '204':
+          description: Counted.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Review not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Say if a review was helpful
+      description: One vote per user. A new vote replaces the old one.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -3954,6 +4962,93 @@ paths:
       security:
       - product_bearerAuth: []
       description: Get one seller's private catalog.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/wishlist:
+    get:
+      tags:
+      - 'product: Wishlist'
+      operationId: product_getWishlist
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: List saved products
+      description: Products the signed-in user saved, latest first.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/wishlist/{productId}:
+    put:
+      tags:
+      - 'product: Wishlist'
+      operationId: product_addToWishlist
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Saved.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Save a product
+      description: Saves a product for the signed-in user. Saving it again changes nothing.
+    delete:
+      tags:
+      - 'product: Wishlist'
+      operationId: product_removeFromWishlist
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Remove a saved product
+      description: Removes a product from the signed-in user's saved products.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -4273,6 +5368,181 @@ paths:
       security:
       - product_bearerAuth: []
       description: Update product stock.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/{productId}/extras:
+    get:
+      tags:
+      - 'product: Products'
+      operationId: product_getProductExtras
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductExtras'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      summary: Get options and recent sales
+      description: The colours and editions a product comes in, and how many were sold in the last 30 days.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/{productId}/reviews:
+    get:
+      tags:
+      - 'product: Reviews'
+      operationId: product_getReviews
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: rating
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+      - name: topic
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/product_ReviewTopic'
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - HELPFUL
+          - NEWEST
+          - HIGHEST
+          - LOWEST
+          default: HELPFUL
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 5
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductReviews'
+        '400':
+          description: Invalid filter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      summary: Read the reviews of a product
+      description: The first reviews that match, with totals over all reviews. A signed-in user also gets their own review and votes.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/{productId}/reviews/mine:
+    put:
+      tags:
+      - 'product: Reviews'
+      operationId: product_saveReview
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_ReviewRequest'
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_Review'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: The product was not delivered to this user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Write or change a review
+      description: One review per user and product. Only customers who received the product can write one.
+    delete:
+      tags:
+      - 'product: Reviews'
+      operationId: product_deleteReview
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      summary: Remove a review
+      description: Removes the signed-in user's review of a product.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -5034,6 +6304,28 @@ components:
             type: string
           minItems: 1
           x-size-message: must not be empty
+    auth_UserNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorName:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: string
+          format: local-date-time
+    auth_UserNoteRequest:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
     auth_UserProfileDto:
       type: object
       properties:
@@ -5093,9 +6385,11 @@ components:
           minLength: 2
           type: string
         imageUrl:
+          description: Empty text removes the picture.
           type: string
         phone:
-          pattern: ^\+?[0-9 ()-]{6,20}$
+          pattern: ^(\+?[0-9 ()-]{6,20})?$
+          description: Empty text removes the number.
           type: string
           x-pattern-message: Invalid phone number
         shippingAddress:
@@ -5951,6 +7245,23 @@ components:
         timestamp:
           type: string
           format: date-time
+    notification_NewsletterRequest:
+      type: object
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    notification_NewsletterSubscriber:
+      type: object
+      properties:
+        email:
+          type: string
+        subscribedAt:
+          type: string
+          format: date-time
     notification_NotificationResponse:
       type: object
       properties:
@@ -6057,6 +7368,50 @@ components:
           type: string
         message:
           type: string
+    order_ApiResponseCustomerTotals:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/order_CustomerTotals'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    order_ApiResponseDailyRevenue:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/order_DailyRevenue'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
     order_ApiResponseOrderResponse:
       type: object
       properties:
@@ -6132,6 +7487,28 @@ components:
         timestamp:
           type: string
           format: date-time
+    order_ApiResponseProductSales:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/order_ProductSales'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
     order_BillingAddressRequest:
       required:
       - city
@@ -6199,6 +7576,40 @@ components:
           type: string
           nullable: true
           x-jackson-json-include-policy: ALWAYS
+    order_CustomerTotals:
+      type: object
+      required:
+      - userId
+      - orders
+      - spent
+      - lastOrderAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        orders:
+          type: integer
+          format: int64
+        spent:
+          type: number
+        lastOrderAt:
+          type: string
+          format: local-date-time
+    order_DailyRevenue:
+      type: object
+      required:
+      - day
+      - orders
+      - revenue
+      properties:
+        day:
+          type: string
+          format: date
+        orders:
+          type: integer
+          format: int64
+        revenue:
+          type: number
     order_ErrorResponse:
       type: object
       required:
@@ -6462,6 +7873,24 @@ components:
           - REFUNDED
         notes:
           type: string
+    order_ProductSales:
+      type: object
+      required:
+      - productId
+      - sold
+      - daily
+      properties:
+        productId:
+          type: string
+        sold:
+          type: integer
+          format: int64
+        daily:
+          type: array
+          description: Units per day, oldest day first.
+          items:
+            type: integer
+            format: int64
     order_ShippingAddressRequest:
       required:
       - city
@@ -6814,6 +8243,32 @@ components:
           minimum: 0
           exclusiveMinimum: true
           x-minimum-message: Refund amount must be positive
+    product_AdminReview:
+      type: object
+      properties:
+        review:
+          $ref: '#/components/schemas/product_Review'
+        productId:
+          type: string
+        productName:
+          type: string
+        userId:
+          type: string
+          format: uuid
+        reports:
+          type: integer
+          format: int32
+          description: Number of customers who reported it.
+    product_AdminReviews:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int64
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_AdminReview'
     product_CategoryRequest:
       required:
       - name
@@ -6882,6 +8337,31 @@ components:
         timestamp:
           type: string
           format: date-time
+    product_FacetCount:
+      type: object
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+          format: int32
+    product_ImageAddress:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+    product_ImageUpload:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: string
+          format: byte
+          maxLength: 750000
+          description: The photo, at most 750 kB.
     product_PageProductResponse:
       type: object
       properties:
@@ -6938,6 +8418,44 @@ components:
       - PENDING
       - APPROVED
       - REJECTED
+    product_ProductExtras:
+      type: object
+      properties:
+        variants:
+          type: array
+          description: All options of the product, itself included. Empty when it has none.
+          items:
+            $ref: '#/components/schemas/product_ProductResponse'
+        soldLast30Days:
+          type: integer
+          format: int64
+    product_ProductFacets:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_FacetCount'
+        brands:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_FacetCount'
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_FacetCount'
+        colours:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_FacetCount'
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_FacetCount'
+        lowestPrice:
+          type: number
+        highestPrice:
+          type: number
     product_ProductRequest:
       required:
       - sku
@@ -6965,6 +8483,10 @@ components:
           type: number
           minimum: 0
           exclusiveMinimum: true
+        costPrice:
+          type: number
+          minimum: 0
+          description: What the seller pays for one unit. Only the seller and administrators see it. When it is missing the stored value stays; 0 means unknown.
         stockQuantity:
           type: integer
           format: int32
@@ -7005,6 +8527,9 @@ components:
         price:
           type: number
           x-jackson-json-include-policy: ALWAYS
+        costPrice:
+          type: number
+          description: Only in the view of the seller and of administrators.
         stockQuantity:
           type: integer
           format: int32
@@ -7033,6 +8558,14 @@ components:
           type: object
           additionalProperties: {}
           x-jackson-json-include-policy: ALWAYS
+        ratingAverage:
+          type: number
+          format: double
+          x-jackson-json-include-policy: ALWAYS
+        ratingCount:
+          type: integer
+          format: int32
+          x-jackson-json-include-policy: ALWAYS
         createdAt:
           type: string
           format: local-date-time
@@ -7041,6 +8574,113 @@ components:
           type: string
           format: local-date-time
           x-jackson-json-include-policy: ALWAYS
+    product_ProductReviews:
+      type: object
+      properties:
+        average:
+          type: number
+          format: double
+        count:
+          type: integer
+          format: int32
+        recommendPercent:
+          type: integer
+          format: int32
+        stars:
+          type: array
+          description: Number of reviews with 1, 2, 3, 4 and 5 stars.
+          items:
+            type: integer
+            format: int32
+        matching:
+          type: integer
+          format: int64
+          description: Number of reviews that match the filter.
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_Review'
+        mine:
+          $ref: '#/components/schemas/product_Review'
+        canReview:
+          type: boolean
+          description: The signed-in user received the product and may review it.
+    product_Review:
+      type: object
+      properties:
+        id:
+          type: string
+        authorName:
+          type: string
+        rating:
+          type: integer
+          format: int32
+        title:
+          type: string
+        text:
+          type: string
+        recommend:
+          type: boolean
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/product_ReviewTopic'
+        helpful:
+          type: integer
+          format: int32
+        notHelpful:
+          type: integer
+          format: int32
+        myVote:
+          type: boolean
+          description: The vote of the signed-in user, if there is one.
+        createdAt:
+          type: string
+          format: date-time
+    product_ReviewRequest:
+      type: object
+      required:
+      - authorName
+      - rating
+      - title
+      - text
+      - recommend
+      properties:
+        authorName:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: ^\s*\S[\s\S]*$
+        rating:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          pattern: ^\s*\S[\s\S]*$
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          pattern: ^\s*\S[\s\S]*$
+        recommend:
+          type: boolean
+        topics:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/product_ReviewTopic'
+    product_ReviewTopic:
+      type: string
+      enum:
+      - QUALITY
+      - LOOKS
+      - SIZE
+      - VALUE
     product_SortObject:
       type: object
       properties:

@@ -1,87 +1,80 @@
 import { Component, computed, effect, input } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { LucideCircleCheck } from "@lucide/angular";
+import { LucideCheck, LucideLoaderCircle, LucideX } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { getOrder } from "@/api/orders";
 import { getPayment } from "@/api/payments";
-import { ProductArt } from "@/components/product-art";
-import { Spinner } from "@/components/spinner";
-import { formatMoney } from "@/lib/utils";
+import { OrderProgress } from "@/components/order-progress";
+import { OrderReceipt } from "@/components/order-receipt";
+import { PageSpinner } from "@/components/spinner";
+import { seo } from "@/lib/seo";
+import { statusBadge, statusLabel } from "@/lib/utils";
 import { cart } from "@/stores/cart";
 
 @Component({
   selector: "app-order-success",
-  imports: [LucideCircleCheck, ProductArt, RouterLink, Spinner],
+  imports: [LucideCheck, LucideLoaderCircle, LucideX, OrderProgress, OrderReceipt, PageSpinner, RouterLink],
   template: `
     @if (order.data(); as o) {
-      <div class="container py-16">
-        <div
-          class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-600 duration-500 animate-in fade-in-0 zoom-in-90"
-        >
-          <svg lucideCircleCheck class="h-8 w-8"></svg>
-        </div>
-
-        <h1 class="mt-6 text-center font-display text-4xl font-semibold tracking-tight md:text-5xl">
-          Thank you. Your order's on its way.
-        </h1>
-        <p class="mt-3 text-center text-sm text-muted-foreground">
-          Order <span class="font-mono">{{ o.orderNumber }}</span>
-        </p>
-
-        <div class="card mx-auto mt-10 max-w-2xl space-y-4 p-6">
-          <div class="flex items-center justify-between">
-            <div class="badge" [class]="o.status === 'CONFIRMED' ? 'badge-success' : 'badge-info'">{{ o.status }}</div>
-            <div class="badge" [class]="paymentStatus() === 'COMPLETED' ? 'badge-success' : 'badge-warning'">
-              Payment · {{ paymentStatus() }}
-            </div>
-          </div>
-
-          <ul class="divide-y rounded-md border">
-            @for (it of o.items; track it.productId) {
-              <li class="flex items-center gap-3 p-3">
-                <app-product-art [seed]="it.sku || it.productId" class="h-12 w-12" />
-                <div class="min-w-0 flex-1">
-                  <div class="truncate text-sm font-medium">{{ it.productName ?? it.sku }}</div>
-                  <div class="text-xs text-muted-foreground">× {{ it.quantity }}</div>
-                </div>
-                <span class="font-mono text-sm">{{ formatMoney(it.totalPrice) }}</span>
-              </li>
+      <div class="container max-w-3xl py-12 md:py-16">
+        <div class="text-center" role="status">
+          @switch (state()) {
+            @case ("paid") {
+              <span class="mx-auto grid size-16 animate-pop place-items-center rounded-full bg-accent text-accent-foreground">
+                <svg lucideCheck class="size-7"></svg>
+              </span>
+              <h1 class="mt-6 text-3xl font-semibold md:text-4xl">Thank you. Your order is confirmed.</h1>
+              <p class="mt-3 text-muted-foreground">We tell you when the seller sends it.</p>
             }
-          </ul>
-
-          <div class="grid grid-cols-2 gap-4 pt-2 text-sm">
-            <div class="flex items-center justify-between sm:col-span-2">
-              <span class="text-muted-foreground">Subtotal</span>
-              <span class="font-mono">{{ formatMoney(o.subtotal) }}</span>
-            </div>
-            <div class="flex items-center justify-between sm:col-span-2">
-              <span class="text-muted-foreground">Tax</span>
-              <span class="font-mono">{{ formatMoney(o.taxAmount) }}</span>
-            </div>
-            <div class="flex items-center justify-between sm:col-span-2">
-              <span class="text-muted-foreground">Shipping</span>
-              <span class="font-mono">{{ formatMoney(o.shippingCost) }}</span>
-            </div>
-            <div class="flex items-center justify-between border-t pt-3 text-base font-semibold sm:col-span-2">
-              <span>Total</span>
-              <span class="font-mono">{{ formatMoney(o.totalAmount, o.currency) }}</span>
-            </div>
-          </div>
+            @case ("failed") {
+              <span class="mx-auto grid size-16 place-items-center rounded-full bg-red-500/10 text-destructive">
+                <svg lucideX class="size-7"></svg>
+              </span>
+              <h1 class="mt-6 text-3xl font-semibold md:text-4xl">The payment did not go through.</h1>
+              <p class="mt-3 text-muted-foreground">Your cart is still there, so you can try again.</p>
+            }
+            @default {
+              <span class="mx-auto grid size-16 place-items-center rounded-full bg-secondary">
+                <svg lucideLoaderCircle class="size-7 animate-spin"></svg>
+              </span>
+              <h1 class="mt-6 text-3xl font-semibold md:text-4xl">We are checking your payment.</h1>
+              <p class="mt-3 text-muted-foreground">This page updates by itself. You can also close it.</p>
+            }
+          }
+          <p class="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm">
+            Order {{ o.orderNumber }}
+            <span class="badge" [class]="statusBadge(paymentStatus() ?? '')"
+              >Payment · {{ statusLabel(paymentStatus() ?? "Unknown") }}</span
+            >
+          </p>
         </div>
+
+        <div class="card mt-10 p-6"><app-order-progress [order]="o" /></div>
+        <app-order-receipt class="mt-5" [order]="o" />
 
         <div class="mt-8 flex justify-center gap-3">
-          <a routerLink="/account/orders" class="btn btn-accent">View my orders</a>
+          @if (state() === "failed") {
+            <a routerLink="/checkout" class="btn btn-primary">Try again</a>
+          } @else {
+            <a [routerLink]="['/account/orders', o.id]" class="btn btn-primary">Follow this order</a>
+          }
           <a routerLink="/products" class="btn btn-outline">Keep shopping</a>
         </div>
       </div>
+    } @else if (order.isError()) {
+      <div class="container py-24 text-center">
+        <p class="font-medium">We could not load this order.</p>
+        <a routerLink="/account/orders" class="btn btn-primary mt-5">My orders</a>
+      </div>
     } @else {
-      <div class="container py-24 text-center"><app-spinner label="Confirming your order…" /></div>
+      <app-page-spinner label="Loading your order…" />
     }
   `,
 })
 export class OrderSuccessPage {
   readonly id = input.required<string>();
-  protected readonly formatMoney = formatMoney;
+  protected readonly statusBadge = statusBadge;
+  protected readonly statusLabel = statusLabel;
 
   // Asks again every 2 seconds until the order and its payment are settled.
   protected readonly order = injectQuery(() => ({
@@ -103,10 +96,20 @@ export class OrderSuccessPage {
     () => this.payment.data()?.status ?? this.order.data()?.paymentStatus,
   );
 
+  protected readonly state = computed(() => {
+    const status: string | undefined = this.paymentStatus();
+    if (status === "COMPLETED") return "paid";
+    return status === "FAILED" || this.order.data()?.status === "CANCELLED" ? "failed" : "waiting";
+  });
+
   constructor() {
+    seo({ title: "Your order", noindex: true });
     effect(() => {
-      const paid = this.payment.data()?.status === "COMPLETED";
-      if (paid && cart.pendingAttempt()?.orderId === this.id()) void cart.clear();
+      const state = this.state();
+      if (state === "waiting" || cart.pendingAttempt()?.orderId !== this.id()) return;
+      // A failed attempt is over: the next try must be a new order.
+      if (state === "paid") void cart.clear();
+      else cart.setPendingAttempt(null);
     });
   }
 }

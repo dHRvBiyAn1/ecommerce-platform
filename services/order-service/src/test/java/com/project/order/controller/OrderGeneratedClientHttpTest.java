@@ -1,7 +1,9 @@
 package com.project.order.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -170,6 +172,40 @@ class OrderGeneratedClientHttpTest {
   }
 
   @Test
+  void onlyAdminsCanReadProductSales() throws Exception {
+    when(orderService.getProductSales(7))
+        .thenReturn(
+            List.of(
+                new com.project.order.generated.model.ProductSales()
+                    .productId("lamp")
+                    .sold(3L)
+                    .daily(List.of(1L, 2L))));
+
+    var sales = client(ADMIN, true).getProductSales(7).getData();
+
+    assertThat(sales).extracting("productId", "sold").containsExactly(tuple("lamp", 3L));
+    assertThatThrownBy(() -> ownerApi.getProductSales(7)).extracting("code").isEqualTo(403);
+    assertThatThrownBy(() -> ownerApi.getRevenue(7)).extracting("code").isEqualTo(403);
+    assertThatThrownBy(() -> ownerApi.getCustomerTotals()).extracting("code").isEqualTo(403);
+    assertThat(client(ADMIN, true).getRevenue(7).getData()).isEmpty();
+    assertThat(client(ADMIN, true).getCustomerTotals().getData()).isEmpty();
+  }
+
+  @Test
+  void onlyAdminsCanListTheOrdersOfAnotherCustomer() throws Exception {
+    when(orderService.getUserOrders(any(), any())).thenReturn(Page.empty());
+
+    client(ADMIN, true).getOrders(OTHER, null, null, null);
+    ownerApi.getOrders(OTHER, null, null, null);
+
+    var newestFirst =
+        org.springframework.data.domain.PageRequest.of(
+            0, 20, org.springframework.data.domain.Sort.by("createdAt").descending());
+    verify(orderService).getUserOrders(OTHER, newestFirst);
+    verify(orderService).getUserOrders(OWNER, newestFirst);
+  }
+
+  @Test
   void generatedClientCancellationUsesTheAuthenticatedOwner() throws Exception {
     when(orderService.cancelOrder("order-1", OWNER, false))
         .thenReturn(response("order-1", OWNER, com.project.order.model.OrderStatus.CANCELLED));
@@ -261,7 +297,8 @@ class OrderGeneratedClientHttpTest {
     assertThat(actualData).isEqualTo(legacyData);
     verify(orderService)
         .getUserOrders(
-            eq(OWNER), eq(PageRequest.of(page.getNumber(), page.getSize(), page.getSort())));
+            OWNER,
+            PageRequest.of(page.getNumber(), page.getSize(), Sort.by("createdAt").descending()));
   }
 
   @Test
@@ -285,7 +322,7 @@ class OrderGeneratedClientHttpTest {
                     Map.Entry::getKey,
                     java.util.stream.Collectors.groupingBy(
                         Map.Entry::getValue, java.util.stream.Collectors.counting())));
-    assertThat(registered).hasSize(6);
+    assertThat(registered).hasSize(9);
     registered
         .values()
         .forEach(methods -> methods.values().forEach(count -> assertThat(count).isEqualTo(1L)));

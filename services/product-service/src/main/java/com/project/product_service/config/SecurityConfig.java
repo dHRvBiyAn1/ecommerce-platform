@@ -50,11 +50,14 @@ public class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html")
                     .permitAll()
-                    // Seller and moderation views expose non-public product states.
+                    // Seller and moderation views expose non-public product states; saved products
+                    // are
+                    // personal.
                     .requestMatchers(
                         HttpMethod.GET,
                         "/api/v1/products/seller",
                         "/api/v1/products/seller/**",
+                        "/api/v1/products/wishlist",
                         "/api/v1/products/admin/**")
                     .authenticated()
                     // Public catalog reads

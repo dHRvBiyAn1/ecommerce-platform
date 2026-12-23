@@ -2,18 +2,22 @@ package com.project.product_service.service.impl;
 
 import com.project.common.exception.DuplicateResourceException;
 import com.project.common.exception.ResourceNotFoundException;
+import com.project.common.exception.ValidationException;
 import com.project.product_service.application.mapper.ProductMapper;
 import com.project.product_service.application.validator.CategoryIntegrityValidator;
 import com.project.product_service.application.validator.ProductAccessValidator;
+import com.project.product_service.generated.model.ProductFacets;
 import com.project.product_service.generated.model.ProductRequest;
 import com.project.product_service.generated.model.ProductResponse;
 import com.project.product_service.model.Product;
+import com.project.product_service.repository.ProductFilter;
 import com.project.product_service.repository.ProductRepository;
 import com.project.product_service.service.ProductEventPublisher;
 import com.project.product_service.service.ProductService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,8 +42,18 @@ public class ProductServiceImpl implements ProductService {
   public Page<ProductResponse> getAllActiveProducts(Pageable pageable) {
     return productRepository
         .findByActiveTrueAndApprovalStatus(
-            com.project.product_service.model.ProductApprovalStatus.APPROVED, pageable)
+            com.project.product_service.model.ProductApprovalStatus.APPROVED, publicOrder(pageable))
         .map(productMapper::toResponse);
+  }
+
+  @Override
+  public Page<ProductResponse> browse(ProductFilter filter, Pageable pageable) {
+    return productRepository.browse(filter, publicOrder(pageable)).map(productMapper::toResponse);
+  }
+
+  @Override
+  public ProductFacets countFacets(ProductFilter filter) {
+    return productRepository.countFacets(filter);
   }
 
   @Override
@@ -61,21 +75,27 @@ public class ProductServiceImpl implements ProductService {
             && product.getApprovalStatus()
                 == com.project.product_service.model.ProductApprovalStatus.APPROVED;
     if (!isPublic && !isOwner && !isAdmin) throw new ResourceNotFoundException("Product", id);
-    return productMapper.toResponse(product);
+    ProductResponse response = productMapper.toResponse(product);
+    if (isOwner || isAdmin) response.setCostPrice(product.getCostPrice());
+    return response;
   }
 
   @Override
   public Page<ProductResponse> getProductsByCategory(String categoryId, Pageable pageable) {
     return productRepository
         .findByCategoryIdAndActiveTrueAndApprovalStatus(
-            categoryId, com.project.product_service.model.ProductApprovalStatus.APPROVED, pageable)
+            categoryId,
+            com.project.product_service.model.ProductApprovalStatus.APPROVED,
+            publicOrder(pageable))
         .map(productMapper::toResponse);
   }
 
   @Override
   public Page<ProductResponse> searchProducts(String keyword, Pageable pageable) {
     // MongoDB's active-and-approved text query is authoritative for both page content and totals.
-    return productRepository.searchByText(keyword, pageable).map(productMapper::toResponse);
+    return productRepository
+        .searchByText(keyword, publicOrder(pageable))
+        .map(productMapper::toResponse);
   }
 
   @Override
@@ -104,6 +124,7 @@ public class ProductServiceImpl implements ProductService {
     product.setDescription(request.getDescription());
     product.setCategoryId(request.getCategoryId());
     product.setPrice(request.getPrice());
+    product.setCostPrice(request.getCostPrice());
     product.setStockQuantity(request.getStockQuantity());
     product.setImageUrls(request.getImageUrls());
     product.setSellerId(request.getSellerId());
@@ -143,6 +164,7 @@ public class ProductServiceImpl implements ProductService {
     product.setDescription(request.getDescription());
     product.setCategoryId(request.getCategoryId());
     product.setPrice(request.getPrice());
+    if (request.getCostPrice() != null) product.setCostPrice(request.getCostPrice());
     // Stock is not changed here: a form opened before a sale would bring sold units back.
     if (request.getImageUrls() != null) {
       product.setImageUrls(request.getImageUrls());
@@ -162,7 +184,20 @@ public class ProductServiceImpl implements ProductService {
       product.setReviewedBy(null);
     }
 
-    product = productRepository.save(product);
+    product =
+        productRepository.saveOnly(
+            product,
+            "name",
+            "description",
+            "categoryId",
+            "price",
+            "costPrice",
+            "imageUrls",
+            "attributes",
+            "approvalStatus",
+            "rejectionReason",
+            "reviewedAt",
+            "reviewedBy");
     eventPublisher.publishUpdated(product);
     if (priceChanged) eventPublisher.publishPriceChanged(product);
 
@@ -190,7 +225,9 @@ public class ProductServiceImpl implements ProductService {
             : null);
     product.setReviewedAt(java.time.LocalDateTime.now());
     product.setReviewedBy(adminId);
-    product = productRepository.save(product);
+    product =
+        productRepository.saveOnly(
+            product, "approvalStatus", "rejectionReason", "reviewedAt", "reviewedBy");
     log.info("Product {} {} by admin {}", id, status, adminId);
     eventPublisher.publishUpdated(product);
     return productMapper.toResponse(product);
@@ -211,7 +248,7 @@ public class ProductServiceImpl implements ProductService {
             .orElseThrow(() -> new ResourceNotFoundException("Product", id));
     productAccessValidator.requireSellerOrAdmin(product.getSellerId(), sellerId, isAdmin);
     product.setActive(false);
-    productRepository.save(product);
+    productRepository.saveOnly(product, "active");
     eventPublisher.publishDeleted(product);
   }
 
@@ -225,7 +262,7 @@ public class ProductServiceImpl implements ProductService {
             .orElseThrow(() -> new ResourceNotFoundException("Product", id));
     productAccessValidator.requireSellerOrAdmin(product.getSellerId(), sellerId, isAdmin);
     product.setActive(active);
-    product = productRepository.save(product);
+    product = productRepository.saveOnly(product, "active");
     if (active) eventPublisher.publishActivated(product);
     else eventPublisher.publishDeactivated(product);
     return productMapper.toResponse(product);
@@ -247,7 +284,7 @@ public class ProductServiceImpl implements ProductService {
             .orElseThrow(() -> new ResourceNotFoundException("Product", id));
     productAccessValidator.requireSellerOrAdmin(product.getSellerId(), sellerId, isAdmin);
     product.setStockQuantity(stockQuantity);
-    product = productRepository.save(product);
+    product = productRepository.saveOnly(product, "stockQuantity");
     eventPublisher.publishStockChanged(product);
     return productMapper.toResponse(product);
   }
@@ -256,12 +293,32 @@ public class ProductServiceImpl implements ProductService {
   public Page<ProductResponse> getProductsByPriceRange(
       BigDecimal min, BigDecimal max, Pageable pageable) {
     return productRepository
-        .findByPriceBetweenAndActiveTrue(min, max, pageable)
+        .findByPriceBetweenAndActiveTrue(min, max, publicOrder(pageable))
         .map(productMapper::toResponse);
   }
 
   @Override
   public Page<ProductResponse> filterByAttribute(String key, Object value, Pageable pageable) {
-    return productRepository.findByAttribute(key, value, pageable).map(productMapper::toResponse);
+    return productRepository
+        .findByAttribute(key, value, publicOrder(pageable))
+        .map(productMapper::toResponse);
+  }
+
+  @Override
+  public List<ProductResponse> getVariants(String id) {
+    ProductResponse product = getProduct(id);
+    Object family = product.getAttributes() == null ? null : product.getAttributes().get("family");
+    if (family == null) return List.of();
+    return productRepository.findVariants(family.toString(), product.getSellerId()).stream()
+        .map(productMapper::toResponse)
+        .toList();
+  }
+
+  /** The order of the products must not tell anybody which cost price is higher. */
+  private static Pageable publicOrder(Pageable pageable) {
+    if (pageable.getSort().getOrderFor("costPrice") != null) {
+      throw new ValidationException("Products cannot be sorted by costPrice");
+    }
+    return pageable;
   }
 }

@@ -164,7 +164,7 @@
                             <output>${project.build.directory}/generated-sources/openapi</output>
                             <apiPackage>com.project.authservice.generated.api</apiPackage>
                             <modelPackage>com.project.authservice.generated.model</modelPackage>
-                            <openapiNormalizer>FILTER=operationId:getProfile|updateProfile|setRoles|setActive|reject|approve|updateRolePermissions|getMine|apply|register|logout|changePassword|listRoles|createRole|providers|listUsers|getUser|list|get|jwks|deleteRole</openapiNormalizer>
+                            <openapiNormalizer>FILTER=operationId:getProfile|updateProfile|setRoles|setActive|reject|approve|updateRolePermissions|getMine|apply|register|logout|changePassword|listRoles|createRole|providers|listUsers|getUser|list|get|jwks|deleteRole|updateUser|listUserNotes|addUserNote|deleteUserNote</openapiNormalizer>
                             <!-- Auth filters also document text/plain errors; MVC responses remain JSON. -->
                             <additionalProperties>
                                 <additionalProperty>jsonOnlyControllerResponses=true</additionalProperty>

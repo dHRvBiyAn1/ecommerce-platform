@@ -80,6 +80,10 @@ class ProductGeneratedClientHttpTest {
 
   @MockitoBean private ProductService productService;
 
+  @MockitoBean private com.project.product_service.service.PurchaseService purchaseService;
+
+  @MockitoBean private com.project.product_service.service.ProductImageService productImageService;
+
   @MockitoBean private CategoryService categoryService;
 
   @MockitoBean private JwtDecoder jwtDecoder;
@@ -395,6 +399,11 @@ class ProductGeneratedClientHttpTest {
             Map.entry("/api/v1/products/{id}/approve", Set.of(RequestMethod.PUT)),
             Map.entry("/api/v1/products/{id}/reject", Set.of(RequestMethod.PUT)),
             Map.entry("/api/v1/products/admin/by-status", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/browse", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/facets", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/images", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/products/images/{imageId}", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/{productId}/extras", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/categories/{id}/products", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/categories", Set.of(RequestMethod.GET, RequestMethod.POST)),
             Map.entry(

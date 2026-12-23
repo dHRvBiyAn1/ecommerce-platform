@@ -4,6 +4,7 @@ import com.project.authservice.entity.Permission;
 import com.project.authservice.entity.Role;
 import com.project.authservice.entity.SellerApplicationStatus;
 import com.project.authservice.entity.User;
+import com.project.authservice.entity.UserNote;
 import com.project.authservice.generated.api.AdministrationApi;
 import com.project.authservice.generated.model.ApiResponseListRole;
 import com.project.authservice.generated.model.ApiResponsePageSellerApplicationResponse;
@@ -14,9 +15,12 @@ import com.project.authservice.generated.model.AssignRolesRequest;
 import com.project.authservice.generated.model.CreateRoleRequest;
 import com.project.authservice.generated.model.RejectApplicationRequest;
 import com.project.authservice.generated.model.UpdateRolePermissionsRequest;
+import com.project.authservice.generated.model.UserNoteRequest;
+import com.project.authservice.generated.model.UserUpdateRequest;
 import com.project.authservice.mapper.AuthApiMapper;
 import com.project.authservice.repository.PermissionRepository;
 import com.project.authservice.repository.RoleRepository;
+import com.project.authservice.repository.UserNoteRepository;
 import com.project.authservice.repository.UserRepository;
 import com.project.authservice.security.AuthenticatedUserValidator;
 import com.project.authservice.service.SellerApplicationService;
@@ -26,6 +30,7 @@ import com.project.common.exception.DuplicateResourceException;
 import com.project.common.exception.ResourceNotFoundException;
 import com.project.common.web.Responses;
 import jakarta.transaction.Transactional;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -46,6 +51,7 @@ public class AdminController implements AdministrationApi {
   private final UserRepository userRepository;
   private final RoleRepository roleRepository;
   private final PermissionRepository permissionRepository;
+  private final UserNoteRepository userNoteRepository;
   private final UserProfileService userProfileService;
   private final SellerApplicationService sellerApplicationService;
   private final AuthenticatedUserValidator authenticatedUserValidator;
@@ -209,5 +215,60 @@ public class AdminController implements AdministrationApi {
     role.setPermissions(permissions);
     return ResponseEntity.ok(
         apiMapper.toApiRole(Responses.success(apiMapper.toApi(roleRepository.save(role)))));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_WRITE + "')")
+  public ResponseEntity<com.project.authservice.generated.model.ApiResponseUserProfileDto>
+      updateUser(UUID userId, UserUpdateRequest userUpdateRequest) {
+    return ResponseEntity.ok(
+        apiMapper.toApiUserProfile(
+            Responses.success(userProfileService.updateProfile(userId, userUpdateRequest))));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_READ + "')")
+  public ResponseEntity<List<com.project.authservice.generated.model.UserNote>> listUserNotes(
+      UUID userId) {
+    return ResponseEntity.ok(
+        userNoteRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+            .map(AdminController::toApi)
+            .toList());
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_WRITE + "')")
+  public ResponseEntity<com.project.authservice.generated.model.UserNote> addUserNote(
+      UUID userId, UserNoteRequest userNoteRequest) {
+    if (!userRepository.existsById(userId)) throw new ResourceNotFoundException("User", userId);
+    UUID adminId =
+        authenticatedUserValidator.requireUserId(
+            SecurityContextHolder.getContext().getAuthentication());
+    User admin =
+        userRepository
+            .findById(adminId)
+            .orElseThrow(() -> new ResourceNotFoundException("User", adminId));
+    String author = admin.getDisplayName() == null ? admin.getEmail() : admin.getDisplayName();
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(
+            toApi(
+                userNoteRepository.save(
+                    new UserNote(userId, author, userNoteRequest.getText().strip()))));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_WRITE + "')")
+  @Transactional
+  public ResponseEntity<Void> deleteUserNote(UUID userId, UUID noteId) {
+    userNoteRepository.deleteByIdAndUserId(noteId, userId);
+    return ResponseEntity.noContent().build();
+  }
+
+  private static com.project.authservice.generated.model.UserNote toApi(UserNote note) {
+    return new com.project.authservice.generated.model.UserNote()
+        .id(note.getId())
+        .authorName(note.getAuthorName())
+        .text(note.getText())
+        .createdAt(note.getCreatedAt());
   }
 }

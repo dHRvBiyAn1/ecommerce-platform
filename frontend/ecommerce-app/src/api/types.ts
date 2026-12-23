@@ -86,6 +86,8 @@ export interface Product {
   description: string;
   categoryId: string;
   price: number;
+  /** Only for the seller and for admins. */
+  costPrice?: number | null;
   stockQuantity: number;
   imageUrls: string[] | null;
   sellerId: string;
@@ -93,6 +95,46 @@ export interface Product {
   /** Marketplace moderation status. New seller products default to PENDING. */
   approvalStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
   rejectionReason?: string | null;
+  attributes?: ProductAttributes | null;
+  ratingAverage?: number | null;
+  ratingCount?: number;
+  createdAt?: string | null;
+}
+
+/** Details the shop can show and filter by. All of them are optional. */
+export interface ProductAttributes {
+  brand?: string;
+  colours?: string[];
+  material?: string;
+  features?: string[];
+  tags?: string[];
+  /** The price before a reduction. */
+  compareAtPrice?: number;
+  /** Ships within two days. */
+  shipsFast?: boolean;
+  /** Products of a seller with the same family are colours and editions of each other. */
+  family?: string;
+  edition?: string;
+  /** In grams. */
+  weight?: number;
+  /** Customs number for sales abroad. */
+  hsCode?: string;
+}
+
+export interface FacetCount {
+  value: string;
+  count: number;
+}
+
+/** How many products are behind each filter choice. */
+export interface ProductFacets {
+  categories: FacetCount[];
+  brands: FacetCount[];
+  features: FacetCount[];
+  colours: FacetCount[];
+  materials: FacetCount[];
+  lowestPrice?: number;
+  highestPrice?: number;
 }
 
 export interface Category {
@@ -109,9 +151,33 @@ export interface ProductRequest {
   description: string;
   categoryId: string;
   price: number;
+  costPrice?: number;
   stockQuantity: number;
   imageUrls?: string[] | null;
   sellerId?: string;
+  attributes?: ProductAttributes;
+}
+
+/** Paid units of a product. `daily` goes from the oldest day to today. */
+export interface ProductSales {
+  productId: string;
+  sold: number;
+  daily: number[];
+}
+
+/** Paid orders of one day. */
+export interface DailyRevenue {
+  day: string;
+  orders: number;
+  revenue: number;
+}
+
+/** The paid orders of one customer. */
+export interface CustomerTotals {
+  userId: string;
+  orders: number;
+  spent: number;
+  lastOrderAt: string;
 }
 
 // ---- Inventory ----

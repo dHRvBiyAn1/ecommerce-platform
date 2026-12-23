@@ -2,6 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { auth } from "@/stores/auth";
 import { cart } from "@/stores/cart";
+import { compare } from "@/stores/compare";
+import { saved } from "@/stores/saved";
 import { server } from "./server";
 
 // Browser features that jsdom does not have.
@@ -22,6 +24,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(async () => {
   auth.clear();
   await cart.clear();
+  saved.clear();
+  compare.clear();
   localStorage.clear();
   server.resetHandlers();
 });

@@ -1,10 +1,13 @@
-import { Component, computed } from "@angular/core";
+import { Component, computed, signal } from "@angular/core";
+import { RouterLink } from "@angular/router";
 import { LucidePlus } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { addStock, listInventory } from "@/api/inventory";
 import type { InventoryItem } from "@/api/types";
+import { AdminHeader } from "@/components/admin-header";
 import { type Column, DataTable, TableRow } from "@/components/data-table";
-import { Spinner } from "@/components/spinner";
+import { PageSpinner } from "@/components/spinner";
+import { StatCard } from "@/components/stat-card";
 import { injectChange } from "@/lib/change";
 import { compact } from "@/lib/utils";
 
@@ -16,85 +19,90 @@ const BADGES = { "Out of stock": "badge-destructive", Low: "badge-warning", Heal
 
 @Component({
   selector: "app-admin-inventory",
-  imports: [DataTable, LucidePlus, Spinner, TableRow],
+  imports: [AdminHeader, DataTable, LucidePlus, PageSpinner, RouterLink, StatCard, TableRow],
   template: `
-    <div class="space-y-8">
-      <header>
-        <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Operations</p>
-        <h1 class="mt-2 font-display text-3xl font-semibold tracking-tight">Inventory</h1>
-      </header>
-
-      @if (result.isLoading()) {
-        <app-spinner />
-      } @else if (items().length === 0) {
-        <div class="card p-10 text-center text-sm text-muted-foreground">
-          No inventory rows yet. Each product needs an inventory item before it can be reserved.
+    <app-admin-header title="Inventory" />
+    @if (result.isLoading()) {
+      <app-page-spinner />
+    } @else {
+      <div class="stagger grid grid-cols-3 gap-3">
+        <app-stat-card label="Units on hand" [value]="compact(units())" [hint]="compact(reserved()) + ' reserved'" />
+        <app-stat-card label="Low stock" [value]="only('Low').length" hint="at or under the limit" />
+        <app-stat-card label="Out of stock" [value]="only('Out of stock').length" hint="cannot be sold" />
+      </div>
+      <app-data-table
+        class="mt-4"
+        [columns]="columns"
+        [searchBy]="sku"
+        searchPlaceholder="Search by SKU"
+        [emptyText]="items().length ? 'Nothing here.' : 'No products with stock yet.'"
+      >
+        <div class="flex gap-1.5" role="group" aria-label="Stock status">
+          @for (s of filters; track s) {
+            <button type="button" class="chip" [attr.aria-pressed]="filter() === s" (click)="filter.set(s)">
+              {{ s }} <span class="tabular-nums opacity-60">{{ only(s).length }}</span>
+            </button>
+          }
         </div>
-      } @else {
-        <app-data-table
-          [columns]="columns"
-          [searchBy]="sku"
-          searchPlaceholder="Search by SKU…"
-          emptyText="No inventory rows match your search."
-        >
-          <ng-template [appRow]="items()" let-i>
-            @let status = stockStatus(i);
-            <td class="font-mono text-xs">{{ i.sku }}</td>
-            <td class="font-mono text-xs">{{ compact(i.quantity) }}</td>
-            <td class="font-mono text-xs">{{ compact(i.reservedQuantity) }}</td>
-            <td class="font-mono text-xs">{{ compact(i.availableQuantity) }}</td>
-            <td class="font-mono text-xs">{{ i.lowStockThreshold }}</td>
-            <td>
-              <div class="badge" [class]="badges[status]">{{ status }}</div>
-            </td>
-            <td>
-              <form
-                class="inline-flex items-center gap-2"
-                (submit)="$event.preventDefault(); add(i.productId, amount.valueAsNumber)"
-              >
-                <input
-                  #amount
-                  class="input h-9 w-20"
-                  type="number"
-                  value="10"
-                  min="1"
-                  [attr.aria-label]="'Quantity to add to ' + i.sku"
-                />
-                <button type="submit" class="btn btn-outline btn-sm"><svg lucidePlus></svg> Add</button>
-              </form>
-            </td>
-          </ng-template>
-        </app-data-table>
-      }
-    </div>
+        <ng-template [appRow]="only(filter())" let-i>
+          @let status = stockStatus(i);
+          <td>
+            <a [routerLink]="['/admin/products', i.productId]" class="whitespace-nowrap font-medium hover:underline">{{ i.sku }}</a>
+            <span class="mt-0.5 block text-xs md:hidden">
+              {{ i.availableQuantity }} available <span class="badge ml-1" [class]="badges[status]">{{ status }}</span>
+            </span>
+          </td>
+          <td class="text-right tabular-nums max-md:hidden">{{ i.quantity }}</td>
+          <td class="text-right tabular-nums max-md:hidden">{{ i.reservedQuantity }}</td>
+          <td class="text-right font-medium tabular-nums max-md:hidden">{{ i.availableQuantity }}</td>
+          <td class="text-right tabular-nums text-muted-foreground max-md:hidden">{{ i.lowStockThreshold }}</td>
+          <td class="max-md:hidden"><span class="badge" [class]="badges[status]">{{ status }}</span></td>
+          <td>
+            <form class="flex items-center justify-end gap-2" (submit)="$event.preventDefault(); add(i.productId, amount.valueAsNumber)">
+              <input #amount class="input h-9 w-20 max-sm:w-16 max-sm:px-2" type="number" value="10" min="1" [attr.aria-label]="'Units to add to ' + i.sku" />
+              <button type="submit" class="btn btn-outline btn-sm" [disabled]="restock.isPending()"><svg lucidePlus class="max-sm:hidden"></svg> Add</button>
+            </form>
+          </td>
+        </ng-template>
+      </app-data-table>
+    }
   `,
 })
 export class AdminInventoryPage {
   protected readonly compact = compact;
   protected readonly stockStatus = stockStatus;
   protected readonly badges = BADGES;
+  protected readonly filters = ["All", "Healthy", "Low", "Out of stock"] as const;
+  protected readonly filter = signal<(typeof this.filters)[number]>("All");
   protected readonly sku = (i: InventoryItem) => i.sku;
   protected readonly columns: Column<InventoryItem>[] = [
     { label: "SKU", value: this.sku },
-    { label: "On hand", value: (i) => i.quantity },
-    { label: "Reserved", value: (i) => i.reservedQuantity },
-    { label: "Available", value: (i) => i.availableQuantity },
-    { label: "Threshold", value: (i) => i.lowStockThreshold },
-    { label: "Status", value: stockStatus },
-    { label: "Add stock" },
+    { label: "On hand", value: (i) => i.quantity, right: true, wide: true },
+    { label: "Reserved", value: (i) => i.reservedQuantity, right: true, wide: true },
+    { label: "Available", value: (i) => i.availableQuantity, right: true, wide: true },
+    { label: "Low at", value: (i) => i.lowStockThreshold, right: true, wide: true },
+    { label: "Status", value: stockStatus, wide: true },
+    { label: "Add stock", right: true },
   ];
 
+  // shortcut: the first 200 products, let the server filter and page when there are more
   protected readonly result = injectQuery(() => ({
     queryKey: ["admin", "inventory"],
     queryFn: () => listInventory(0, 200),
   }));
   protected readonly items = computed(() => this.result.data()?.content ?? []);
 
-  private readonly restock = injectChange({
+  protected readonly units = computed(() => this.items().reduce((sum, i) => sum + i.quantity, 0));
+  protected readonly reserved = computed(() => this.items().reduce((sum, i) => sum + i.reservedQuantity, 0));
+  protected only(status: (typeof this.filters)[number]) {
+    return this.items().filter((i) => status === "All" || stockStatus(i) === status);
+  }
+
+  protected readonly restock = injectChange({
     send: ({ productId, quantity }: { productId: string; quantity: number }) => addStock(productId, quantity),
     done: () => "Stock added",
     failed: "Failed",
-    reload: [["admin", "inventory"]],
+    reload: [["admin"], ["product"], ["products"]],
   });
 
   protected add(productId: string, quantity: number) {

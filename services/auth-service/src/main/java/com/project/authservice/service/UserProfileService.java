@@ -32,8 +32,8 @@ public class UserProfileService {
   public UserProfileDto updateProfile(UUID userId, UserUpdateRequest request) {
     User user = findUser(userId);
     if (request.getDisplayName() != null) user.setDisplayName(request.getDisplayName());
-    if (request.getImageUrl() != null) user.setImageUrl(request.getImageUrl());
-    if (request.getPhone() != null) user.setPhone(request.getPhone());
+    if (request.getImageUrl() != null) user.setImageUrl(emptyToNull(request.getImageUrl()));
+    if (request.getPhone() != null) user.setPhone(emptyToNull(request.getPhone()));
     if (request.getShippingAddress() != null)
       user.setShippingAddress(addressMapper.toEntity(request.getShippingAddress()));
     if (request.getBillingAddress() != null)
@@ -57,5 +57,9 @@ public class UserProfileService {
     return userRepository
         .findById(userId)
         .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+  }
+
+  private static String emptyToNull(String text) {
+    return text.isEmpty() ? null : text;
   }
 }

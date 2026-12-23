@@ -12,6 +12,8 @@ spring:
   data:
     mongodb:
       auto-index-creation: true
+      representation:
+        big-decimal: decimal128
   config:
     import: optional:configserver:http://config-server:8888
 

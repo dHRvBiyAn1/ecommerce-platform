@@ -1,29 +1,18 @@
 import { Tab, TabContent, TabList, TabPanel, Tabs } from "@angular/aria/tabs";
 import { Component, computed, effect, inject, input } from "@angular/core";
 import { FormField } from "@angular/forms/signals";
-import {
-  LucideActivity,
-  LucideBadgeCheck,
-  LucideMail,
-  LucideMapPin,
-  LucidePhone,
-  LucideShield,
-  LucideUser,
-} from "@lucide/angular";
 import { QueryClient, injectQuery } from "@tanstack/angular-query";
 import { z } from "zod";
 import { changePassword, me, updateProfile } from "@/api/auth";
 import type { Address, UserProfile } from "@/api/types";
-import { AddressFields, AddressSchema, EMPTY_ADDRESS, PhoneSchema } from "@/components/address-fields";
+import { AddressFields, AddressSchema, EMPTY_ADDRESS, PhoneSchema, filled } from "@/components/address-fields";
 import { Field } from "@/components/field";
-import { Spinner } from "@/components/spinner";
+import { PageSpinner, Spinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
+import { seo } from "@/lib/seo";
 import { initials } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
 import { auth } from "@/stores/auth";
-
-const CARD =
-  "card block rounded-2xl border-white/10 bg-card/45 shadow-xl backdrop-blur-md transition-all duration-300 hover:border-accent/20";
 
 const ProfileSchema = z.object({
   displayName: z.string().min(2).max(80),
@@ -58,19 +47,12 @@ function injectProfileChange(done: () => string, failed: string) {
   });
 }
 
-/** The address without missing values, as the form needs it. */
-const filled = (address?: Address | null) => {
-  const values = { ...EMPTY_ADDRESS };
-  for (const key of Object.keys(values) as (keyof Address)[]) values[key] = address?.[key] ?? values[key];
-  return values;
-};
-
 @Component({
   selector: "app-identity-card",
   imports: [Field, FormField, Spinner],
-  host: { class: CARD },
+  host: { class: "card block" },
   template: `
-    <div class="card-header"><h2 class="card-title">Identity</h2></div>
+    <div class="card-header"><h2 class="card-title">About you</h2></div>
     <form class="card-content space-y-4" (submit)="form.submit($event, send)">
       <div class="flex items-center gap-4">
         @if (user().imageUrl) {
@@ -96,10 +78,7 @@ const filled = (address?: Address | null) => {
         </app-field>
       </div>
 
-      <div class="separator"></div>
-      <div class="text-xs text-muted-foreground">Roles: {{ user().roles.join(", ") || "—" }}</div>
-
-      <button type="submit" class="btn btn-accent" [disabled]="save.isPending()">
+      <button type="submit" class="btn btn-primary" [disabled]="save.isPending()">
         @if (save.isPending()) {
           <app-spinner />
         } @else {
@@ -115,7 +94,7 @@ export class IdentityCard {
   protected readonly form = zodForm(ProfileSchema, { displayName: "", phone: "", imageUrl: "" });
   protected readonly save = injectProfileChange(() => "Profile updated", "Update failed");
   protected readonly send = ({ displayName, phone, imageUrl }: z.infer<typeof ProfileSchema>) =>
-    this.save.mutate({ displayName, phone: phone || null, imageUrl: imageUrl || null });
+    this.save.mutate({ displayName, phone, imageUrl });
 
   constructor() {
     effect(() => {
@@ -128,7 +107,7 @@ export class IdentityCard {
 @Component({
   selector: "app-password-card",
   imports: [Field, FormField, Spinner],
-  host: { class: CARD },
+  host: { class: "card block" },
   template: `
     <div class="card-header"><h2 class="card-title">Change password</h2></div>
     <form class="card-content space-y-4" (submit)="form.submit($event, save.mutate)">
@@ -164,7 +143,7 @@ export class PasswordCard {
 @Component({
   selector: "app-address-card",
   imports: [AddressFields, Spinner],
-  host: { class: CARD },
+  host: { class: "card block" },
   template: `
     <div class="card-header">
       <h2 class="card-title">{{ heading() }}</h2>
@@ -173,7 +152,7 @@ export class PasswordCard {
     <form class="card-content grid gap-3 sm:grid-cols-2" (submit)="form.submit($event, send)">
       <app-address-fields [fields]="form.fields" [error]="form.error" />
       <div class="flex items-center justify-between gap-2 pt-2 sm:col-span-2">
-        <button type="submit" class="btn btn-accent" [disabled]="save.isPending()">
+        <button type="submit" class="btn btn-primary" [disabled]="save.isPending()">
           @if (save.isPending()) {
             <app-spinner />
           } @else {
@@ -208,164 +187,61 @@ export class AddressCard {
 
 @Component({
   selector: "app-profile",
-  imports: [
-    AddressCard,
-    IdentityCard,
-    LucideActivity,
-    LucideBadgeCheck,
-    LucideMail,
-    LucideMapPin,
-    LucidePhone,
-    LucideShield,
-    LucideUser,
-    PasswordCard,
-    Spinner,
-    Tab,
-    TabContent,
-    TabList,
-    TabPanel,
-    Tabs,
-  ],
+  imports: [AddressCard, IdentityCard, PageSpinner, PasswordCard, Tab, TabContent, TabList, TabPanel, Tabs],
   template: `
-    <div class="container relative py-12">
-      <div class="absolute inset-0 -z-10 flex justify-center overflow-hidden">
-        <div class="h-96 w-[600px] rounded-full bg-accent/5 blur-3xl"></div>
-        <div class="ml-96 h-80 w-80 rounded-full bg-destructive/5 blur-3xl"></div>
-      </div>
-
-      <header class="mb-10">
-        <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">Account settings</p>
-        <h1 class="mt-2 font-display text-4xl font-semibold tracking-tight">Profile</h1>
-      </header>
-
-      @if (profile.isLoading()) {
-        <app-spinner />
-      } @else if (profile.data(); as user) {
-        <div class="space-y-8">
-          <div class="grid gap-6 md:grid-cols-3">
-            <div
-              class="relative flex flex-col justify-between gap-6 overflow-hidden rounded-2xl border border-white/10 bg-card/45 p-6 shadow-xl backdrop-blur-md sm:flex-row sm:items-center md:col-span-2"
-            >
-              <div class="absolute -right-20 -top-20 h-48 w-48 rounded-full bg-accent/10 blur-2xl"></div>
-              <div class="flex min-w-0 items-center gap-6">
-                @if (user.imageUrl) {
-                  <img
-                    [src]="user.imageUrl"
-                    [alt]="user.displayName ?? 'Profile'"
-                    class="h-20 w-20 rounded-full object-cover ring-2 ring-accent/30"
-                  />
-                } @else {
-                  <div
-                    class="grid h-20 w-20 place-items-center rounded-full bg-accent/15 font-display text-2xl font-bold text-accent"
-                  >
-                    {{ initials(user.displayName ?? user.email) }}
-                  </div>
-                }
-                <div class="min-w-0">
-                  <div class="inline-flex items-center gap-2">
-                    <h2 class="truncate font-display text-2xl font-bold tracking-tight">
-                      {{ user.displayName ?? "Dear Member" }}
-                    </h2>
-                    @if (user.roles.includes("ADMIN")) {
-                      <span
-                        class="inline-flex items-center gap-1 rounded bg-accent/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent"
-                      >
-                        <svg lucideBadgeCheck class="h-3.5 w-3.5"></svg> Staff
-                      </span>
-                    }
-                  </div>
-                  <p class="mt-1 flex items-center gap-2 truncate text-sm text-muted-foreground">
-                    <svg lucideMail class="h-3.5 w-3.5"></svg> {{ user.email }}
-                  </p>
-                  @if (user.phone) {
-                    <p class="mt-0.5 flex items-center gap-2 truncate text-sm text-muted-foreground">
-                      <svg lucidePhone class="h-3.5 w-3.5"></svg> {{ user.phone }}
-                    </p>
-                  }
-                </div>
-              </div>
-            </div>
-
-            <div
-              class="flex flex-col justify-between rounded-2xl border border-white/10 bg-card/40 p-6 shadow-xl backdrop-blur-md"
-            >
-              <div>
-                <p class="font-mono text-xs uppercase tracking-widest text-muted-foreground">Platform Access</p>
-                <div class="mt-3 space-y-2 text-sm">
-                  <div class="flex justify-between">
-                    <span class="text-muted-foreground">Authorized roles</span>
-                    <span class="font-medium">{{ user.roles.join(", ") || "Member" }}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="text-muted-foreground">Auth method</span>
-                    <span class="font-medium">{{ hasPassword() ? "Local Password" : "Google SSO" }}</span>
-                  </div>
-                </div>
-              </div>
-              <div class="mt-4 flex items-center gap-2 border-t border-white/5 pt-4 text-xs text-muted-foreground">
-                <svg lucideActivity class="h-3.5 w-3.5 animate-pulse text-accent"></svg>
-                <span>Account status: Healthy</span>
-              </div>
-            </div>
-          </div>
-
-          <div ngTabs>
-            <div
-              ngTabList
-              selectedTab="identity"
-              class="tabs-list mb-8 flex h-auto w-full justify-start gap-8 rounded-none border-b border-white/10 bg-transparent p-0"
-            >
-              <button type="button" ngTab value="identity" [class]="tabClass">
-                <svg lucideUser class="mr-2 h-4 w-4"></svg> Personal info
-              </button>
-              @if (hasPassword()) {
-                <button type="button" ngTab value="security" [class]="tabClass">
-                  <svg lucideShield class="mr-2 h-4 w-4"></svg> Security
-                </button>
-              }
-              <button type="button" ngTab value="addresses" [class]="tabClass">
-                <svg lucideMapPin class="mr-2 h-4 w-4"></svg> Address book
-              </button>
-            </div>
-
-            <div ngTabPanel value="identity" class="tab-panel mt-0">
-              <ng-template ngTabContent><app-identity-card class="max-w-2xl" [user]="user" /></ng-template>
-            </div>
-            @if (hasPassword()) {
-              <div ngTabPanel value="security" class="tab-panel mt-0">
-                <ng-template ngTabContent><app-password-card class="max-w-2xl" /></ng-template>
-              </div>
-            }
-            <div ngTabPanel value="addresses" class="tab-panel mt-0">
-              <ng-template ngTabContent>
-                <div class="grid gap-6 md:grid-cols-2">
-                  <app-address-card
-                    heading="Shipping address"
-                    description="We'll ship every order here unless you choose another at checkout."
-                    kind="shippingAddress"
-                    [address]="user.shippingAddress"
-                  />
-                  <app-address-card
-                    heading="Billing address"
-                    description="Used on invoices and receipts."
-                    kind="billingAddress"
-                    [address]="user.billingAddress"
-                    [copyFrom]="user.shippingAddress"
-                  />
-                </div>
-              </ng-template>
-            </div>
-          </div>
+    <h1 class="text-3xl font-semibold">Profile</h1>
+    @if (profile.isLoading()) {
+      <app-page-spinner />
+    } @else if (profile.data(); as user) {
+      <p class="mt-1 text-sm text-muted-foreground">
+        You sign in with {{ hasPassword() ? "your email and password" : "Google" }}.
+      </p>
+      <div ngTabs class="mt-6">
+        <div ngTabList selectedTab="identity" class="tabs-list">
+          <button type="button" ngTab value="identity" class="tab">About you</button>
+          <button type="button" ngTab value="addresses" class="tab">Addresses</button>
+          @if (hasPassword()) {
+            <button type="button" ngTab value="security" class="tab">Password</button>
+          }
         </div>
-      }
-    </div>
+        <div ngTabPanel value="identity" class="tab-panel">
+          <ng-template ngTabContent><app-identity-card class="max-w-2xl" [user]="user" /></ng-template>
+        </div>
+        <div ngTabPanel value="addresses" class="tab-panel">
+          <ng-template ngTabContent>
+            <div class="grid gap-5 xl:grid-cols-2">
+              <app-address-card
+                heading="Shipping address"
+                description="Filled in for you at checkout."
+                kind="shippingAddress"
+                [address]="user.shippingAddress"
+              />
+              <app-address-card
+                heading="Billing address"
+                description="Goes on your orders when it is not the shipping address."
+                kind="billingAddress"
+                [address]="user.billingAddress"
+                [copyFrom]="user.shippingAddress"
+              />
+            </div>
+          </ng-template>
+        </div>
+        @if (hasPassword()) {
+          <div ngTabPanel value="security" class="tab-panel">
+            <ng-template ngTabContent><app-password-card class="max-w-2xl" /></ng-template>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="card mt-6 p-10 text-center text-muted-foreground" role="alert">We could not load your profile.</p>
+    }
   `,
 })
 export class ProfilePage {
-  protected readonly initials = initials;
-  protected readonly tabClass =
-    "tab rounded-none border-b-2 border-transparent px-1 py-3 tracking-wide aria-selected:border-accent aria-selected:bg-transparent aria-selected:shadow-none";
-
   protected readonly profile = injectQuery(() => ({ queryKey: ["me"], queryFn: me }));
   protected readonly hasPassword = computed(() => this.profile.data()?.hasPassword !== false);
+
+  constructor() {
+    seo({ title: "Profile", noindex: true });
+  }
 }

@@ -1,9 +1,12 @@
 package com.project.product_service.service;
 
+import com.project.product_service.generated.model.ProductFacets;
 import com.project.product_service.generated.model.ProductRequest;
 import com.project.product_service.generated.model.ProductResponse;
+import com.project.product_service.repository.ProductFilter;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,6 +18,12 @@ public interface ProductService {
   Page<ProductResponse> searchProducts(String keyword, Pageable pageable);
 
   Page<ProductResponse> getProductsByCategory(String categoryId, Pageable pageable);
+
+  /** Public products that match every filter. */
+  Page<ProductResponse> browse(ProductFilter filter, Pageable pageable);
+
+  /** Number of public products behind each filter choice. */
+  ProductFacets countFacets(ProductFilter filter);
 
   ProductResponse getProduct(String id);
 
@@ -57,4 +66,10 @@ public interface ProductService {
    * filterByAttribute("color", "red", pageable)}
    */
   Page<ProductResponse> filterByAttribute(String key, Object value, Pageable pageable);
+
+  /**
+   * The colours and editions of a product. Each one is a product of the same seller with the same
+   * {@code family} attribute, so each has its own price and stock.
+   */
+  List<ProductResponse> getVariants(String id);
 }

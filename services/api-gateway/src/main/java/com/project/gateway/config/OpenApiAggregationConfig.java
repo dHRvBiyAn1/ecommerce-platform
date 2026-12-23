@@ -59,6 +59,7 @@ public class OpenApiAggregationConfig implements WebMvcConfigurer {
       String authorization = request.getHeader("Authorization");
       if (isPublic(request.getRequestURI())
           || isPublicCatalogRead(request)
+          || isNewsletterSignUp(request)
           || (authorization != null && !authorization.isBlank())) {
         return true;
       }
@@ -83,7 +84,13 @@ public class OpenApiAggregationConfig implements WebMvcConfigurer {
       return isPathOrChild(path, "/api/v1/categories")
           || (isPathOrChild(path, "/api/v1/products")
               && !isPathOrChild(path, "/api/v1/products/seller")
+              && !isPathOrChild(path, "/api/v1/products/wishlist")
               && !isPathOrChild(path, "/api/v1/products/admin"));
+    }
+
+    private static boolean isNewsletterSignUp(HttpServletRequest request) {
+      return "POST".equals(request.getMethod())
+          && "/api/v1/notifications/newsletter".equals(request.getRequestURI());
     }
 
     private static boolean isPathOrChild(String path, String root) {

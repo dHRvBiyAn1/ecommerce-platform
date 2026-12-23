@@ -81,6 +81,8 @@ class NotificationGeneratedClientHttpTest {
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
+  @MockitoBean private com.project.notification.service.NewsletterService newsletter;
+
   @MockitoSpyBean private NotificationService notificationService;
 
   private NotificationsApi ownerApi;
@@ -258,6 +260,58 @@ class NotificationGeneratedClientHttpTest {
     return rawListResponse(query).statusCode();
   }
 
+  @Test
+  void guestsCanSignUpForTheNewsletterWithARealAddress() throws Exception {
+    assertThat(signUp("ada@example.com")).isEqualTo(204);
+    assertThat(signUp("not-an-address")).isEqualTo(400);
+    org.mockito.Mockito.verify(newsletter).subscribe("ada@example.com");
+  }
+
+  @Test
+  void onlyAdminsSeeAndChangeTheListOfSubscribers() throws Exception {
+    String path = "/api/v1/notifications/newsletter";
+    String address = "{\"email\":\"ada@example.com\"}";
+    when(newsletter.list())
+        .thenReturn(
+            List.of(
+                new com.project.notification.model.NewsletterSubscriber(
+                    "ada@example.com", java.time.Instant.EPOCH)));
+
+    assertThat(send("GET", path, OWNER_TOKEN, "").statusCode()).isEqualTo(403);
+    assertThat(send("POST", path + "/unsubscribe", OWNER_TOKEN, address).statusCode())
+        .isEqualTo(403);
+    org.mockito.Mockito.verifyNoInteractions(newsletter);
+    assertThat(send("GET", path, ADMIN_TOKEN, "").body()).contains("ada@example.com");
+    assertThat(send("POST", path + "/unsubscribe", ADMIN_TOKEN, address).statusCode())
+        .isEqualTo(204);
+    org.mockito.Mockito.verify(newsletter).unsubscribe("ada@example.com");
+  }
+
+  private HttpResponse<String> send(String method, String path, String token, String body)
+      throws Exception {
+    return httpClient.send(
+        HttpRequest.newBuilder(
+                URI.create("http://localhost:" + serverContext.getWebServer().getPort() + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private int signUp(String email) throws Exception {
+    HttpRequest request =
+        HttpRequest.newBuilder(
+                URI.create(
+                    "http://localhost:"
+                        + serverContext.getWebServer().getPort()
+                        + "/api/v1/notifications/newsletter"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"" + email + "\"}"))
+            .build();
+    return httpClient.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+  }
+
   private HttpResponse<String> rawListResponse(String query) throws Exception {
     HttpRequest request =
         HttpRequest.newBuilder(
@@ -323,6 +377,7 @@ class NotificationGeneratedClientHttpTest {
       })
   @Import({
     NotificationController.class,
+    NewsletterController.class,
     SecurityConfig.class,
     com.project.notification.generated.mapper.NotificationMapperImpl.class,
     NotificationService.class,

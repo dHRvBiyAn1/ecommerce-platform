@@ -43,8 +43,8 @@ export const routes: Routes = [
       },
       {
         path: "categories/:id",
-        canMatch: [shopper],
-        loadComponent: () => import("@/pages/storefront/catalog").then((m) => m.CatalogPage),
+        redirectTo: ({ params }) =>
+          inject(Router).createUrlTree(["/products"], { queryParams: { category: params["id"] } }),
       },
       {
         path: "cart",
@@ -61,32 +61,45 @@ export const routes: Routes = [
         canMatch: [shopper, signedIn],
         loadComponent: () => import("@/pages/storefront/order-success").then((m) => m.OrderSuccessPage),
       },
-      ...forbidden(["products", "products/:id", "categories/:id", "cart", "checkout", "order-success/:id"]),
-      { path: "account", pathMatch: "full", redirectTo: "account/orders" },
+      ...forbidden(["products", "products/:id", "cart", "checkout", "order-success/:id"]),
+      ...["help", "shipping", "about", "privacy", "cookies", "accessibility"].map((page) => ({
+        path: page,
+        data: { page },
+        loadComponent: () => import("@/pages/storefront/info").then((m) => m.InfoPage),
+      })),
       {
-        path: "account/orders",
+        path: "account",
         canMatch: [signedIn],
-        loadComponent: () => import("@/pages/account/orders").then((m) => m.OrdersPage),
-      },
-      {
-        path: "account/orders/:id",
-        canMatch: [signedIn],
-        loadComponent: () => import("@/pages/account/order-detail").then((m) => m.OrderDetailPage),
-      },
-      {
-        path: "account/profile",
-        canMatch: [signedIn],
-        loadComponent: () => import("@/pages/account/profile").then((m) => m.ProfilePage),
-      },
-      {
-        path: "account/notifications",
-        canMatch: [signedIn],
-        loadComponent: () => import("@/pages/account/notifications").then((m) => m.NotificationsPage),
-      },
-      {
-        path: "account/become-seller",
-        canMatch: [signedIn],
-        loadComponent: () => import("@/pages/account/become-seller").then((m) => m.BecomeSellerPage),
+        loadComponent: () => import("@/layouts/account-layout").then((m) => m.AccountLayout),
+        children: [
+          { path: "", pathMatch: "full", redirectTo: "orders" },
+          {
+            path: "orders",
+            loadComponent: () => import("@/pages/account/orders").then((m) => m.OrdersPage),
+          },
+          {
+            path: "orders/:id",
+            loadComponent: () => import("@/pages/account/order-detail").then((m) => m.OrderDetailPage),
+          },
+          {
+            path: "saved",
+            canMatch: [shopper],
+            loadComponent: () => import("@/pages/account/saved").then((m) => m.SavedPage),
+          },
+          {
+            path: "profile",
+            loadComponent: () => import("@/pages/account/profile").then((m) => m.ProfilePage),
+          },
+          {
+            path: "notifications",
+            loadComponent: () => import("@/pages/account/notifications").then((m) => m.NotificationsPage),
+          },
+          {
+            path: "become-seller",
+            loadComponent: () => import("@/pages/account/become-seller").then((m) => m.BecomeSellerPage),
+          },
+          ...forbidden(["saved"]),
+        ],
       },
     ],
   },
@@ -127,12 +140,33 @@ export const routes: Routes = [
       },
       {
         path: "orders",
+        canMatch: [admin],
         loadComponent: () => import("@/pages/admin/orders").then((m) => m.AdminOrdersPage),
       },
       {
         path: "users",
         canMatch: [admin],
         loadComponent: () => import("@/pages/admin/users").then((m) => m.AdminUsersPage),
+      },
+      {
+        path: "users/:id",
+        canMatch: [admin],
+        loadComponent: () => import("@/pages/admin/customer").then((m) => m.AdminCustomerPage),
+      },
+      {
+        path: "discounts",
+        canMatch: [admin],
+        loadComponent: () => import("@/pages/admin/discounts").then((m) => m.AdminDiscountsPage),
+      },
+      {
+        path: "analytics",
+        canMatch: [admin],
+        loadComponent: () => import("@/pages/admin/analytics").then((m) => m.AdminAnalyticsPage),
+      },
+      {
+        path: "reviews",
+        canMatch: [admin],
+        loadComponent: () => import("@/pages/admin/reviews").then((m) => m.AdminReviewsPage),
       },
       {
         path: "seller-applications",
@@ -145,7 +179,16 @@ export const routes: Routes = [
         canMatch: [admin],
         loadComponent: () => import("@/pages/admin/product-approvals").then((m) => m.AdminProductApprovalsPage),
       },
-      ...forbidden(["users", "seller-applications", "product-approvals"]),
+      ...forbidden([
+        "orders",
+        "users",
+        "users/:id",
+        "discounts",
+        "analytics",
+        "reviews",
+        "seller-applications",
+        "product-approvals",
+      ]),
     ],
   },
   { path: "admin", canMatch: [() => !auth.isSeller()], children: [{ path: "**", component: UnauthorizedPage }] },

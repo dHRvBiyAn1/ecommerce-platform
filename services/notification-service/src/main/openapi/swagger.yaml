@@ -14,7 +14,62 @@ servers:
 tags:
 - name: Notifications
   description: Authenticated user's notification history
+- name: Newsletter
+  description: Newsletter sign-up
 paths:
+  "/api/v1/notifications/newsletter":
+    get:
+      tags:
+      - Newsletter
+      operationId: list_newsletter_subscribers
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/NewsletterSubscriber"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      summary: List newsletter subscribers
+      description: Administrator-only list of everybody who signed up.
+    post:
+      tags:
+      - Newsletter
+      summary: Sign up for the newsletter
+      operationId: subscribe_to_newsletter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/NewsletterRequest"
+      responses:
+        '204':
+          description: Signed up
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security: []
+      description: Stores the address once. The answer does not tell whether it was
+        known before.
   "/api/v1/notifications/{id}/read":
     post:
       tags:
@@ -139,8 +194,61 @@ paths:
       security:
       - bearerAuth: []
       description: Returns the unread notification count for the authenticated user.
+  "/api/v1/notifications/newsletter/unsubscribe":
+    post:
+      tags:
+      - Newsletter
+      operationId: unsubscribe_from_newsletter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/NewsletterRequest"
+      responses:
+        '204':
+          description: Done.
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      summary: Take an address off the newsletter
+      description: Administrator-only.
 components:
   schemas:
+    NewsletterSubscriber:
+      type: object
+      properties:
+        email:
+          type: string
+        subscribedAt:
+          type: string
+          format: date-time
+    NewsletterRequest:
+      type: object
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
     ApiResponseNotificationResponse:
       type: object
       properties:
