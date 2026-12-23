@@ -241,9 +241,7 @@ The API is served through <http://localhost:8080>. Order creation is
 `POST /api/v1/orders`; payment initiation is `POST /api/v1/payments`. Both accept
 `X-Idempotency-Key` (the exact implemented header). Reuse the same stable key
 only when retrying the same logical operation; generate a new key for a new
-order/payment attempt. The Postman collection stores order, payment, and refund
-keys across sends; clear only that operation's collection variable before
-starting a genuinely new operation.
+order/payment attempt.
 
 Payment initiation is card-only and customer-only, never a service-client flow.
 The authenticated bearer customer must own the order before the backend creates
@@ -317,8 +315,7 @@ per-service controls, validation, and rollback.
 ### Obtaining a smoke bearer token
 
 Smoke does not require a separate API key. On an already-running environment,
-register/sign in through the frontend, or use the Postman collection's
-**Auth → Login (customer)** request. The implemented login endpoint is
+register/sign in through the frontend. The implemented login endpoint is
 `POST /api/auth/token`, with an `application/x-www-form-urlencoded` body:
 
 | Field | Value |
