@@ -61,8 +61,7 @@ import tools.jackson.databind.ObjectMapper;
       "eureka.client.enabled=false",
       "management.endpoints.enabled-by-default=false",
       "payment.webhook.secret=webhook-test-secret",
-      "payment.webhook.tolerance-seconds=300",
-      "stripe.webhook-secret=stripe-test-secret"
+      "payment.webhook.tolerance-seconds=300"
     })
 class PaymentGeneratedClientHttpTest {
 
@@ -110,12 +109,9 @@ class PaymentGeneratedClientHttpTest {
   }
 
   @Test
-  void generatedClientReceivesTheClientSecretOnlyOnFirstSuccessfulInitiation() throws Exception {
-    var first =
-        new PaymentInitiationResponse(
-            payment("pay-1", OWNER, PaymentStatus.PENDING), "one-time-secret");
-    var replay =
-        new PaymentInitiationResponse(payment("pay-1", OWNER, PaymentStatus.PENDING), null);
+  void generatedClientReceivesTheSamePaymentOnAReplay() throws Exception {
+    var first = new PaymentInitiationResponse(payment("pay-1", OWNER, PaymentStatus.PENDING));
+    var replay = new PaymentInitiationResponse(payment("pay-1", OWNER, PaymentStatus.PENDING));
     when(paymentService.createPayment(any(), eq(OWNER), eq(null), eq("payment-1")))
         .thenReturn(first, replay, replay);
     var request =
@@ -129,16 +125,12 @@ class PaymentGeneratedClientHttpTest {
     var replayed = api.initiatePaymentWithHttpInfo(request, "payment-1");
 
     assertThat(created.getStatusCode()).isEqualTo(201);
-    assertThat(created.getData().getData().getClientSecret()).isEqualTo("one-time-secret");
-    assertThat(replayed.getData().getData().getClientSecret()).isNull();
-    assertThat(replayed.getData().toString()).doesNotContain("one-time-secret");
+    assertThat(replayed.getData().getData()).isEqualTo(created.getData().getData());
 
     HttpResponse<String> rawResponse = rawInitiation("payment-1");
     assertThat(rawResponse.statusCode()).isEqualTo(201);
     assertThat(objectMapper.readTree(rawResponse.body()).path("data"))
         .isEqualTo(objectMapper.readTree(objectMapper.writeValueAsBytes(replay)));
-    assertThat(objectMapper.readTree(rawResponse.body()).path("data").path("clientSecret").isNull())
-        .isTrue();
 
     when(paymentService.createPayment(any(), eq(OWNER), eq(null), eq("payment-raw")))
         .thenReturn(first, replay);
@@ -173,6 +165,34 @@ class PaymentGeneratedClientHttpTest {
   }
 
   @Test
+  void generatedClientVerifiesOnlyItsOwnPaymentAndNeedsEveryField() throws Exception {
+    var request =
+        new com.project.payment.generated.testclient.model.VerifyPaymentRequest()
+            .razorpayPaymentId("pay_1")
+            .razorpayOrderId("order_1")
+            .razorpaySignature("signed");
+    when(paymentService.getPayment("pay-1"))
+        .thenReturn(payment("pay-1", OTHER, PaymentStatus.PENDING));
+    assertThat(
+            catchThrowableOfType(() -> api.verifyPayment("pay-1", request), ApiException.class)
+                .getCode())
+        .isEqualTo(HttpStatus.FORBIDDEN.value());
+    verify(paymentService, org.mockito.Mockito.never()).verifyPayment(any(), any());
+
+    when(paymentService.getPayment("pay-1"))
+        .thenReturn(payment("pay-1", OWNER, PaymentStatus.PENDING));
+    when(paymentService.verifyPayment(eq("pay-1"), any()))
+        .thenReturn(payment("pay-1", OWNER, PaymentStatus.COMPLETED));
+    assertThat(api.verifyPayment("pay-1", request).getData().getStatus()).hasToString("COMPLETED");
+    assertThat(
+            catchThrowableOfType(
+                    () -> api.verifyPayment("pay-1", request.razorpaySignature(null)),
+                    ApiException.class)
+                .getCode())
+        .isEqualTo(HttpStatus.BAD_REQUEST.value());
+  }
+
+  @Test
   void generatedClientReadsPaymentsByReferenceAndOrderId() throws Exception {
     when(paymentService.getPaymentByReference("ref-1")).thenReturn(payment("pay-1", OWNER, null));
     when(paymentService.getPaymentByOrderId("order-1"))
@@ -204,8 +224,7 @@ class PaymentGeneratedClientHttpTest {
   void generatedClientPreservesLegacyNotBlankHandlingOfMultilineAndControlValues()
       throws ApiException {
     when(paymentService.createPayment(any(), eq(OWNER), eq(null), eq(null)))
-        .thenReturn(
-            new PaymentInitiationResponse(payment("pay-1", OWNER, PaymentStatus.PENDING), null));
+        .thenReturn(new PaymentInitiationResponse(payment("pay-1", OWNER, PaymentStatus.PENDING)));
 
     var multiline =
         api.initiatePaymentWithHttpInfo(
@@ -255,8 +274,7 @@ class PaymentGeneratedClientHttpTest {
     registered
         .values()
         .forEach(methods -> methods.values().forEach(count -> assertThat(count).isEqualTo(1L)));
-    assertThat(registered)
-        .containsKeys("/api/v1/payments/webhook", "/api/v1/payments/webhook/stripe");
+    assertThat(registered).containsKeys("/api/v1/payments/webhook");
   }
 
   @Test
@@ -307,50 +325,6 @@ class PaymentGeneratedClientHttpTest {
     assertThat(malformed.statusCode()).isEqualTo(400);
   }
 
-  @Test
-  void rawStripeWebhookAuthenticatesTheExactBytesWithTheStripeSdk() throws Exception {
-    long timestamp = Instant.now().getEpochSecond();
-    byte[] body =
-        ("{ \"id\":\"evt-raw\", \"object\":\"event\", \"api_version\":\""
-                + com.stripe.Stripe.API_VERSION
-                + "\", "
-                + "\"type\":\"payment_intent.succeeded\", \"data\":{\"object\":{\"id\":\"pi-raw\", "
-                + "\"object\":\"payment_intent\", \"amount_received\":100, \"currency\":\"inr\", "
-                + "\"metadata\":{\"paymentReference\":\"ref-raw\"}}}}")
-            .getBytes(StandardCharsets.UTF_8);
-    String signature = stripeSignature("stripe-test-secret", timestamp, body);
-    HttpClient client = HttpClient.newHttpClient();
-    HttpRequest valid =
-        HttpRequest.newBuilder(stripeWebhookUri())
-            .header("Content-Type", "application/json")
-            .header("Stripe-Signature", signature)
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-            .build();
-    HttpResponse<String> accepted = client.send(valid, HttpResponse.BodyHandlers.ofString());
-    assertThat(accepted.statusCode()).isEqualTo(200);
-    verify(paymentService)
-        .handleStripeWebhook(
-            eq("evt-raw"),
-            eq("payment_intent.succeeded"),
-            eq("ref-raw"),
-            any(),
-            eq(100L),
-            eq("inr"));
-
-    byte[] changedBody =
-        new String(body, StandardCharsets.UTF_8)
-            .replace("ref-raw", "ref-modified")
-            .getBytes(StandardCharsets.UTF_8);
-    HttpRequest invalid =
-        HttpRequest.newBuilder(stripeWebhookUri())
-            .header("Content-Type", "application/json")
-            .header("Stripe-Signature", signature)
-            .POST(HttpRequest.BodyPublishers.ofByteArray(changedBody))
-            .build();
-    HttpResponse<String> rejected = client.send(invalid, HttpResponse.BodyHandlers.ofString());
-    assertThat(rejected.statusCode()).isEqualTo(400);
-  }
-
   private URI webhookUri() {
     return URI.create(
         "http://localhost:" + serverContext.getWebServer().getPort() + "/api/v1/payments/webhook");
@@ -373,28 +347,10 @@ class PaymentGeneratedClientHttpTest {
     return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
   }
 
-  private URI stripeWebhookUri() {
-    return URI.create(
-        "http://localhost:"
-            + serverContext.getWebServer().getPort()
-            + "/api/v1/payments/webhook/stripe");
-  }
-
   private static String hmac(String secret, String message) throws Exception {
     Mac mac = Mac.getInstance("HmacSHA256");
     mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
     return HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
-  }
-
-  private static String stripeSignature(String secret, long timestamp, byte[] body)
-      throws Exception {
-    Mac mac = Mac.getInstance("HmacSHA256");
-    mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-    byte[] prefix = (timestamp + ".").getBytes(StandardCharsets.UTF_8);
-    byte[] signedPayload = new byte[prefix.length + body.length];
-    System.arraycopy(prefix, 0, signedPayload, 0, prefix.length);
-    System.arraycopy(body, 0, signedPayload, prefix.length, body.length);
-    return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(mac.doFinal(signedPayload));
   }
 
   private static PaymentResponse payment(String id, UUID user, PaymentStatus status) {

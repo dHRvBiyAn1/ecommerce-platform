@@ -18,8 +18,7 @@ export interface PendingCheckoutAttempt {
   idempotencyKey: string;
   orderId?: string;
   paymentId?: string;
-  clientSecret?: string;
-  /** What was ordered. Only in memory, like the secret. */
+  /** What was ordered. Only in memory, so it is gone after a reload. */
   request?: string;
 }
 
@@ -42,7 +41,7 @@ const EMPTY = {
 
 const { state, patch } = persisted("ecom-cart-v2", EMPTY, ({ lines, pendingAttempt }) => ({
   lines,
-  // The client secret is never written to storage.
+  // The request holds the address, so it is never written to storage.
   pendingAttempt: pendingAttempt && {
     idempotencyKey: pendingAttempt.idempotencyKey,
     orderId: pendingAttempt.orderId,

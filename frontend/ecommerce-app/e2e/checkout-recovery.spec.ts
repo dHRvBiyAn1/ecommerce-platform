@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("retries a declined card with the same checkout attempt", async ({ page }) => {
+test("pays again with the same checkout attempt after the window was closed", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
@@ -8,30 +8,16 @@ test("retries a declined card with the same checkout attempt", async ({ page }) 
   page.on("pageerror", (error) => consoleErrors.push(error.message));
 
   await page.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ contentType: "text/css", body: "" }));
-  await page.route("https://js.stripe.com/**", (route) => route.fulfill({
+  await page.route("https://checkout.razorpay.com/**", (route) => route.fulfill({
     contentType: "text/javascript",
     body: `
-      window.Stripe = function () {
-        var confirmations = 0;
-        return {
-          elements: function () {
-            return { create: function () {
-              var handlers = {};
-              return {
-                on: function (event, handler) { handlers[event] = handler; },
-                mount: function (element) {
-                  element.textContent = "Test card ready";
-                  queueMicrotask(function () { if (handlers.ready) handlers.ready(); });
-                },
-                destroy: function () {}
-              };
-            } };
-          },
-          confirmCardPayment: async function () {
-            confirmations += 1;
-            if (confirmations === 1) return { error: { message: "Card declined" } };
-            return { paymentIntent: { status: "succeeded" } };
-          }
+      var opened = 0;
+      window.Razorpay = function (options) {
+        this.on = function () {};
+        this.open = function () {
+          opened += 1;
+          if (opened === 1) return options.modal.ondismiss();
+          options.handler({ razorpay_payment_id: "pay_1", razorpay_order_id: options.order_id, razorpay_signature: "signed" });
         };
       };
     `,
@@ -54,8 +40,6 @@ test("retries a declined card with the same checkout attempt", async ({ page }) 
   });
 
   await page.goto("/checkout");
-  await expect(page.getByLabel("Card details")).toContainText("Test card ready");
-  await expect(page.getByText("UPI")).toHaveCount(0);
   await expect(page.getByText("Cash on delivery")).toHaveCount(0);
   await page.getByLabel("Phone").fill("1234567890");
   await page.getByLabel("Street").fill("1 Analytical Engine Way");
@@ -64,7 +48,7 @@ test("retries a declined card with the same checkout attempt", async ({ page }) 
   await page.getByLabel("ZIP / Postal code").fill("SW1A");
 
   await page.getByRole("button", { name: "Place order" }).click();
-  await expect(page.getByText("Card declined")).toBeVisible();
+  await expect(page.getByText("The payment was not finished")).toBeVisible();
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page).toHaveURL(/\/order-success\/order-1$/);
 

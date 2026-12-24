@@ -13,7 +13,7 @@ class SandboxGatewayTest {
   private final SandboxGateway gateway = new SandboxGateway();
 
   @Test
-  void returnsDistinctTransientIntentCredentialsWithoutPersistingThem() {
+  void returnsDistinctIdsWithoutPersistingThem() {
     Payment payment =
         Payment.builder()
             .paymentReference("PAY-1")
@@ -22,13 +22,11 @@ class SandboxGatewayTest {
             .build();
     var first = gateway.createIntent(payment);
     var second = gateway.createIntent(payment);
-    assertThat(first.transactionId()).startsWith("SBX-").isNotEqualTo(second.transactionId());
-    assertThat(first.clientSecret())
-        .startsWith("sandbox_client_secret_")
-        .isNotEqualTo(second.clientSecret());
+    assertThat(first).startsWith("SBX-").isNotEqualTo(second);
+    assertThat(gateway.findPaid(payment)).isEmpty();
     assertThat(payment.getTransactionId()).isNull();
     assertThat(payment.getGatewayResponse()).isNull();
-    assertThat(gateway.requiresVerifiedWebhook()).isFalse();
+    assertThat(gateway.paidOnlyAtProvider()).isFalse();
     assertThatCode(() -> gateway.refund(payment, new BigDecimal("10.00"), "return", "refund-1"))
         .doesNotThrowAnyException();
   }

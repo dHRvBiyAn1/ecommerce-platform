@@ -38,11 +38,8 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers("/actuator/health", "/actuator/health/**")
                     .permitAll()
-                    // Webhooks: Stripe / internal — verified by HMAC inside the controller
-                    .requestMatchers(
-                        HttpMethod.POST,
-                        "/api/v1/payments/webhook",
-                        "/api/v1/payments/webhook/stripe")
+                    // Internal webhook — verified by HMAC inside the controller
+                    .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

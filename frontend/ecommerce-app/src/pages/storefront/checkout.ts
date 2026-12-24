@@ -1,17 +1,17 @@
-import { Component, type ElementRef, effect, inject, viewChild } from "@angular/core";
+import { Component, effect, inject } from "@angular/core";
 import { FormField } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { LucideChevronLeft, LucideLock } from "@lucide/angular";
 import { z } from "zod";
 import { createOrder } from "@/api/orders";
-import { createPayment } from "@/api/payments";
+import { createPayment, getPayment, verifyPayment } from "@/api/payments";
 import { AddressFields, AddressSchema, filled } from "@/components/address-fields";
 import { OrderTotals } from "@/components/order-totals";
 import { ProductArt } from "@/components/product-art";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
+import { payWithRazorpay } from "@/lib/razorpay";
 import { seo } from "@/lib/seo";
-import { confirmPayment, stripeCard } from "@/lib/stripe";
 import { errorMessage, formatMoney } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
 import { auth } from "@/stores/auth";
@@ -55,26 +55,10 @@ const Schema = z.object({ address: AddressSchema, notes: z.string() });
 
           <section class="card p-6">
             <h2 class="flex items-center gap-3 text-lg font-semibold"><span [class]="number">2</span> Payment</h2>
-            <div class="mt-5 space-y-2">
-              <span class="label" id="card-label">Card details</span>
-              <!-- White in the dark mode too: Stripe writes dark text. -->
-              <div
-                #cardField
-                role="group"
-                aria-labelledby="card-label"
-                aria-describedby="card-error"
-                [attr.aria-busy]="!card.ready()"
-                class="min-h-11 rounded-lg border border-input bg-white px-3 py-3 text-[#0C0F19]"
-              ></div>
-              @if (card.error()) {
-                <p id="card-error" class="text-xs text-destructive" role="alert">{{ card.error() }}</p>
-              } @else if (!card.ready()) {
-                <p class="text-xs text-muted-foreground" role="status">Loading secure card field…</p>
-              }
-              <p class="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-                <svg lucideLock class="size-3.5 shrink-0"></svg> Stripe handles the payment. We never see your card number.
-              </p>
-            </div>
+            <p class="mt-5 text-sm">Pay by UPI, card, net banking or wallet. The payment window opens when you place the order.</p>
+            <p class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+              <svg lucideLock class="size-3.5 shrink-0"></svg> Razorpay handles the payment. We never see your card number.
+            </p>
           </section>
 
           <section class="card p-6">
@@ -106,7 +90,7 @@ const Schema = z.object({ address: AddressSchema, notes: z.string() });
             }
           </ul>
           <app-order-totals class="border-t pt-5" />
-          <button type="submit" class="btn btn-primary btn-lg w-full" [disabled]="form.saving() || !card.ready()">
+          <button type="submit" class="btn btn-primary btn-lg w-full" [disabled]="form.saving()">
             @if (form.saving()) {
               <app-spinner class="text-current" />
             } @else {
@@ -124,11 +108,9 @@ export class CheckoutPage {
   protected readonly billing = this.profile?.billingAddress?.street ? this.profile.billingAddress : null;
   protected readonly number =
     "grid size-7 place-items-center rounded-full bg-primary text-xs font-semibold tracking-normal text-primary-foreground";
-  private readonly cardField = viewChild.required<ElementRef<HTMLElement>>("cardField");
 
   protected readonly cart = cart;
   protected readonly formatMoney = formatMoney;
-  protected readonly card = stripeCard(this.cardField);
   protected readonly form = zodForm(Schema, {
     address: {
       ...filled(this.profile?.shippingAddress),
@@ -140,10 +122,10 @@ export class CheckoutPage {
 
   constructor() {
     seo({ title: "Checkout", noindex: true });
-    // The payment was started, but its secret is gone after a reload. The order page follows it up.
+    // The payment was started, but the page was loaded again. The order page follows it up.
     effect(() => {
       const pending = cart.pendingAttempt();
-      if (!this.form.saving() && pending?.orderId && pending.paymentId && !pending.clientSecret) {
+      if (!this.form.saving() && pending?.orderId && pending.paymentId && !pending.request) {
         void this.router.navigate(["/order-success", pending.orderId], { replaceUrl: true });
       }
     });
@@ -157,7 +139,7 @@ export class CheckoutPage {
         couponCode: cart.couponCode() || undefined,
         shippingAddress: address,
         billingAddress: this.billing ?? address,
-        paymentMethod: "card",
+        paymentMethod: "razorpay",
         notes,
       };
       // After a change to the cart or the address, the old order must not be paid.
@@ -177,19 +159,29 @@ export class CheckoutPage {
         {
           orderId: order.id,
           orderNumber: order.orderNumber,
-          paymentMethod: "card",
+          paymentMethod: "razorpay",
           amount: order.totalAmount,
           currency: order.currency,
           description: `Order ${order.orderNumber}`,
         },
         attempt.idempotencyKey,
       );
-      const clientSecret = initiated.clientSecret ?? attempt.clientSecret;
-      cart.setPendingAttempt({ ...attempt, orderId: order.id, paymentId: initiated.payment.id, clientSecret });
-      if (!clientSecret) throw new Error("Payment confirmation is unavailable after reload");
-
-      await confirmPayment(clientSecret, this.card.card());
-      toast.success("Order placed");
+      cart.setPendingAttempt({ ...attempt, orderId: order.id, paymentId: initiated.payment.id });
+      // On a second try the first payment may have gone through after all, so ask before opening the window.
+      const payment = attempt.paymentId ? await getPayment(initiated.payment.id) : initiated.payment;
+      if (payment.status !== "COMPLETED") {
+        const result = await payWithRazorpay({
+          orderId: payment.transactionId,
+          amount: order.totalAmount,
+          currency: order.currency,
+          description: `Order ${order.orderNumber}`,
+          prefill: { name: address.fullName, email: this.profile?.email, contact: address.phone },
+        });
+        // The order page keeps asking, so a failed check here does not lose the payment.
+        await verifyPayment(payment.id, result).catch((err) =>
+          toast.error(errorMessage(err, "We could not confirm the payment yet")),
+        );
+      }
       await this.router.navigate(["/order-success", order.id], { replaceUrl: true });
     } catch (err) {
       toast.error(errorMessage(err, "Failed to place order"));

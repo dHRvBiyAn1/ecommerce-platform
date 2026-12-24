@@ -101,7 +101,7 @@ class GlobalExceptionHandlerContractTest {
             new BusinessException(
                 HttpStatus.BAD_REQUEST,
                 "PROVIDER_ERROR",
-                "provider=stripe secret=sk_live_sensitive"),
+                "provider=razorpay secret=live_sensitive"),
             request("/payments"));
 
     assertThat(response.getBody().getMessage()).isEqualTo("Request could not be processed");

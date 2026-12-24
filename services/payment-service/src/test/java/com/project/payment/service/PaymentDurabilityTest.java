@@ -20,6 +20,7 @@ import com.project.payment.generated.integration.order.model.OrderResponse;
 import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentRequest;
 import com.project.payment.generated.model.PaymentWebhookRequest;
+import com.project.payment.generated.model.VerifyPaymentRequest;
 import com.project.payment.kafka.PaymentEventPublisher;
 import com.project.payment.model.Payment;
 import com.project.payment.model.PaymentOperation;
@@ -73,7 +74,7 @@ class PaymentDurabilityTest {
               intents.incrementAndGet();
               enteredGateway.countDown();
               releaseGateway.await();
-              return new PaymentGateway.IntentResult("pi-1", "ephemeral-secret");
+              return "pi-1";
             });
     PaymentServiceImpl service = service(persistence, gateway, order(userId));
     PaymentRequest request = new PaymentRequest("order-1", null, "CARD", null, null, "checkout");
@@ -91,7 +92,6 @@ class PaymentDurabilityTest {
       releaseGateway.countDown();
       PaymentInitiationResponse created = first.get();
       assertThat(replay.getPayment().getId()).isEqualTo(created.getPayment().getId());
-      assertThat(replay.getClientSecret()).isNull();
     } finally {
       releaseGateway.countDown();
       executor.shutdownNow();
@@ -116,7 +116,7 @@ class PaymentDurabilityTest {
               intents.incrementAndGet();
               enteredGateway.countDown();
               releaseGateway.await();
-              return new PaymentGateway.IntentResult("pi-1", "ephemeral-secret");
+              return "pi-1";
             });
     PaymentServiceImpl service = service(persistence, gateway, order(userId));
     PaymentRequest request = new PaymentRequest("order-1", null, "CARD", null, null, "checkout");
@@ -130,7 +130,7 @@ class PaymentDurabilityTest {
       Future<PaymentInitiationResponse> replay =
           executor.submit(
               () -> service.createPayment(request, userId, "customer@example.com", "create-key"));
-      assertThat(replay.get().getClientSecret()).isNull();
+      replay.get();
       releaseGateway.countDown();
       first.get();
     } finally {
@@ -287,7 +287,7 @@ class PaymentDurabilityTest {
   }
 
   @Test
-  void duplicateStripeEventPersistsOneReceiptAndOneTransitionOutbox() {
+  void duplicateProviderEventPersistsOneReceiptAndOneTransitionOutbox() {
     Persistence persistence = new Persistence();
     UUID userId = UUID.randomUUID();
     Payment payment = pendingPayment(userId);
@@ -301,19 +301,16 @@ class PaymentDurabilityTest {
     PaymentServiceImpl service = service(persistence, gateway(), order(userId));
     PaymentWebhookRequest webhook = new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null);
 
-    service.handleStripeWebhook(
-        "evt-1", "payment_intent.succeeded", "PAY-1", webhook, 10000, "usd");
-    service.handleStripeWebhook(
-        "evt-1", "payment_intent.succeeded", "PAY-1", webhook, 10000, "usd");
+    service.handleVerifiedWebhook("razorpay", "evt-1", "payment.captured", "PAY-1", webhook);
+    service.handleVerifiedWebhook("razorpay", "evt-1", "payment.captured", "PAY-1", webhook);
     assertThatThrownBy(
             () ->
-                service.handleStripeWebhook(
+                service.handleVerifiedWebhook(
+                    "razorpay",
                     "evt-1",
-                    "payment_intent.succeeded",
+                    "payment.captured",
                     "PAY-2",
-                    new PaymentWebhookRequest("PAY-2", "pi-2", "COMPLETED", null),
-                    10000,
-                    "usd"))
+                    new PaymentWebhookRequest("PAY-2", "pi-2", "COMPLETED", null)))
         .isInstanceOf(PaymentException.class)
         .hasMessageContaining("event ID");
 
@@ -359,13 +356,8 @@ class PaymentDurabilityTest {
 
     assertThatThrownBy(
             () ->
-                service.handleStripeWebhook(
-                    "evt-missing-result",
-                    "payment_intent.succeeded",
-                    "PAY-1",
-                    webhook,
-                    10000,
-                    "usd"))
+                service.handleVerifiedWebhook(
+                    "razorpay", "evt-missing-result", "payment.captured", "PAY-1", webhook))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Persisted payment state transition is missing");
     assertThat(persistence.outbox).isEmpty();
@@ -375,8 +367,8 @@ class PaymentDurabilityTest {
 
     when(persistence.paymentRepository.save(any(Payment.class)))
         .thenAnswer(invocation -> persistence.savePayment(invocation.getArgument(0)));
-    service.handleStripeWebhook(
-        "evt-missing-result", "payment_intent.succeeded", "PAY-1", webhook, 10000, "usd");
+    service.handleVerifiedWebhook(
+        "razorpay", "evt-missing-result", "payment.captured", "PAY-1", webhook);
     assertThat(persistence.outbox).hasSize(1);
     assertThat(persistence.receipts)
         .singleElement()
@@ -413,17 +405,16 @@ class PaymentDurabilityTest {
   }
 
   @Test
-  void aCancelledOrderCancelsItsOpenPaymentAtTheProvider() {
+  void aCancelWaitsUntilTheProviderCanSayThatNobodyPaid() {
     Persistence persistence = new Persistence();
     UUID userId = UUID.randomUUID();
     Payment pending = pendingPayment(userId);
     pending.setTransactionId("pi-1");
     persistence.persist(pending);
     PaymentGateway gateway = gateway();
-    org.mockito.Mockito.doThrow(new PaymentException("Stripe is down"))
-        .doNothing()
-        .when(gateway)
-        .cancelIntent(any());
+    when(gateway.findPaid(any()))
+        .thenThrow(new PaymentException("Razorpay is down"))
+        .thenReturn(Optional.empty());
     PaymentServiceImpl service = service(persistence, gateway, order(userId));
 
     assertThatThrownBy(() -> service.cancelPaymentByOrderId("order-1"))
@@ -435,6 +426,131 @@ class PaymentDurabilityTest {
     assertThat(persistence.outbox)
         .extracting(PaymentOutboxEvent::getEventType)
         .containsExactly("CANCELLED");
+  }
+
+  @Test
+  void aPaymentMadeJustBeforeTheCancelIsRefunded() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment pending = pendingPayment(userId);
+    pending.setTransactionId("order_1");
+    persistence.persist(pending);
+    PaymentGateway gateway = gateway();
+    when(gateway.findPaid(any())).thenReturn(Optional.of("pay_1"));
+
+    service(persistence, gateway, order(userId)).cancelPaymentByOrderId("order-1");
+
+    verify(gateway).refund(any(), eq(new BigDecimal("100.00")), any(), any());
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(persistence.outbox)
+        .extracting(PaymentOutboxEvent::getEventType)
+        .containsExactly("COMPLETED", "REFUNDED");
+  }
+
+  @Test
+  void readingAPaymentAsksTheProviderUntilItIsPaid() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment pending = pendingPayment(userId);
+    pending.setTransactionId("order_1");
+    persistence.persist(pending);
+    PaymentGateway gateway = gateway();
+    when(gateway.findPaid(any()))
+        .thenThrow(new PaymentException("Razorpay is down"))
+        .thenReturn(Optional.empty(), Optional.of("pay_1"));
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    assertThat(service.getPayment("payment-1").getStatus()).hasToString("PENDING");
+    assertThat(service.getPayment("payment-1").getStatus()).hasToString("PENDING");
+    assertThat(service.getPayment("payment-1").getStatus()).hasToString("COMPLETED");
+    service.getPayment("payment-1");
+
+    verify(gateway, org.mockito.Mockito.times(3)).findPaid(any());
+    assertThat(persistence.outbox)
+        .extracting(PaymentOutboxEvent::getEventType)
+        .containsExactly("COMPLETED");
+  }
+
+  @Test
+  void aWrongSignatureOrOrderIsRefusedAndMarksNothingAsPaid() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment pending = pendingPayment(userId);
+    pending.setTransactionId("order_1");
+    persistence.persist(pending);
+    PaymentGateway gateway = gateway();
+    when(gateway.isSigned(any(), eq("pay_1"), eq("good"))).thenReturn(true);
+    when(gateway.findPaid(any())).thenReturn(Optional.of("pay_1"));
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    for (VerifyPaymentRequest wrong :
+        List.of(
+            new VerifyPaymentRequest("pay_1", "order_1", "bad"),
+            new VerifyPaymentRequest("pay_1", "order_2", "good"))) {
+      assertThatThrownBy(() -> service.verifyPayment("payment-1", wrong))
+          .isInstanceOf(PaymentException.class)
+          .hasMessageContaining("signature");
+    }
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.PENDING);
+
+    assertThat(
+            service
+                .verifyPayment("payment-1", new VerifyPaymentRequest("pay_1", "order_1", "good"))
+                .getStatus())
+        .hasToString("COMPLETED");
+  }
+
+  @Test
+  void anAmountBelowTheProviderMinimumIsRefusedBeforeAPaymentIsMade() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    PaymentGateway gateway = gateway();
+    when(gateway.paidOnlyAtProvider()).thenReturn(true);
+    OrderClient orders = order(userId);
+    orders.getOrder("order-1").getData().setTotalAmount(new BigDecimal("0.99"));
+    PaymentServiceImpl service = service(persistence, gateway, orders);
+
+    assertThatThrownBy(
+            () ->
+                service.createPayment(
+                    new PaymentRequest("order-1", null, "razorpay", null, null, null),
+                    userId,
+                    null,
+                    "key-1"))
+        .isInstanceOf(PaymentException.class)
+        .hasMessageContaining("1.00");
+    assertThat(persistence.payments).isEmpty();
+  }
+
+  @Test
+  void openPaymentsAreCheckedLaterEvenWhenOneCheckFails() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment broken = pendingPayment(userId);
+    broken.setTransactionId("order_1");
+    persistence.persist(broken);
+    Payment late = pendingPayment(userId);
+    late.setId("payment-2");
+    late.setPaymentReference("PAY-2");
+    late.setTransactionId("order_2");
+    late.setStatus(PaymentStatus.CANCELLED);
+    persistence.persist(late);
+    when(persistence.paymentRepository.findByStatusInAndCreatedAtAfter(any(), any()))
+        .thenReturn(List.of(broken, late));
+    PaymentGateway gateway = gateway();
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    service.checkOpenPayments(); // the sandbox has nothing to check
+    verify(gateway, org.mockito.Mockito.never()).findPaid(any());
+
+    when(gateway.paidOnlyAtProvider()).thenReturn(true);
+    when(gateway.findPaid(any()))
+        .thenThrow(new PaymentException("Razorpay is down"))
+        .thenReturn(Optional.of("pay_2"));
+    service.checkOpenPayments();
+
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.PENDING);
+    assertThat(persistence.payment("payment-2").getStatus()).isEqualTo(PaymentStatus.COMPLETED);
   }
 
   @Test
@@ -515,13 +631,12 @@ class PaymentDurabilityTest {
     PaymentServiceImpl service = service(persistence, gateway, order(userId));
     service.cancelPaymentByOrderId("order-1");
 
-    service.handleStripeWebhook(
+    service.handleVerifiedWebhook(
+        "razorpay",
         "evt-late",
-        "payment_intent.succeeded",
+        "payment.captured",
         "PAY-1",
-        new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null),
-        10000,
-        "usd");
+        new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null));
     assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.COMPLETED);
     service.cancelPaymentByOrderId("order-1"); // the order answers with a second cancel
 
@@ -542,8 +657,8 @@ class PaymentDurabilityTest {
 
     assertThatThrownBy(
             () ->
-                service.handleStripeWebhook(
-                    "evt-resume", "payment_intent.succeeded", "PAY-1", webhook, 10000, "usd"))
+                service.handleVerifiedWebhook(
+                    "razorpay", "evt-resume", "payment.captured", "PAY-1", webhook))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("simulated outbox interruption");
     assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.COMPLETED);
@@ -551,8 +666,7 @@ class PaymentDurabilityTest {
         .singleElement()
         .satisfies(receipt -> assertThat(receipt.getStatus()).isEqualTo("APPLIED"));
 
-    service.handleStripeWebhook(
-        "evt-resume", "payment_intent.succeeded", "PAY-1", webhook, 10000, "usd");
+    service.handleVerifiedWebhook("razorpay", "evt-resume", "payment.captured", "PAY-1", webhook);
 
     assertThat(persistence.outbox).hasSize(1);
     assertThat(persistence.receipts)
@@ -710,13 +824,12 @@ class PaymentDurabilityTest {
     assertThatThrownBy(() -> service.processPayment("payment-1"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("simulated operation interruption");
-    service.handleStripeWebhook(
+    service.handleVerifiedWebhook(
+        "razorpay",
         "evt-completed",
-        "payment_intent.succeeded",
+        "payment.captured",
         "PAY-1",
-        new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null),
-        10000,
-        "usd");
+        new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null));
     assertThatThrownBy(() -> service.processPayment("payment-1"))
         .isInstanceOf(PaymentException.class);
 
@@ -781,85 +894,16 @@ class PaymentDurabilityTest {
     persistence.failNextPaymentSave = true;
 
     service(persistence, gateway(), order(userId))
-        .handleStripeWebhook(
+        .handleVerifiedWebhook(
+            "razorpay",
             "evt-stale",
-            "payment_intent.succeeded",
+            "payment.captured",
             "PAY-1",
-            new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null),
-            10000,
-            "usd");
+            new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null));
 
     assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.COMPLETED);
     assertThat(persistence.payment("payment-1").getVersion()).isEqualTo(2L);
     assertThat(persistence.outbox).hasSize(1);
-  }
-
-  @Test
-  void stripeWebhookRejectsInvalidSignaturePayloadAndMissingEventId() throws Exception {
-    PaymentService paymentService = mock(PaymentService.class);
-    PaymentController controller =
-        new PaymentController(
-            paymentService,
-            mock(com.project.payment.application.validator.PaymentAccessValidator.class));
-    ReflectionTestUtils.setField(controller, "stripeWebhookSecret", "whsec_test");
-
-    assertThat(controller.handleStripeWebhook("bad", "{}").getStatusCode())
-        .isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat(controller.handleStripeWebhook(signature("not-json"), "not-json").getStatusCode())
-        .isEqualTo(HttpStatus.BAD_REQUEST);
-    String missingEventId = stripeEvent("", "payment_intent.succeeded", "PAY-1", "pi-1");
-    assertThat(
-            controller
-                .handleStripeWebhook(signature(missingEventId), missingEventId)
-                .getStatusCode())
-        .isEqualTo(HttpStatus.BAD_REQUEST);
-    String paid = stripeEvent("evt-1", "payment_intent.succeeded", "PAY-1", "pi-1");
-    String notAPayment = paid.replace("\"object\":\"payment_intent\"", "\"object\":\"charge\"");
-    String noAmount = paid.replace("\"amount_received\":10000,", "");
-    for (String event : List.of(notAPayment, noAmount)) {
-      assertThat(event).isNotEqualTo(paid);
-      assertThat(controller.handleStripeWebhook(signature(event), event).getStatusCode())
-          .isEqualTo(HttpStatus.BAD_REQUEST);
-    }
-    org.mockito.Mockito.verifyNoInteractions(paymentService);
-  }
-
-  @Test
-  void stripeWebhookCompletesOnlySuccessAndAcceptsEverythingElse() throws Exception {
-    com.project.payment.service.PaymentService paymentService =
-        mock(com.project.payment.service.PaymentService.class);
-    PaymentController controller =
-        new PaymentController(
-            paymentService,
-            mock(com.project.payment.application.validator.PaymentAccessValidator.class));
-    ReflectionTestUtils.setField(controller, "stripeWebhookSecret", "whsec_test");
-    String succeeded = stripeEvent("evt-ok", "payment_intent.succeeded", "PAY-1", "pi-1");
-    String otherVersion =
-        stripeEvent("evt-version", "payment_intent.succeeded", "PAY-2", "pi-2")
-            .replace(com.stripe.Stripe.API_VERSION, "2020-08-27");
-    String declined = stripeEvent("evt-declined", "payment_intent.payment_failed", "PAY-1", "pi-1");
-    String unused = stripeEvent("evt-type", "charge.succeeded", "PAY-1", "pi-1");
-    String foreign = stripeEvent("evt-foreign", "payment_intent.succeeded", null, "pi-3");
-
-    String noMetadata = foreign.replace(",\"metadata\":{}", "");
-    assertThat(noMetadata).isNotEqualTo(foreign);
-
-    for (String event : List.of(succeeded, otherVersion, declined, unused, foreign, noMetadata)) {
-      assertThat(controller.handleStripeWebhook(signature(event), event).getStatusCode())
-          .isEqualTo(HttpStatus.OK);
-    }
-
-    for (String[] paid : new String[][] {{"evt-ok", "PAY-1"}, {"evt-version", "PAY-2"}}) {
-      org.mockito.Mockito.verify(paymentService)
-          .handleStripeWebhook(
-              eq(paid[0]),
-              eq("payment_intent.succeeded"),
-              eq(paid[1]),
-              any(PaymentWebhookRequest.class),
-              eq(10000L),
-              eq("usd"));
-    }
-    org.mockito.Mockito.verifyNoMoreInteractions(paymentService);
   }
 
   @Test
@@ -902,33 +946,7 @@ class PaymentDurabilityTest {
   }
 
   @Test
-  void stripeWebhookRejectsAWrongAmountOrCurrency() {
-    Persistence persistence = new Persistence();
-    UUID userId = UUID.randomUUID();
-    Payment payment = pendingPayment(userId);
-    payment.setTransactionId("pi-1");
-    persistence.persist(payment);
-    PaymentServiceImpl service = service(persistence, gateway(), order(userId));
-    PaymentWebhookRequest webhook = new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null);
-
-    // 100 would be the order's 100.00 without the change to cents.
-    assertThatThrownBy(
-            () ->
-                service.handleStripeWebhook(
-                    "evt-1", "payment_intent.succeeded", "PAY-1", webhook, 100, "usd"))
-        .hasMessageContaining("amount does not match");
-    assertThatThrownBy(
-            () ->
-                service.handleStripeWebhook(
-                    "evt-2", "payment_intent.succeeded", "PAY-1", webhook, 10000, "inr"))
-        .hasMessageContaining("amount does not match");
-
-    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.PENDING);
-    assertThat(persistence.outbox).isEmpty();
-  }
-
-  @Test
-  void stripeWebhookRejectsMismatchedPaymentIntentBeforeTransition() {
+  void webhookRejectsMismatchedPaymentIntentBeforeTransition() {
     Persistence persistence = new Persistence();
     UUID userId = UUID.randomUUID();
     Payment payment = pendingPayment(userId);
@@ -938,13 +956,12 @@ class PaymentDurabilityTest {
     assertThatThrownBy(
             () ->
                 service(persistence, gateway(), order(userId))
-                    .handleStripeWebhook(
+                    .handleVerifiedWebhook(
+                        "razorpay",
                         "evt-wrong-reference",
-                        "payment_intent.succeeded",
+                        "payment.captured",
                         "PAY-1",
-                        new PaymentWebhookRequest("PAY-1", "pi-other", "COMPLETED", null),
-                        10000,
-                        "usd"))
+                        new PaymentWebhookRequest("PAY-1", "pi-other", "COMPLETED", null)))
         .isInstanceOf(PaymentException.class)
         .hasMessageContaining("payment reference");
 
@@ -1057,7 +1074,7 @@ class PaymentDurabilityTest {
 
   private PaymentGateway gateway() {
     PaymentGateway gateway = mock(PaymentGateway.class);
-    when(gateway.createIntent(any())).thenReturn(new PaymentGateway.IntentResult("pi-1", "secret"));
+    when(gateway.createIntent(any())).thenReturn("pi-1");
     return gateway;
   }
 
@@ -1123,21 +1140,6 @@ class PaymentDurabilityTest {
     mac.init(new SecretKeySpec("whsec_test".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
     byte[] digest = mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8));
     return "t=" + timestamp + ",v1=" + java.util.HexFormat.of().formatHex(digest);
-  }
-
-  private String stripeEvent(String id, String type, String reference, String intentId) {
-    String metadata = reference == null ? "{}" : "{\"paymentReference\":\"" + reference + "\"}";
-    return "{\"id\":\""
-        + id
-        + "\",\"object\":\"event\",\"api_version\":\""
-        + com.stripe.Stripe.API_VERSION
-        + "\",\"type\":\""
-        + type
-        + "\",\"data\":{\"object\":{\"id\":\""
-        + intentId
-        + "\",\"object\":\"payment_intent\",\"amount_received\":10000,\"currency\":\"usd\",\"metadata\":"
-        + metadata
-        + "}}}";
   }
 
   private static final class Persistence {

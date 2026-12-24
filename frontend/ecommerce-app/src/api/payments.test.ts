@@ -5,12 +5,12 @@ import { server } from "@/test/server";
 
 const payment = { id: "payment-1", orderId: "order-1", status: "PENDING", amount: 100, currency: "INR" };
 
-it("sends the idempotency key and returns the payment secret", async () => {
+it("sends the idempotency key and returns the payment", async () => {
   let key: string | null = null;
   server.use(
     http.post("*/api/v1/payments", ({ request }) => {
       key = request.headers.get("X-Idempotency-Key");
-      return HttpResponse.json({ data: { payment, clientSecret: "secret" } });
+      return HttpResponse.json({ data: { payment } });
     }),
   );
 
@@ -20,7 +20,7 @@ it("sends the idempotency key and returns the payment secret", async () => {
   );
 
   expect(key).toBe("attempt-1");
-  expect(result.clientSecret).toBe("secret");
+  expect(result.payment).toEqual(payment);
 });
 
 it("unpacks the payment from every other answer", async () => {

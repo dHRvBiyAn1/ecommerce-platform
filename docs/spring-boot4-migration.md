@@ -18,7 +18,6 @@ Spring Boot and Spring Cloud BOMs own their transitive versions.
 | MapStruct | 1.6.3 | [Stable reference](https://mapstruct.org/documentation/stable/reference/html/). Latest stable; exclude 1.7 beta. Supports records and Lombok builders. |
 | Lombok / MapStruct binding | 1.18.48 / 0.2.0 | [Lombok changelog](https://projectlombok.org/changelog), [MapStruct integration](https://mapstruct.org/documentation/stable/reference/html/#_lombok). Binding coordinates annotation processing. |
 | JJWT | 0.13.0 | [Documentation](https://github.com/jwtk/jjwt/blob/0.13.0/README.adoc). Preserve token/security contracts; its Jackson adapter still requires Jackson 2. |
-| Stripe Java | 34.0.0 | [Releases](https://github.com/stripe/stripe-java/releases). API version `2026-09-30.endive`; external provider validation remains a rollout task. |
 | Bucket4j | 8.21.0 | [Official project](https://github.com/bucket4j/bucket4j). Preserve Redis rate limits; JDK 17 artifacts support Java 21. |
 | ShedLock | 7.10.1 | [Compatibility](https://github.com/lukas-krecan/ShedLock). Supports Spring 7; retain distributed scheduler locks. |
 | Caffeine | 3.3.0 | [Releases](https://github.com/ben-manes/caffeine/releases). Preserve existing eviction/loading semantics. |
@@ -119,14 +118,8 @@ gateway prefixes cannot configure Boot 4 correctly. Virtual threads remain
 disabled by default; existing scheduler and heartbeat executors are retained.
 Follow the [Java 21 runtime validation guide](java21-migration.md).
 
-Coordinate the Stripe webhook endpoint/API version with `2026-09-30.endive`.
-The SDK rejects incompatible typed event versions. Signed raw-body tests cover
-validation and processing; external endpoint settings, credentials and sandbox
-provider behavior require separate verification.
-
 Rollback requires prior Boot 3 artifacts and matching Config Server files.
-Coordinate external Stripe
-version changes separately. Applied SQL migrations and Mongo formats are unchanged.
+Applied SQL migrations and Mongo formats are unchanged.
 
 ## Verification
 
@@ -154,4 +147,4 @@ Local verification on Java 21.0.8 and Docker Desktop arm64:
   in disposable containers with no application network or persistent volumes.
 
 The application stack was not redeployed and its existing data was not modified.
-External Stripe/OAuth/SMTP endpoints and representative production load remain unverified.
+External OAuth/SMTP endpoints and representative production load remain unverified.

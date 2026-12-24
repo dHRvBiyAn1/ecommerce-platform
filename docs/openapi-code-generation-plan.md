@@ -120,7 +120,7 @@ controller handlers implementing the generated interfaces.
 Exclude these operation IDs from **server generation only**:
 
 - Auth: `token`, `startSocialSignIn`, `completeSocialSignIn`.
-- Payment: `receiveInternalPaymentWebhook`, `receiveStripeWebhook`.
+- Payment: `receiveInternalPaymentWebhook`.
 
 Use the normalizer's positive operation-ID filter with pipe delimiters:
 `FILTER=operationId:firstOperation|secondOperation|...`. Full contracts and test

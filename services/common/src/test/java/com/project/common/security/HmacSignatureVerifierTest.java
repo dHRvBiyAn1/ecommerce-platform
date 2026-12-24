@@ -41,11 +41,9 @@ class HmacSignatureVerifierTest {
   }
 
   @Test
-  void prefersInternalSignatureHeaderAndFallsBackToStripe() {
+  void readsOnlyTheInternalSignatureHeader() {
     MockHttpServletRequest request = new MockHttpServletRequest();
     assertThat(HmacSignatureVerifier.extractSignatureHeader(request)).isNull();
-    request.addHeader("Stripe-Signature", "stripe-signature");
-    assertThat(HmacSignatureVerifier.extractSignatureHeader(request)).isEqualTo("stripe-signature");
     request.addHeader("X-Webhook-Signature", "internal-signature");
     assertThat(HmacSignatureVerifier.extractSignatureHeader(request))
         .isEqualTo("internal-signature");

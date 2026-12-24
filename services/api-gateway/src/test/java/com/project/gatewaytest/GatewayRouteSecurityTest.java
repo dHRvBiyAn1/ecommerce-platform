@@ -75,8 +75,8 @@ class GatewayRouteSecurityTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"/api/v1/notifications/newsletter", "/api/v1/payments/webhook/stripe"})
-  void newsletterAndStripeWebhookArePublicForPostOnly(String path) throws Exception {
+  @ValueSource(strings = {"/api/v1/notifications/newsletter"})
+  void newsletterIsPublicForPostOnly(String path) throws Exception {
     mockMvc.perform(post(path)).andExpect(status().isOk());
     mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
     mockMvc.perform(post(path + "/other")).andExpect(status().isUnauthorized());

@@ -11,12 +11,8 @@ import com.project.payment.generated.api.PaymentsApi;
 import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentResponse;
 import com.project.payment.generated.model.PaymentWebhookRequest;
+import com.project.payment.generated.model.VerifyPaymentRequest;
 import com.project.payment.service.PaymentService;
-import com.stripe.exception.EventDataObjectDeserializationException;
-import com.stripe.exception.SignatureVerificationException;
-import com.stripe.model.Event;
-import com.stripe.model.PaymentIntent;
-import com.stripe.net.Webhook;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -35,7 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @Slf4j
@@ -52,9 +47,6 @@ public class PaymentController implements PaymentsApi {
   @Value("${payment.webhook.tolerance-seconds:300}")
   private long webhookToleranceSeconds;
 
-  @Value("${stripe.webhook-secret:}")
-  private String stripeWebhookSecret;
-
   // ---- Customer-initiated payment flows ----
 
   @Override
@@ -63,8 +55,8 @@ public class PaymentController implements PaymentsApi {
       summary = "Initiate a customer payment",
       security = @SecurityRequirement(name = "bearerAuth"),
       description =
-          "Validates current customer owns order. Returns clientSecret only for first successful "
-              + "initiation; idempotency replays return payment state without clientSecret.")
+          "Validates current customer owns order. The browser opens the payment window with "
+              + "payment.transactionId; an idempotency replay returns the same payment.")
   @ApiResponses({
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
         responseCode = "201",
@@ -126,6 +118,14 @@ public class PaymentController implements PaymentsApi {
     return accessible(paymentService.getPaymentByOrderId(orderId));
   }
 
+  @Override
+  @PreAuthorize("hasRole('CUSTOMER')")
+  public ResponseEntity<com.project.payment.generated.model.ApiResponsePayment> verifyPayment(
+      String paymentId, VerifyPaymentRequest request) {
+    accessible(paymentService.getPayment(paymentId));
+    return accessible(paymentService.verifyPayment(paymentId, request));
+  }
+
   // ---- Permission-scoped processing and refunds ----
 
   @Override
@@ -152,9 +152,9 @@ public class PaymentController implements PaymentsApi {
   // ---- Webhook (in-house, HMAC-signed) ----
 
   /**
-   * Verifies an in-house webhook (e.g., test/demo flow). Production flows for Stripe use {@code
-   * /webhook/stripe} which calls Stripe SDK signature verification. The raw body is signed with
-   * PAYMENT_WEBHOOK_SECRET and delivered as {@code X-Webhook-Signature: t=<unix>,v1=<hex-hmac>}.
+   * Verifies an in-house webhook (e.g., test/demo flow). Razorpay payments do not use it: this
+   * service asks Razorpay itself. The raw body is signed with PAYMENT_WEBHOOK_SECRET and delivered
+   * as {@code X-Webhook-Signature: t=<unix>,v1=<hex-hmac>}.
    */
   @PostMapping(value = "/api/v1/payments/webhook")
   @Operation(
@@ -201,76 +201,6 @@ public class PaymentController implements PaymentsApi {
     String eventId = UUID.nameUUIDFromBytes(rawBody.getBytes(StandardCharsets.UTF_8)).toString();
     paymentService.handleVerifiedWebhook(
         "internal", eventId, payload.getStatus(), payload.getPaymentReference(), payload);
-    return ResponseEntity.ok().build();
-  }
-
-  @PostMapping(value = "/api/v1/payments/webhook/stripe")
-  @Operation(
-      summary = "Receive verified Stripe payment webhook",
-      description =
-          "Public endpoint. Stripe signature verification is required; duplicate verified events resume one durable transition and outbox publication.")
-  @ApiResponses({
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(
-        responseCode = "200",
-        description = "Verified event accepted"),
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(
-        responseCode = "400",
-        description = "Signature or payload is invalid"),
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(
-        responseCode = "503",
-        description = "Webhook secret is unavailable")
-  })
-  public ResponseEntity<Void> handleStripeWebhook(
-      @RequestHeader(value = "Stripe-Signature", required = false) String sigHeader,
-      @RequestBody String rawBody) {
-    if (stripeWebhookSecret == null || stripeWebhookSecret.isBlank()) {
-      log.error("Stripe webhook received but stripe.webhook-secret is not configured");
-      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-    }
-
-    Event event;
-    try {
-      event = Webhook.constructEvent(rawBody, sigHeader, stripeWebhookSecret);
-    } catch (SignatureVerificationException e) {
-      log.warn("Stripe webhook signature verification failed");
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
-    } catch (Exception e) {
-      log.warn("Stripe webhook payload invalid", e);
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
-    }
-
-    // A declined card is not the end: the customer can try another card for the same payment.
-    if (!"payment_intent.succeeded".equals(event.getType())) {
-      return ResponseEntity.ok().build();
-    }
-    if (event.getId() == null || event.getId().isBlank()) {
-      return ResponseEntity.badRequest().build();
-    }
-    PaymentIntent intent;
-    try {
-      // The fields read here are the same in every Stripe API version.
-      intent = (PaymentIntent) event.getDataObjectDeserializer().deserializeUnsafe();
-    } catch (EventDataObjectDeserializationException | ClassCastException e) {
-      log.warn("Stripe webhook payment is invalid", e);
-      return ResponseEntity.badRequest().build();
-    }
-    String paymentReference =
-        intent.getMetadata() == null ? null : intent.getMetadata().get("paymentReference");
-    if (paymentReference == null || paymentReference.isBlank()) {
-      log.warn("Ignoring Stripe event {}: the payment was not made by this shop", event.getId());
-      return ResponseEntity.ok().build();
-    }
-    if (intent.getId() == null || intent.getAmountReceived() == null) {
-      return ResponseEntity.badRequest().build();
-    }
-    paymentService.handleStripeWebhook(
-        event.getId(),
-        event.getType(),
-        paymentReference,
-        new PaymentWebhookRequest(paymentReference, intent.getId(), "COMPLETED", null),
-        intent.getAmountReceived(),
-        intent.getCurrency());
-
     return ResponseEntity.ok().build();
   }
 

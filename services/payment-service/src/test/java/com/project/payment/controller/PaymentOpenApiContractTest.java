@@ -60,15 +60,6 @@ class PaymentOpenApiContractTest {
         .andExpect(jsonPath("$.paths['/api/v1/payments'].post.responses['409']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/payments/webhook'].post.responses['200']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/payments/webhook'].post.responses['401']").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/payments/webhook'].post.responses['503']").exists())
-        .andExpect(
-            jsonPath("$.paths['/api/v1/payments/webhook/stripe'].post.responses['200']").exists())
-        .andExpect(
-            jsonPath("$.paths['/api/v1/payments/webhook/stripe'].post.responses['400']").exists())
-        .andExpect(
-            jsonPath("$.paths['/api/v1/payments/webhook/stripe'].post.responses['503']").exists())
-        .andExpect(
-            jsonPath("$.components.schemas.PaymentResponse.properties.clientSecret")
-                .doesNotExist());
+        .andExpect(jsonPath("$.paths['/api/v1/payments/webhook'].post.responses['503']").exists());
   }
 }

@@ -170,7 +170,7 @@ import { saved } from "@/stores/saved";
               {{ auth.isAuthenticated() ? "Checkout" : "Sign in to checkout" }} <svg lucideArrowRight></svg>
             </a>
             <p class="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <svg lucideLock class="size-3.5"></svg> Secure card payment by Stripe
+              <svg lucideLock class="size-3.5"></svg> Secure payment by Razorpay
             </p>
           </div>
         </div>

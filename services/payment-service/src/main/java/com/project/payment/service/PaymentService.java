@@ -4,6 +4,7 @@ import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentRequest;
 import com.project.payment.generated.model.PaymentResponse;
 import com.project.payment.generated.model.PaymentWebhookRequest;
+import com.project.payment.generated.model.VerifyPaymentRequest;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +24,8 @@ public interface PaymentService {
 
   PaymentResponse processPayment(String paymentId);
 
+  PaymentResponse verifyPayment(String paymentId, VerifyPaymentRequest request);
+
   PaymentResponse handlePaymentWebhook(String paymentReference, PaymentWebhookRequest webhook);
 
   PaymentResponse handleVerifiedWebhook(
@@ -31,14 +34,6 @@ public interface PaymentService {
       String eventType,
       String paymentReference,
       PaymentWebhookRequest webhook);
-
-  PaymentResponse handleStripeWebhook(
-      String eventId,
-      String eventType,
-      String paymentReference,
-      PaymentWebhookRequest webhook,
-      long amountReceived,
-      String currency);
 
   PaymentResponse refundPayment(
       String paymentId, String reason, BigDecimal amount, String idempotencyKey);

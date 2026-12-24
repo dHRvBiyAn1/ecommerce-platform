@@ -434,11 +434,10 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
       POSTGRES_HOST: ${POSTGRES_HOST}
       POSTGRES_PORT: ${POSTGRES_PORT}
-      # Empty Stripe credentials select the sandbox gateway. PAYMENT_WEBHOOK_SECRET
-      # separately signs the in-house /webhook endpoint; Stripe uses STRIPE_WEBHOOK_SECRET.
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      STRIPE_WEBHOOK_SECRET_DEV: ${STRIPE_WEBHOOK_SECRET:-}
+      # An empty Razorpay key selects the sandbox gateway. PAYMENT_WEBHOOK_SECRET
+      # signs the in-house /webhook endpoint.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?Set a generated PAYMENT_WEBHOOK_SECRET}
     depends_on:
       postgres-init: {condition: service_completed_successfully}
@@ -575,7 +574,7 @@ services:
       dockerfile: frontend/ecommerce-app/Dockerfile
       args:
         VITE_API_BASE_URL: ${FRONTEND_VITE_API_BASE_URL:-}
-        VITE_STRIPE_PUBLISHABLE_KEY: ${VITE_STRIPE_PUBLISHABLE_KEY:-}
+        VITE_RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
     container_name: frontend-app
     ports:
       - "5173:8080"

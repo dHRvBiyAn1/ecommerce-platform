@@ -24,8 +24,8 @@ export const INFO: Record<string, Info> = {
       ["Where is my order?", "Sign in and open Track order. Every order shows its state: confirmed, processing, shipped or delivered."],
       ["Can I cancel an order?", "Yes, until it is shipped. Open the order and press Cancel order. If you paid already, you get your money back automatically, usually in 5 to 10 working days."],
       ["What does delivery cost?", `${COST} per order. Orders from ${FREE} are delivered free.`],
-      ["How can I pay?", "By Visa, Mastercard or American Express card. The payment is handled by Stripe. We never see your card number."],
-      ["My card was declined. What now?", "Nothing is lost. Your cart stays as it is, so you can try again or use another card."],
+      ["How can I pay?", "By UPI, card, net banking or wallet. Razorpay handles the payment. We never see your card number."],
+      ["My payment failed. What now?", "Nothing is lost. Your cart stays as it is, so you can try again or pay another way."],
       ["How do I use a coupon?", "Sign in, open your cart and enter the code there. The discount shows at once."],
       ["Who can write a review?", "Customers who received the product. You can change or remove your review at any time."],
       ["How do I save a product for later?", "Press the heart on a product. You find all of them under Saved products."],
@@ -60,10 +60,10 @@ export const INFO: Record<string, Info> = {
     parts: [
       ["Your account", "Your name, email address, phone number and the addresses you save. Your password is stored only as a hash, which cannot be read."],
       ["Your orders", "What you bought, where it goes and what you paid. The seller needs this to send your order."],
-      ["Payments", "Stripe handles your card. We keep the amount and the state of the payment, never the card number."],
+      ["Payments", "Razorpay handles the payment and gets your name, email address and phone number for it. We keep the amount and the state of the payment, never the card number."],
       ["Reviews", "Your review shows the name you enter with it. Nothing else about you is public."],
       ["Newsletter", "Your email address, when you sign up for it."],
-      ["Other companies", "Stripe is loaded when you pay. The font comes from Google Fonts. There are no advertising trackers."],
+      ["Other companies", "Razorpay is loaded when you pay. The font comes from Google Fonts. There are no advertising trackers."],
     ],
   },
   cookies: {
@@ -72,7 +72,7 @@ export const INFO: Record<string, Info> = {
     parts: [
       ["Sign-in cookie", "Keeps you signed in. It is set when you sign in and removed when you sign out."],
       ["Storage in your browser", "Your cart, your sign-in, light or dark mode, and whether you view the shop as a grid or a list."],
-      ["Stripe", "Stripe sets its own cookies at checkout to prevent fraud."],
+      ["Razorpay", "Razorpay may set its own cookies when you pay."],
       ["Advertising", "We use no advertising or tracking cookies."],
     ],
   },

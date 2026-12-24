@@ -98,9 +98,6 @@ class PaymentControllerSecurityTest {
         .perform(post("/api/v1/payments/webhook").content("{}"))
         .andExpect(status().isServiceUnavailable());
     mockMvc
-        .perform(post("/api/v1/payments/webhook/stripe").content("{}"))
-        .andExpect(status().isServiceUnavailable());
-    mockMvc
         .perform(post("/api/v1/payments/webhook/unrecognized").content("{}"))
         .andExpect(status().isUnauthorized());
     mockMvc
@@ -121,7 +118,7 @@ class PaymentControllerSecurityTest {
     when(paymentService.createPayment(any(), any(), any(), any()))
         .thenReturn(
             new com.project.payment.generated.model.PaymentInitiationResponse(
-                paymentResponse(UUID.randomUUID(), PaymentStatus.PENDING), "client-secret"));
+                paymentResponse(UUID.randomUUID(), PaymentStatus.PENDING)));
     when(paymentService.processPayment("payment-1"))
         .thenReturn(paymentResponse(UUID.randomUUID(), PaymentStatus.COMPLETED));
     mockMvc

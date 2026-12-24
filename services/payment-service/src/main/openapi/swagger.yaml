@@ -31,8 +31,7 @@ paths:
           type: string
       responses:
         '201':
-          description: Payment initiated; includes clientSecret only on first successful
-            initiation.
+          description: Payment initiated.
           content:
             application/json:
               schema:
@@ -69,10 +68,9 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
-      description: Card-only customer operation. The authenticated customer must own
-        the order. Amount and currency are derived from the authoritative order; client-supplied
-        values are not trusted. The first successful response may contain data.clientSecret
-        for immediate Stripe.js confirmation; idempotency replays omit it.
+      description: Customer operation. The authenticated customer must own the order. Amount
+        and currency are derived from the authoritative order; client-supplied values are not trusted.
+        The browser opens the payment window with data.payment.transactionId. An idempotency replay returns the same payment.
       requestBody:
         required: true
         content:
@@ -86,8 +84,7 @@ paths:
       summary: List the authenticated customer’s payments
       responses:
         '200':
-          description: Payments for the current user; responses contain no client
-            secret.
+          description: Payments for the current user.
           content:
             application/json:
               schema:
@@ -108,8 +105,7 @@ paths:
       - bearerAuth: []
       tags:
       - Payments
-      description: Lists payments belonging to the authenticated user. Returned payment
-        projections do not contain payment client secrets.
+      description: Lists payments belonging to the authenticated user.
   "/api/v1/payments/{paymentId}":
     get:
       operationId: getPaymentById
@@ -122,7 +118,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Payment status; contains no client secret.
+          description: Payment status.
           content:
             application/json:
               schema:
@@ -163,7 +159,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Payment status; contains no client secret.
+          description: Payment status.
           content:
             application/json:
               schema:
@@ -204,7 +200,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Payment status; contains no client secret.
+          description: Payment status.
           content:
             application/json:
               schema:
@@ -339,6 +335,58 @@ paths:
               "$ref": "#/components/schemas/RefundRequest"
       tags:
       - Payments
+  "/api/v1/payments/{paymentId}/verify":
+    post:
+      operationId: verifyPayment
+      summary: Verify the payment signature
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Signature valid. The payment is COMPLETED once Razorpay has captured it.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponsePayment"
+        '400':
+          description: Signature invalid or fields missing
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Payment belongs to another customer
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      description: Checks the signature that the Razorpay window gives the browser after a payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/VerifyPaymentRequest"
+      tags:
+      - Payments
   "/api/v1/payments/webhook":
     post:
       operationId: receiveInternalPaymentWebhook
@@ -369,49 +417,13 @@ paths:
       description: Public webhook endpoint. The JSON object is parsed as PaymentWebhookRequest,
         but X-Webhook-Signature is verified against the exact raw UTF-8 body bytes
         before parsing; do not parse or reserialize the body before signature verification.
-        The HMAC input is <unix-seconds>.<raw-body>. This HMAC signature format is
-        separate from Stripe-Signature.
+        The HMAC input is <unix-seconds>.<raw-body>.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               "$ref": "#/components/schemas/PaymentWebhookRequest"
-      tags:
-      - Webhooks
-  "/api/v1/payments/webhook/stripe":
-    post:
-      operationId: receiveStripeWebhook
-      summary: Receive a Stripe webhook
-      parameters:
-      - name: Stripe-Signature
-        in: header
-        required: true
-        description: Stripe-generated signature header verified by the Stripe SDK
-          using the configured webhook signing secret.
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Verified Stripe event accepted; empty body
-        '400':
-          description: Stripe signature or payload invalid, or amount does not match.
-        '503':
-          description: Stripe webhook secret is unavailable.
-      description: Public Stripe webhook endpoint. Preserve the exact raw request
-        body bytes and forward them unchanged to Stripe signature verification. Only
-        payment_intent.succeeded with paymentReference metadata completes a payment.
-        Other verified events are accepted and ignored, so a declined card can be
-        tried again.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: true
-              description: Stripe Event JSON. Preserve and verify the exact raw request
-                body bytes before parsing.
       tags:
       - Webhooks
 components:
@@ -513,6 +525,28 @@ components:
           minimum: 0
           exclusiveMinimum: true
           x-minimum-message: Refund amount must be positive
+    VerifyPaymentRequest:
+      type: object
+      required:
+      - razorpayPaymentId
+      - razorpayOrderId
+      - razorpaySignature
+      properties:
+        razorpayPaymentId:
+          type: string
+          maxLength: 255
+          x-not-null-message: Razorpay payment ID is required
+          x-size-message: Razorpay payment ID must not exceed 255 characters
+        razorpayOrderId:
+          type: string
+          maxLength: 255
+          x-not-null-message: Razorpay order ID is required
+          x-size-message: Razorpay order ID must not exceed 255 characters
+        razorpaySignature:
+          type: string
+          maxLength: 255
+          x-not-null-message: Razorpay signature is required
+          x-size-message: Razorpay signature must not exceed 255 characters
     PaymentResponse:
       type: object
       properties:
@@ -607,12 +641,6 @@ components:
           - "$ref": "#/components/schemas/PaymentResponse"
           nullable: true
           x-jackson-json-include-policy: ALWAYS
-        clientSecret:
-          type: string
-          nullable: true
-          x-jackson-json-include-policy: ALWAYS
-          description: One-time response value for immediate Stripe.js confirmation.
-            Present only on the first successful initiation; never persisted in PaymentResponse.
     ApiResponsePayment:
       type: object
       required:

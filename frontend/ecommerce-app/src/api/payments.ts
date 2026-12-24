@@ -1,5 +1,6 @@
 import client from "@/api/client";
 import type { ApiResponse, Payment, PaymentInitiationResponse } from "@/api/types";
+import type { RazorpayResult } from "@/lib/razorpay";
 
 export interface PaymentRequest {
   orderId: string;
@@ -27,6 +28,16 @@ export async function processPayment(id: string): Promise<Payment> {
 
 export async function getPayment(id: string): Promise<Payment> {
   const { data } = await client.get<ApiResponse<Payment>>(`/v1/payments/${id}`);
+  return data.data;
+}
+
+/** Sends what the Razorpay window returned, so the server can check the signature. */
+export async function verifyPayment(id: string, result: RazorpayResult): Promise<Payment> {
+  const { data } = await client.post<ApiResponse<Payment>>(`/v1/payments/${id}/verify`, {
+    razorpayPaymentId: result.razorpay_payment_id,
+    razorpayOrderId: result.razorpay_order_id,
+    razorpaySignature: result.razorpay_signature,
+  });
   return data.data;
 }
 
