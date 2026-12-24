@@ -156,6 +156,27 @@ class OrderPostgresIntegrationTest {
   }
 
   @Test
+  void paidOrdersGetTheNextInvoiceNumberOfTheirYear() {
+    jdbc.update("DELETE FROM invoice_counters");
+    String first = checkout("invoice-1", "product-a").getId();
+    String unpaid = checkout("invoice-2", "product-a").getId();
+    String second = checkout("invoice-3", "product-a").getId();
+    service.onPaymentResult(first, "payment-1", PaymentStatus.COMPLETED);
+    service.onPaymentResult(second, "payment-2", PaymentStatus.COMPLETED);
+    service.onPaymentResult(first, "payment-1", PaymentStatus.REFUNDED);
+
+    int year = java.time.Year.now(java.time.ZoneId.of("Asia/Kolkata")).getValue();
+    assertThat(service.getOrder(first).getInvoiceNumber()).isEqualTo("INV-" + year + "-000001");
+    assertThat(service.getOrder(second).getInvoiceNumber()).isEqualTo("INV-" + year + "-000002");
+    assertThat(service.getOrder(unpaid).getInvoiceNumber()).isNull();
+
+    // 31 December 19:00 UTC is already the new year in India, and 999999 is not the end.
+    jdbc.update("INSERT INTO invoice_counters VALUES (2031, 999999)");
+    jdbc.update("UPDATE orders SET paid_at = '2030-12-31 19:00:00' WHERE id = ?", unpaid);
+    assertThat(service.getOrder(unpaid).getInvoiceNumber()).isEqualTo("INV-2031-1000000");
+  }
+
+  @Test
   void salesCountPaidUnitsOnTheDayTheyWereOrdered() {
     service.onPaymentResult(
         checkout("sale-1", "product-a", "product-b").getId(), "payment-1", PaymentStatus.COMPLETED);

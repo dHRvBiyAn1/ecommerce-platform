@@ -238,6 +238,7 @@ export interface Address {
 export interface Order {
   id: string;
   orderNumber: string;
+  invoiceNumber?: string | null;
   userId: string;
   userEmail: string;
   status: OrderStatus;

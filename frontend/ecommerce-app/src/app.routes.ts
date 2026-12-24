@@ -26,6 +26,12 @@ const forbidden = (paths: string[]): Routes => paths.map((path) => ({ path, comp
 
 export const routes: Routes = [
   { path: "oauth2/redirect", component: OAuth2RedirectPage },
+  // Outside the shop's layout, so that only the invoice is printed.
+  {
+    path: "invoice/:id",
+    canMatch: [signedIn],
+    loadComponent: () => import("@/pages/account/invoice").then((m) => m.InvoicePage),
+  },
   {
     path: "",
     component: StorefrontLayout,

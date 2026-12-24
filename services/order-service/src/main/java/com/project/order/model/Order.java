@@ -46,6 +46,11 @@ public class Order {
   @Version private Long version;
 
   private String orderNumber;
+
+  /** The database sets this when the order is paid. */
+  @Column(insertable = false, updatable = false)
+  private String invoiceNumber;
+
   private UUID userId;
   private String idempotencyKey;
   private String userEmail;

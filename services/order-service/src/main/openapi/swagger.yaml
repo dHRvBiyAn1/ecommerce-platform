@@ -850,6 +850,10 @@ components:
           type: string
           nullable: true
           x-jackson-json-include-policy: ALWAYS
+        invoiceNumber:
+          type: string
+          nullable: true
+          x-jackson-json-include-policy: ALWAYS
         userId:
           type: string
           format: uuid

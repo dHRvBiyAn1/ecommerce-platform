@@ -365,6 +365,10 @@ establish a successful live smoke result.
   `PaymentEvent`, and commits or compensates reservations.
   An order that is not paid within 30 minutes is cancelled. Every cancel gives
   the stock and the coupon back.
+  A paid order gets an invoice number (`INV-2026-000001`, new count each year in
+  India time) from a database trigger. The shop prints it at `/invoice/{orderId}`.
+  The shop details on it are examples in `src/pages/account/invoice.ts`; it is not
+  a valid tax invoice.
 - Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the
