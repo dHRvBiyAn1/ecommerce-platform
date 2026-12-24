@@ -106,7 +106,7 @@ it("tries a failed payment again as the same order and payment", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Place order" }));
 
   expect(await screen.findByText("order page")).toBeInTheDocument();
-  expect(customer.mock.lastCall?.[0]).toMatchObject({ order_id: "order_rzp", amount: 16700, key: "rzp_test_checkout" });
+  expect(customer.mock.lastCall?.[0]).toMatchObject({ order_id: "order_rzp", amount: 16700, key: "rzp_test_checkout", timeout: 900 });
   expect(verified).toEqual([{ razorpayPaymentId: "pay_1", razorpayOrderId: "order_rzp", razorpaySignature: "signed" }]);
   expect(keys).toHaveLength(4);
   expect(new Set(keys).size).toBe(1);

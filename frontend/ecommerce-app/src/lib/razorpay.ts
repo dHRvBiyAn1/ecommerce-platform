@@ -50,6 +50,7 @@ export async function payWithRazorpay(payment: {
       name: "Étoile",
       description: payment.description,
       prefill: payment.prefill,
+      timeout: 900, // seconds; unpaid orders are cancelled after 30 minutes
       handler: resolve,
       modal: { ondismiss: () => reject(new Error(failure)) },
     });
