@@ -523,6 +523,56 @@ class PaymentDurabilityTest {
   }
 
   @Test
+  void aPaymentMadeAfterTheCancelIsFoundWhenTheBrowserReportsIt() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    Payment cancelled = pendingPayment(userId);
+    cancelled.setTransactionId("order_1");
+    cancelled.setStatus(PaymentStatus.CANCELLED);
+    persistence.persist(cancelled);
+    PaymentGateway gateway = gateway();
+    when(gateway.isSigned(any(), any(), any())).thenReturn(true);
+    when(gateway.findPaid(any())).thenReturn(Optional.of("pay_1"));
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    assertThat(
+            service
+                .verifyPayment("payment-1", new VerifyPaymentRequest("pay_1", "order_1", "good"))
+                .getStatus())
+        .hasToString("COMPLETED");
+    assertThat(persistence.outbox) // the order answers this event with a second cancel
+        .extracting(PaymentOutboxEvent::getEventType)
+        .containsExactly("COMPLETED");
+    service.cancelPaymentByOrderId("order-1");
+
+    verify(gateway).refund(any(), eq(new BigDecimal("100.00")), any(), any());
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+  }
+
+  @Test
+  void aRefundBelowTheProviderMinimumDoesNotBlockTheRefundAfterACancel() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    persistence.persist(completedPayment(userId));
+    PaymentGateway gateway = gateway();
+    when(gateway.paidOnlyAtProvider()).thenReturn(true);
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+
+    for (String amount : List.of("0.99", "99.01")) { // too small, or leaves too little
+      assertThatThrownBy(
+              () -> service.refundPayment("payment-1", "damaged", new BigDecimal(amount), amount))
+          .isInstanceOf(PaymentException.class)
+          .hasMessageContaining("1.00");
+    }
+    assertThat(persistence.operations).isEmpty();
+    service.refundPayment("payment-1", "damaged", new BigDecimal("1.00"), "part-1");
+    service.cancelPaymentByOrderId("order-1");
+
+    verify(gateway).refund(any(), eq(new BigDecimal("99.00")), any(), any());
+    assertThat(persistence.payment("payment-1").getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+  }
+
+  @Test
   void openPaymentsAreCheckedLaterEvenWhenOneCheckFails() {
     Persistence persistence = new Persistence();
     UUID userId = UUID.randomUUID();

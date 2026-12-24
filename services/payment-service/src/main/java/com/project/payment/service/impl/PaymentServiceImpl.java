@@ -208,6 +208,8 @@ public class PaymentServiceImpl implements PaymentService {
             payment, request.getRazorpayPaymentId(), request.getRazorpaySignature())) {
       throw new PaymentException("The payment signature is not valid");
     }
+    // Paid after the order was cancelled. Saving it makes the order ask for the refund.
+    if (payment.getStatus() == PaymentStatus.CANCELLED) checkPaid(payment);
     return getPayment(paymentId);
   }
 
@@ -445,6 +447,13 @@ public class PaymentServiceImpl implements PaymentService {
       String paymentId, String reason, BigDecimal amount, String idempotencyKey) {
     Payment initial = findPayment(paymentId);
     Refund requested = refund(initial, amount);
+    // The provider refuses less than 1.00, and an open claim would block every later refund.
+    if (gateway.paidOnlyAtProvider()
+        && (requested.amount().compareTo(BigDecimal.ONE) < 0
+            || requested.partial() && requested.left().compareTo(BigDecimal.ONE) < 0)) {
+      throw new PaymentException(
+          "The smallest refund is 1.00, and a part refund must leave at least 1.00");
+    }
     transitionValidator.validate(
         initial.getStatus(),
         requested.partial() ? PaymentStatus.PARTIALLY_REFUNDED : PaymentStatus.REFUNDED);
@@ -548,7 +557,7 @@ public class PaymentServiceImpl implements PaymentService {
       throw new PaymentException(
           "Refund amount exceeds the remaining refundable amount of " + remaining);
     }
-    return new Refund(amount, refunded.add(amount).compareTo(payment.getAmount()) < 0);
+    return new Refund(amount, remaining.subtract(amount));
   }
 
   private void applyRefund(Payment payment, BigDecimal amount, String reason) {
@@ -911,5 +920,9 @@ public class PaymentServiceImpl implements PaymentService {
 
   private record PaymentChoice(Payment payment, boolean created) {}
 
-  private record Refund(BigDecimal amount, boolean partial) {}
+  private record Refund(BigDecimal amount, BigDecimal left) {
+    boolean partial() {
+      return left.signum() > 0;
+    }
+  }
 }
