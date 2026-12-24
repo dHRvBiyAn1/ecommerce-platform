@@ -81,10 +81,6 @@
             <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.stripe</groupId>
-            <artifactId>stripe-java</artifactId>
-        </dependency>
-        <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
         </dependency>
@@ -158,7 +154,7 @@
                             <output>${project.build.directory}/generated-sources/openapi</output>
                             <apiPackage>com.project.payment.generated.api</apiPackage>
                             <modelPackage>com.project.payment.generated.model</modelPackage>
-                            <openapiNormalizer>FILTER=operationId:initiatePayment|listMyPayments|getPaymentById|getPaymentByReference|getPaymentByOrderId|processPayment|refundPayment</openapiNormalizer>
+                            <openapiNormalizer>FILTER=operationId:initiatePayment|listMyPayments|getPaymentById|getPaymentByReference|getPaymentByOrderId|processPayment|refundPayment|verifyPayment</openapiNormalizer>
                             <configOptions>
                                 <generateConstructorWithAllArgs>true</generateConstructorWithAllArgs>
                                 <interfaceOnly>true</interfaceOnly>

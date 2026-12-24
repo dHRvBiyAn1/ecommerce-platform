@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
-const defines = ["VITE_API_BASE_URL", "VITE_STRIPE_PUBLISHABLE_KEY"].flatMap((name) => [
+const defines = ["VITE_API_BASE_URL", "VITE_RAZORPAY_KEY_ID"].flatMap((name) => [
   "--define",
   `import.meta.env.${name}=${JSON.stringify(process.env[name] ?? "")}`,
 ]);

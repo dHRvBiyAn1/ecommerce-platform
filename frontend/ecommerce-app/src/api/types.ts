@@ -297,7 +297,6 @@ export interface Payment {
 
 export interface PaymentInitiationResponse {
   payment: Payment;
-  clientSecret?: string | null;
 }
 
 // ---- Notification ----

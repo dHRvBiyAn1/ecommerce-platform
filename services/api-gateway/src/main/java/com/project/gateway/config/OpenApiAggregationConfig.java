@@ -90,10 +90,7 @@ public class OpenApiAggregationConfig implements WebMvcConfigurer {
 
     private static boolean isPublicPost(HttpServletRequest request) {
       String path = request.getRequestURI();
-      return "POST".equals(request.getMethod())
-          && ("/api/v1/notifications/newsletter".equals(path)
-              // Stripe has no token. The payment service checks its signature.
-              || "/api/v1/payments/webhook/stripe".equals(path));
+      return "POST".equals(request.getMethod()) && "/api/v1/notifications/newsletter".equals(path);
     }
 
     private static boolean isPathOrChild(String path, String root) {

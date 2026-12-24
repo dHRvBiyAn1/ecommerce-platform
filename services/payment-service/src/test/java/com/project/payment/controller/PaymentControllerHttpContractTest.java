@@ -1,11 +1,9 @@
 package com.project.payment.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,7 +17,6 @@ import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentResponse;
 import com.project.payment.service.PaymentService;
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,14 +76,13 @@ class PaymentControllerHttpContractTest {
             .getResponse()
             .getContentAsString();
 
-    assertThat(body).doesNotContain("clientSecret");
     verify(paymentService).createPayment(any(), any(), any(), any());
   }
 
   @Test
   void authorizedCreateReturnsCreateOnlyInitiationResponse() throws Exception {
     when(paymentService.createPayment(any(), any(), any(), any()))
-        .thenReturn(new PaymentInitiationResponse(paymentResponse(), "client-secret"));
+        .thenReturn(new PaymentInitiationResponse(paymentResponse()));
 
     mockMvc
         .perform(
@@ -95,34 +91,8 @@ class PaymentControllerHttpContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(paymentRequest()))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.data.clientSecret").value("client-secret"))
         .andExpect(jsonPath("$.data.payment.orderId").value("order-1"))
         .andExpect(jsonPath("$.data.payment.status").value("PENDING"));
-  }
-
-  @Test
-  void genericGetAndListResponsesNeverSerializeClientSecret() throws Exception {
-    PaymentResponse payment = paymentResponse();
-    when(paymentService.getUserPayments(CUSTOMER_ID)).thenReturn(List.of(payment));
-    when(paymentService.getPayment("payment-1")).thenReturn(payment);
-
-    String listBody =
-        mockMvc
-            .perform(get("/api/v1/payments").with(customerJwt()))
-            .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-    String itemBody =
-        mockMvc
-            .perform(get("/api/v1/payments/payment-1").with(customerJwt()))
-            .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-
-    assertThat(listBody).doesNotContain("clientSecret");
-    assertThat(itemBody).doesNotContain("clientSecret");
   }
 
   private org.springframework.test.web.servlet.request.RequestPostProcessor customerJwt() {

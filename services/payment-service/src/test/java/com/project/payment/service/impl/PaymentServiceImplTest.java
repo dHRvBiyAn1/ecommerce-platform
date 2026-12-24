@@ -154,14 +154,14 @@ class PaymentServiceImplTest {
   }
 
   @Test
-  void webhookRequiredProviderCannotCompletePaymentThroughProcessEndpoint() {
+  void processEndpointCannotCompleteAPaymentThatOnlyTheProviderKnows() {
     Payment payment = Payment.builder().id("payment-1").status(PaymentStatus.PENDING).build();
     when(paymentRepository.findById("payment-1")).thenReturn(Optional.of(payment));
-    when(gateway.requiresVerifiedWebhook()).thenReturn(true);
+    when(gateway.paidOnlyAtProvider()).thenReturn(true);
 
     assertThatThrownBy(() -> service.processPayment("payment-1"))
         .isInstanceOf(PaymentException.class)
-        .hasMessageContaining("verified webhook");
+        .hasMessageContaining("Only the payment provider");
 
     assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING);
     verify(gateway, never()).confirm(any());
@@ -242,8 +242,7 @@ class PaymentServiceImplTest {
                         .build()));
     when(paymentRepository.save(any(Payment.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(gateway.createIntent(any(Payment.class)))
-        .thenReturn(new PaymentGateway.IntentResult("intent-1", "client-secret"));
+    when(gateway.createIntent(any(Payment.class))).thenReturn("intent-1");
     PaymentRequest request =
         new PaymentRequest(
             "order-1", "FAKE-ORDER", "CARD", new BigDecimal("1.00"), "INR", "checkout");
@@ -255,7 +254,6 @@ class PaymentServiceImplTest {
     assertThat(response.getPayment().getCurrency()).isEqualTo("USD");
     assertThat(response.getPayment().getStatus())
         .isEqualTo(com.project.payment.generated.model.PaymentStatus.PENDING);
-    assertThat(response.getClientSecret()).isEqualTo("client-secret");
   }
 
   @Test
@@ -293,8 +291,7 @@ class PaymentServiceImplTest {
                         .build()));
     when(paymentRepository.save(any(Payment.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(gateway.createIntent(any()))
-        .thenReturn(new PaymentGateway.IntentResult("intent-1", "client-secret"));
+    when(gateway.createIntent(any())).thenReturn("intent-1");
 
     var response =
         service.createPayment(
@@ -303,7 +300,6 @@ class PaymentServiceImplTest {
             "customer@example.com",
             "   ");
 
-    assertThat(response.getClientSecret()).isEqualTo("client-secret");
     org.mockito.ArgumentCaptor<PaymentOperation> operation =
         org.mockito.ArgumentCaptor.forClass(PaymentOperation.class);
     verify(operationRepository).saveAndFlush(operation.capture());
@@ -557,7 +553,6 @@ class PaymentServiceImplTest {
             "create-key");
 
     assertThat(response.getPayment().getId()).isEqualTo("payment-1");
-    assertThat(response.getClientSecret()).isNull();
     verify(gateway, never()).createIntent(any());
   }
 
@@ -600,7 +595,7 @@ class PaymentServiceImplTest {
   }
 
   @Test
-  void stripeSucceededStatusIsCaseInsensitive() {
+  void succeededStatusIsCaseInsensitive() {
     Payment payment =
         Payment.builder()
             .id("payment-1")
@@ -616,13 +611,12 @@ class PaymentServiceImplTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response =
-        service.handleStripeWebhook(
+        service.handleVerifiedWebhook(
+            "razorpay",
             "evt-lower",
-            "payment_intent.succeeded",
+            "payment.captured",
             "PAY-1",
-            new PaymentWebhookRequest("PAY-1", "intent-1", "succeeded", null),
-            10000,
-            "inr");
+            new PaymentWebhookRequest("PAY-1", "intent-1", "succeeded", null));
 
     assertThat(response.getStatus())
         .isEqualTo(com.project.payment.generated.model.PaymentStatus.COMPLETED);
@@ -704,7 +698,6 @@ class PaymentServiceImplTest {
             "create-key");
 
     assertThat(response.getPayment().getId()).isEqualTo("payment-winner");
-    assertThat(response.getClientSecret()).isNull();
     verify(gateway, never()).createIntent(any());
   }
 
@@ -954,36 +947,13 @@ class PaymentServiceImplTest {
   }
 
   @Test
-  void verifiedWebhookRequiresEventIdAndRejectsStripeStatusTypeMismatches() {
+  void verifiedWebhookRequiresEventId() {
     PaymentWebhookRequest succeeded =
         new PaymentWebhookRequest("PAY-1", "intent-1", "COMPLETED", null);
     assertThatThrownBy(
             () -> service.handleVerifiedWebhook("internal", " ", "COMPLETED", "PAY-1", succeeded))
         .isInstanceOf(PaymentException.class)
         .hasMessage("Webhook event ID is required");
-
-    assertThatThrownBy(
-            () ->
-                service.handleStripeWebhook(
-                    "evt-wrong-status",
-                    "payment_intent.succeeded",
-                    "PAY-1",
-                    new PaymentWebhookRequest("PAY-1", "intent-1", "FAILED", null),
-                    10000,
-                    "inr"))
-        .isInstanceOf(PaymentException.class)
-        .hasMessage("Unsupported Stripe event type or status");
-    assertThatThrownBy(
-            () ->
-                service.handleStripeWebhook(
-                    "evt-wrong-type",
-                    "payment_intent.payment_failed",
-                    "PAY-1",
-                    succeeded,
-                    10000,
-                    "inr"))
-        .isInstanceOf(PaymentException.class)
-        .hasMessage("Unsupported Stripe event type or status");
   }
 
   @Test

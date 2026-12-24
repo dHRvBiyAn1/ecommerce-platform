@@ -2,6 +2,8 @@ package com.project.payment.repository;
 
 import com.project.payment.model.Payment;
 import com.project.payment.model.PaymentStatus;
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,4 +19,7 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
   List<Payment> findByUserId(UUID userId);
 
   List<Payment> findByStatus(PaymentStatus status);
+
+  List<Payment> findByStatusInAndCreatedAtAfter(
+      Collection<PaymentStatus> statuses, LocalDateTime createdAfter);
 }

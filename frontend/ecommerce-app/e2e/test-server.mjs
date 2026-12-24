@@ -33,8 +33,9 @@ const payment = {
   orderId: "order-1",
   userId: "user-1",
   userEmail: "customer@example.com",
-  status: "COMPLETED",
-  paymentMethod: "card",
+  status: "PENDING",
+  transactionId: "order_test",
+  paymentMethod: "razorpay",
   amount: 167,
   currency: "INR",
   createdAt: "2026-09-20T00:00:00Z",
@@ -50,7 +51,7 @@ const cart = {
 execFileSync("node", ["scripts/ng.mjs", "build"], {
   cwd: appDirectory,
   stdio: "inherit",
-  env: { ...process.env, VITE_STRIPE_PUBLISHABLE_KEY: "pk_test_isolated", VITE_API_BASE_URL: "/api" },
+  env: { ...process.env, VITE_RAZORPAY_KEY_ID: "rzp_test_isolated", VITE_API_BASE_URL: "/api" },
 });
 
 function json(response, body, statusCode = 200) {
@@ -83,10 +84,11 @@ const server = createServer(async (request, response) => {
     return json(response, {
       status: 201,
       message: "created",
-      data: { payment, clientSecret: requests.paymentKeys.length === 1 ? "pi_test_secret" : null },
+      data: { payment },
     }, 201);
   }
   if (url.pathname === "/api/v1/orders/order-1") return json(response, { status: 200, message: "ok", data: order });
+  if (url.pathname === "/api/v1/payments/payment-1/verify") return json(response, { status: 200, message: "ok", data: payment });
   if (url.pathname === "/api/v1/payments/payment-1") return json(response, { status: 200, message: "ok", data: payment });
 
   const requested = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.(\/|\\|$))+/, "");

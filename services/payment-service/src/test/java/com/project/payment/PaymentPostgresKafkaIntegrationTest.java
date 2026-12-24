@@ -117,8 +117,8 @@ class PaymentPostgresKafkaIntegrationTest {
     PaymentServiceImpl service = service(mock(PaymentGateway.class), mock(OrderClient.class));
     PaymentWebhookRequest webhook = new PaymentWebhookRequest("PAY-1", "pi-1", "COMPLETED", null);
 
-    service.handleStripeWebhook("evt-1", "payment_intent.succeeded", "PAY-1", webhook, 1000, "usd");
-    service.handleStripeWebhook("evt-1", "payment_intent.succeeded", "PAY-1", webhook, 1000, "usd");
+    service.handleVerifiedWebhook("razorpay", "evt-1", "payment.captured", "PAY-1", webhook);
+    service.handleVerifiedWebhook("razorpay", "evt-1", "payment.captured", "PAY-1", webhook);
 
     assertThat(receipts.count()).isEqualTo(1);
     assertThat(outbox.count()).isEqualTo(1);
@@ -146,7 +146,7 @@ class PaymentPostgresKafkaIntegrationTest {
     UUID userId = UUID.randomUUID();
     PaymentGateway gateway = mock(PaymentGateway.class);
     CyclicBarrier bothValidated = new CyclicBarrier(2);
-    when(gateway.createIntent(any())).thenReturn(new PaymentGateway.IntentResult("pi-1", "secret"));
+    when(gateway.createIntent(any())).thenReturn("pi-1");
     when(gateway.confirm(any())).thenReturn(true);
     OrderClient orders = mock(OrderClient.class);
     when(orders.getOrder("order-1"))

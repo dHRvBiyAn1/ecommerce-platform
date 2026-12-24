@@ -11,7 +11,7 @@ import org.springframework.security.crypto.codec.Hex;
  * HMAC helpers for webhook verification.
  *
  * <p>Used by payment-service to verify webhooks delivered with an {@code X-Webhook-Signature:
- * t=&lt;ts&gt;,v1=&lt;hex-hmac&gt;} header. Stripe-style format for compatibility with real PSPs.
+ * t=&lt;ts&gt;,v1=&lt;hex-hmac&gt;} header.
  */
 public final class HmacSignatureVerifier {
 
@@ -75,8 +75,6 @@ public final class HmacSignatureVerifier {
   }
 
   public static String extractSignatureHeader(HttpServletRequest request) {
-    String header = request.getHeader("X-Webhook-Signature");
-    if (header == null) header = request.getHeader("Stripe-Signature");
-    return header;
+    return request.getHeader("X-Webhook-Signature");
   }
 }

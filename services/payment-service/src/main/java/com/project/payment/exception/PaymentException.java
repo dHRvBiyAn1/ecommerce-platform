@@ -11,7 +11,8 @@ public class PaymentException extends BusinessException {
     super(HttpStatus.BAD_REQUEST, PAYMENT_ERROR.value(), message);
   }
 
+  /** The payment provider failed, so it is not the customer's mistake. */
   public PaymentException(String message, Throwable cause) {
-    super(HttpStatus.BAD_REQUEST, PAYMENT_ERROR.value(), message, cause);
+    super(HttpStatus.INTERNAL_SERVER_ERROR, PAYMENT_ERROR.value(), message, cause);
   }
 }

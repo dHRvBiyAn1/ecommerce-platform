@@ -2,29 +2,35 @@ package com.project.payment.service.impl;
 
 import com.project.payment.model.Payment;
 import java.math.BigDecimal;
+import java.util.Optional;
 
 /**
  * Abstraction over the underlying PSP. Implementations:
  *
  * <ul>
  *   <li>{@code SandboxGateway} (default) — deterministic for dev/tests
- *   <li>{@code StripeGateway} (when {@code STRIPE_SECRET_KEY} is configured)
+ *   <li>{@code RazorpayGateway} (when {@code RAZORPAY_KEY_ID} is configured)
  * </ul>
  */
 public interface PaymentGateway {
 
-  record IntentResult(String transactionId, String clientSecret) {}
+  /** Prepares the payment at the provider and returns its id there. */
+  String createIntent(Payment payment);
 
-  /** Create a PaymentIntent / charge intent. The secret is returned only in memory. */
-  IntentResult createIntent(Payment payment);
-
-  /** Whether terminal payment state may only be established by a verified webhook. */
-  default boolean requiresVerifiedWebhook() {
+  /** Whether the provider signed this payment for this order. */
+  default boolean isSigned(Payment payment, String paidId, String signature) {
     return false;
   }
 
-  /** Makes sure that an unpaid intent cannot be paid any more. Does nothing if it was paid. */
-  default void cancelIntent(Payment payment) {}
+  /** Whether only the provider can say that a payment was paid. */
+  default boolean paidOnlyAtProvider() {
+    return false;
+  }
+
+  /** The provider's id of the payment that the customer made, if there is one. */
+  default Optional<String> findPaid(Payment payment) {
+    return Optional.empty();
+  }
 
   /** Capture / confirm. Returns true on success. */
   boolean confirm(Payment payment);

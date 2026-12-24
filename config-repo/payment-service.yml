@@ -26,18 +26,16 @@ spring:
           jwk-set-uri: ${JWK_SET_URI}
 
 # In-house webhook signing only (/api/v1/payments/webhook).
-# Stripe deliveries to /api/v1/payments/webhook/stripe use stripe.webhook-secret below.
 payment:
   webhook:
     secret: ${PAYMENT_WEBHOOK_SECRET}
     tolerance-seconds: 300
 
-# Stripe PaymentIntents are enabled when STRIPE_SECRET_KEY is non-empty; otherwise
-# SandboxGateway supplies a synthetic intent for local server-side testing. Its
-# synthetic clientSecret is not usable by Stripe.js and is never a Stripe credential.
-stripe:
-  secret-key: ${STRIPE_SECRET_KEY}
-  webhook-secret: ${STRIPE_WEBHOOK_SECRET}
+# Razorpay takes the payments when RAZORPAY_KEY_ID is non-empty. Otherwise
+# SandboxGateway supplies a synthetic payment for local server-side testing.
+razorpay:
+  key-id: ${RAZORPAY_KEY_ID}
+  key-secret: ${RAZORPAY_KEY_SECRET}
 
 common:
   security:

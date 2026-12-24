@@ -9,23 +9,21 @@ import org.springframework.stereotype.Component;
 
 /**
  * Sandbox / dev gateway. Picks success/failure deterministically from the payment id so tests are
- * reproducible. The Stripe gateway (when its key is configured) overrides this bean.
+ * reproducible. The Razorpay gateway (when its key is configured) overrides this bean.
  */
 @Slf4j
 @Component
-@ConditionalOnMissingBean(name = "stripeGateway")
+@ConditionalOnMissingBean(name = "razorpayGateway")
 public class SandboxGateway implements PaymentGateway {
 
   @Override
-  public IntentResult createIntent(Payment payment) {
+  public String createIntent(Payment payment) {
     log.info(
         "[sandbox] createIntent for {} amount {} {}",
         payment.getPaymentReference(),
         payment.getAmount(),
         payment.getCurrency());
-    return new IntentResult(
-        "SBX-" + UUID.randomUUID().toString().substring(0, 12),
-        "sandbox_client_secret_" + UUID.randomUUID());
+    return "SBX-" + UUID.randomUUID().toString().substring(0, 12);
   }
 
   @Override

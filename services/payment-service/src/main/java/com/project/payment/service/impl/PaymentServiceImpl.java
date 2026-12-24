@@ -12,6 +12,7 @@ import com.project.payment.generated.model.PaymentInitiationResponse;
 import com.project.payment.generated.model.PaymentRequest;
 import com.project.payment.generated.model.PaymentResponse;
 import com.project.payment.generated.model.PaymentWebhookRequest;
+import com.project.payment.generated.model.VerifyPaymentRequest;
 import com.project.payment.model.Payment;
 import com.project.payment.model.PaymentOperation;
 import com.project.payment.model.PaymentOutboxEvent;
@@ -59,6 +60,9 @@ public class PaymentServiceImpl implements PaymentService {
   public PaymentInitiationResponse createPayment(
       PaymentRequest request, UUID userId, String userEmail, String idempotencyKey) {
     OrderResponse order = validateOrder(request, userId);
+    if (gateway.paidOnlyAtProvider() && order.getTotalAmount().compareTo(BigDecimal.ONE) < 0) {
+      throw new PaymentException("The smallest amount that can be paid is 1.00");
+    }
     String durableKey = hasKey(idempotencyKey) ? idempotencyKey : UUID.randomUUID().toString();
     OperationClaim claim =
         claimOperation("CREATE", userId, durableKey, request.getOrderId(), null, null);
@@ -67,7 +71,7 @@ public class PaymentServiceImpl implements PaymentService {
     if (!claim.created() && operation.getPaymentId() != null) {
       Payment replay = findPayment(operation.getPaymentId());
       recoverOperation(operation, replay);
-      return new PaymentInitiationResponse(paymentMapper.toResponse(replay), null);
+      return new PaymentInitiationResponse(paymentMapper.toResponse(replay));
     }
 
     PaymentChoice choice =
@@ -78,14 +82,14 @@ public class PaymentServiceImpl implements PaymentService {
       operation.setStatus("DUPLICATE");
       operation.setCompletedAt(LocalDateTime.now());
       operationRepository.save(operation);
-      return new PaymentInitiationResponse(paymentMapper.toResponse(payment), null);
+      return new PaymentInitiationResponse(paymentMapper.toResponse(payment));
     }
 
     operation.setStatus("GATEWAY_STARTED");
     operation = operationRepository.save(operation);
-    PaymentGateway.IntentResult intent;
+    String transactionId;
     try {
-      intent = gateway.createIntent(payment);
+      transactionId = gateway.createIntent(payment);
     } catch (RuntimeException exception) {
       Payment failed =
           updatePaymentWithRetry(
@@ -100,12 +104,9 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     Payment saved =
-        updatePaymentWithRetry(
-            payment.getId(), current -> current.setTransactionId(intent.transactionId()));
+        updatePaymentWithRetry(payment.getId(), current -> current.setTransactionId(transactionId));
     completeOperation(operation, PaymentEvent.Type.INITIATED, saved);
-    return new PaymentInitiationResponse(
-        paymentMapper.toResponse(saved),
-        claim.created() && choice.created() ? intent.clientSecret() : null);
+    return new PaymentInitiationResponse(paymentMapper.toResponse(saved));
   }
 
   private OperationClaim claimOperation(
@@ -188,7 +189,59 @@ public class PaymentServiceImpl implements PaymentService {
 
   @Override
   public PaymentResponse getPayment(String paymentId) {
-    return paymentMapper.toResponse(findPayment(paymentId));
+    Payment payment = findPayment(paymentId);
+    if (payment.getStatus() == PaymentStatus.PENDING) {
+      try {
+        payment = checkPaid(payment);
+      } catch (RuntimeException exception) {
+        log.warn("Could not check payment {} at the provider", paymentId, exception);
+      }
+    }
+    return paymentMapper.toResponse(payment);
+  }
+
+  @Override
+  public PaymentResponse verifyPayment(String paymentId, VerifyPaymentRequest request) {
+    Payment payment = findPayment(paymentId);
+    if (!request.getRazorpayOrderId().equals(payment.getTransactionId())
+        || !gateway.isSigned(
+            payment, request.getRazorpayPaymentId(), request.getRazorpaySignature())) {
+      throw new PaymentException("The payment signature is not valid");
+    }
+    return getPayment(paymentId);
+  }
+
+  /** Asks the provider whether the customer paid, and saves it if so. */
+  private Payment checkPaid(Payment payment) {
+    String paidId = gateway.findPaid(payment).orElse(null);
+    if (paidId == null) return payment;
+    String reference = payment.getPaymentReference();
+    handleVerifiedWebhook(
+        "razorpay",
+        paidId,
+        "payment.captured",
+        reference,
+        new PaymentWebhookRequest(reference, payment.getTransactionId(), "COMPLETED", null));
+    return findPayment(payment.getId());
+  }
+
+  /**
+   * Finds payments whose customer closed the browser, or who paid after the order was cancelled.
+   * shortcut: one call per open payment of the last day, use Razorpay's webhook with many orders.
+   */
+  @Scheduled(fixedDelayString = "${payment.recovery.delay-ms:300000}")
+  public void checkOpenPayments() {
+    if (!gateway.paidOnlyAtProvider()) return;
+    for (Payment payment :
+        paymentRepository.findByStatusInAndCreatedAtAfter(
+            List.of(PaymentStatus.PENDING, PaymentStatus.CANCELLED),
+            LocalDateTime.now().minusDays(1))) {
+      try {
+        checkPaid(payment);
+      } catch (RuntimeException exception) {
+        log.error("Could not check payment {} at the provider", payment.getId(), exception);
+      }
+    }
   }
 
   @Override
@@ -212,8 +265,8 @@ public class PaymentServiceImpl implements PaymentService {
   @Override
   public PaymentResponse processPayment(String paymentId) {
     Payment initial = findPayment(paymentId);
-    if (gateway.requiresVerifiedWebhook()) {
-      throw new PaymentException("Payment completion requires a verified webhook");
+    if (gateway.paidOnlyAtProvider()) {
+      throw new PaymentException("Only the payment provider can complete this payment");
     }
 
     PaymentOperation processingOperation =
@@ -313,24 +366,6 @@ public class PaymentServiceImpl implements PaymentService {
   }
 
   @Override
-  public PaymentResponse handleStripeWebhook(
-      String eventId,
-      String eventType,
-      String paymentReference,
-      PaymentWebhookRequest webhook,
-      long amountReceived,
-      String currency) {
-    stripeType(eventType, webhook.getStatus());
-    Payment payment = findPaymentByReference(paymentReference);
-    if (!payment.getCurrency().equalsIgnoreCase(currency)
-        || amountReceived
-            != StripeGateway.toMinorUnits(payment.getAmount(), payment.getCurrency())) {
-      throw new PaymentException("Stripe amount does not match payment " + paymentReference);
-    }
-    return handleVerifiedWebhook("stripe", eventId, eventType, paymentReference, webhook);
-  }
-
-  @Override
   public PaymentResponse handleVerifiedWebhook(
       String provider,
       String eventId,
@@ -339,10 +374,7 @@ public class PaymentServiceImpl implements PaymentService {
       PaymentWebhookRequest webhook) {
     if (eventId == null || eventId.isBlank())
       throw new PaymentException("Webhook event ID is required");
-    PaymentEvent.Type type =
-        "stripe".equals(provider)
-            ? stripeType(eventType, webhook.getStatus())
-            : webhookType(webhook.getStatus());
+    PaymentEvent.Type type = webhookType(webhook.getStatus());
     validateReference(paymentReference, webhook);
     Payment existing = findPaymentByReference(paymentReference);
     if (existing.getTransactionId() == null
@@ -440,7 +472,7 @@ public class PaymentServiceImpl implements PaymentService {
     try {
       claimed = claimRefund(paymentId, operation);
     } catch (RuntimeException exception) {
-      if ("CLAIMED".equals(operation.getStatus())) { // else Stripe may have it already
+      if ("CLAIMED".equals(operation.getStatus())) { // else the provider may have it already
         operation.setStatus("BLOCKED");
         operation.setCompletedAt(LocalDateTime.now());
         operationRepository.save(operation);
@@ -549,6 +581,8 @@ public class PaymentServiceImpl implements PaymentService {
     } catch (PaymentException exception) {
       return; // it failed or was refunded or cancelled before, so no money is left to return
     }
+    // The customer may have paid a moment ago. Then the money goes back.
+    if (payment.getStatus() == PaymentStatus.PENDING) payment = checkPaid(payment);
     switch (payment.getStatus()) {
       case COMPLETED, PARTIALLY_REFUNDED -> {
         // A new key after each part refund, because then a different amount is left.
@@ -561,9 +595,6 @@ public class PaymentServiceImpl implements PaymentService {
       }
       case REFUNDED, FAILED -> finishWithoutEvent(operation);
       default -> {
-        if (payment.getStatus() != PaymentStatus.CANCELLED && payment.getTransactionId() != null) {
-          gateway.cancelIntent(payment);
-        }
         applyStateOperation(
             operation,
             PaymentEvent.Type.CANCELLED,
@@ -582,7 +613,7 @@ public class PaymentServiceImpl implements PaymentService {
     operationRepository.save(operation);
   }
 
-  /** Tries cancels and refunds again that Stripe or a restart interrupted. */
+  /** Tries cancels and refunds again that the provider or a restart interrupted. */
   @Scheduled(fixedDelayString = "${payment.recovery.delay-ms:300000}")
   public void recoverCancelsAndRefunds() {
     for (PaymentOperation operation :
@@ -826,14 +857,6 @@ public class PaymentServiceImpl implements PaymentService {
       case "CANCELLED" -> PaymentEvent.Type.CANCELLED;
       default -> throw new PaymentException("Unknown webhook status: " + status);
     };
-  }
-
-  private PaymentEvent.Type stripeType(String eventType, String status) {
-    if ("payment_intent.succeeded".equals(eventType)
-        && ("COMPLETED".equalsIgnoreCase(status) || "SUCCEEDED".equalsIgnoreCase(status))) {
-      return PaymentEvent.Type.COMPLETED;
-    }
-    throw new PaymentException("Unsupported Stripe event type or status");
   }
 
   private void validateReference(String paymentReference, PaymentWebhookRequest webhook) {

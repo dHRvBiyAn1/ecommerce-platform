@@ -244,35 +244,31 @@ The API is served through <http://localhost:8080>. Order creation is
 only when retrying the same logical operation; generate a new key for a new
 order/payment attempt.
 
-Payment initiation is card-only and customer-only, never a service-client flow.
-The authenticated bearer customer must own the order before the backend creates
-a payment. The first successful create response has `data.payment` and may
-include `data.clientSecret`; only the first successful customer create may
-return the secret. Idempotency replays do not return it. Keep it in memory only
-for immediate Stripe.js card confirmation. Never put it in browser storage,
-logs, analytics, URLs, or a `PaymentResponse`. Payment
-GET/list/reference/order endpoints return secret-free status; recovery polls
-`GET /api/v1/payments/{paymentId}` and must not request a replacement secret.
+Payment initiation is customer-only, never a service-client flow. The
+authenticated customer must own the order before the backend creates a payment
+at Razorpay. The browser opens Razorpay's window with
+`data.payment.transactionId`, and the customer pays there by UPI, card, net
+banking or wallet. Afterwards the browser sends the signed result to
+`POST /api/v1/payments/{paymentId}/verify`.
 
-Compose passes the public `VITE_STRIPE_PUBLISHABLE_KEY` build argument to the
-frontend Dockerfile's production build; configure the Stripe publishable
-`pk_…` value for Stripe card confirmation. The backend's `STRIPE_SECRET_KEY`
-enables Stripe; when empty, `SandboxGateway` returns a synthetic secret that
-cannot be confirmed by Stripe.js. Keep Stripe API/webhook secrets in backend
-runtime configuration only, never frontend build args or browser code.
+A payment counts as paid only when Razorpay's API says that it captured the
+money. The payment service asks when the signed result arrives, when a waiting
+payment is read (`GET /api/v1/payments/{paymentId}`), when the order is
+cancelled, and every five minutes for open payments of the last day. So no
+public webhook is needed.
 
-The Stripe webhook is `POST /api/v1/payments/webhook/stripe`, authenticated by
-Stripe's `Stripe-Signature` and `STRIPE_WEBHOOK_SECRET`. The separate internal
-HMAC webhook is `POST /api/v1/payments/webhook`, signed with
-`PAYMENT_WEBHOOK_SECRET` and `X-Webhook-Signature: t=<unix>,v1=<hex>`. These
-secrets and signature formats are not interchangeable.
+Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `.env`. Keys that start with
+`rzp_test_` never move real money; in the window, pay with
+a Razorpay test card such as `4100 2800 0000 1007`. Compose builds only the public key
+ID into the frontend. Never give the key secret to frontend build args or
+browser code. Without a key, `SandboxGateway` answers and the browser cannot pay.
 
-To receive Stripe test events on your computer, run the Stripe CLI and put the
-`whsec_…` value it prints in `STRIPE_WEBHOOK_SECRET`:
+Razorpay keeps its fee, also in test mode, so one test payment does not cover its
+own full refund. Razorpay then answers "invalid request sent". Make another test
+payment: the refund is tried again every five minutes.
 
-```bash
-stripe listen --events payment_intent.succeeded --forward-to localhost:8080/api/v1/payments/webhook/stripe
-```
+The internal HMAC webhook is `POST /api/v1/payments/webhook`, signed with
+`PAYMENT_WEBHOOK_SECRET` and `X-Webhook-Signature: t=<unix>,v1=<hex>`.
 
 ## Release checks
 
@@ -369,11 +365,11 @@ establish a successful live smoke result.
   `PaymentEvent`, and commits or compensates reservations.
   An order that is not paid within 30 minutes is cancelled. Every cancel gives
   the stock and the coupon back.
-- Payments: Stripe (when `STRIPE_SECRET_KEY` is set) or `SandboxGateway`
+- Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the
   authoritative order rather than trusted from the browser.
-  When an order is cancelled, its open payment is cancelled at Stripe or its
+  When an order is cancelled, its open payment is cancelled too, or its
   money is refunded. Interrupted cancels and refunds are tried again.
 - Notifications: Mongo-persisted; consumer for user/order/payment/inventory
   events; DLT for poison pills; owner-scoped REST API for listing and marking

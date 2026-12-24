@@ -11,8 +11,8 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY frontend/ecommerce-app/ .
 
 ARG VITE_API_BASE_URL=
-ARG VITE_STRIPE_PUBLISHABLE_KEY=
-RUN VITE_API_BASE_URL="$VITE_API_BASE_URL" VITE_STRIPE_PUBLISHABLE_KEY="$VITE_STRIPE_PUBLISHABLE_KEY" npm run build
+ARG VITE_RAZORPAY_KEY_ID=
+RUN VITE_API_BASE_URL="$VITE_API_BASE_URL" VITE_RAZORPAY_KEY_ID="$VITE_RAZORPAY_KEY_ID" npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
 

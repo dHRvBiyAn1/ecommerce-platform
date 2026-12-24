@@ -87,13 +87,13 @@ it("keeps the bag when the server cannot be read", async () => {
   expect(cart.lines()).toHaveLength(1);
 });
 
-it("never saves the payment secret in the browser", () => {
-  const attempt = { ...createPendingAttempt(), clientSecret: "secret-only-in-memory" };
+it("never saves the ordered address in the browser", () => {
+  const attempt = { ...createPendingAttempt(), request: "address-only-in-memory" };
   cart.setPendingAttempt(attempt);
 
   expect(cart.pendingAttempt()).toEqual(attempt);
   expect(localStorage.getItem("ecom-cart-v2")).toContain(attempt.idempotencyKey);
-  expect(localStorage.getItem("ecom-cart-v2")).not.toContain("secret-only-in-memory");
+  expect(localStorage.getItem("ecom-cart-v2")).not.toContain("address-only-in-memory");
 });
 
 it("keeps what a guest had in the bag after the sign-in", async () => {

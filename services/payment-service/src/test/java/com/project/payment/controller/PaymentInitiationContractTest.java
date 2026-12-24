@@ -13,7 +13,6 @@ import com.project.payment.application.validator.PaymentTransitionValidator;
 import com.project.payment.client.OrderClient;
 import com.project.payment.generated.integration.order.model.OrderResponse;
 import com.project.payment.generated.model.PaymentRequest;
-import com.project.payment.model.Payment;
 import com.project.payment.repository.PaymentOperationRepository;
 import com.project.payment.repository.PaymentOutboxRepository;
 import com.project.payment.repository.WebhookReceiptRepository;
@@ -24,24 +23,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import tools.jackson.databind.ObjectMapper;
 
 class PaymentInitiationContractTest {
-
-  @Test
-  void paymentResponseCannotExposeAClientSecret() throws Exception {
-    Payment payment =
-        Payment.builder()
-            .id("payment-1")
-            .status(com.project.payment.model.PaymentStatus.PENDING)
-            .amount(new BigDecimal("10.00"))
-            .build();
-    String json =
-        new ObjectMapper()
-            .writeValueAsString(
-                new com.project.payment.generated.mapper.PaymentMapperImpl().toResponse(payment));
-    assertThat(json).doesNotContain("clientSecret");
-  }
 
   @Test
   void anotherUsersOrderIsRejectedBeforeTheGatewayCanCreateASecret() {
