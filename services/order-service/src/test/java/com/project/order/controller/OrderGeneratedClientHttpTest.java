@@ -382,6 +382,7 @@ class OrderGeneratedClientHttpTest {
     return new OrderResponse(
         id,
         "ORD-1",
+        null,
         user,
         null,
         com.project.order.generated.model.OrderResponse.StatusEnum.valueOf(status.name()),

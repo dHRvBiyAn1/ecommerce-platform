@@ -58,6 +58,9 @@ import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
               <p class="mt-2 text-muted-foreground">
                 {{ o.paymentStatus ? statusLabel(o.paymentStatus) : "Unknown" }}{{ o.paidAt ? " · " + formatDate(o.paidAt) : "" }}
               </p>
+              @if (o.invoiceNumber) {
+                <a [routerLink]="['/invoice', o.id]" class="underline underline-offset-4">Invoice {{ o.invoiceNumber }}</a>
+              }
               @if (o.couponCode) {
                 <p class="text-muted-foreground">Coupon {{ o.couponCode }}</p>
               }
