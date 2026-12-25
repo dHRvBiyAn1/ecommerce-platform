@@ -77,7 +77,7 @@ class OrderServiceAuthTest {
                     new Object[] {endpoint, "user", OTHER, "orders:read SCOPE_orders.read", false},
                     new Object[] {endpoint, "user", OWNER.toString(), "SCOPE_orders.read", false},
                     new Object[] {endpoint, "user", OWNER.toString(), "orders:read", true},
-                    new Object[] {endpoint, "user", OTHER, "orders:read ROLE_ADMIN", true},
+                    new Object[] {endpoint, "user", OTHER, "orders:read ROLE_ADMIN", false},
                     new Object[] {endpoint, "user", OTHER, "ROLE_ADMIN", false},
                     new Object[] {endpoint, "user", OTHER, "orders:read", false},
                     new Object[] {endpoint, "anonymous", OTHER, "", false}));

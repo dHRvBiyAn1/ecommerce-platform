@@ -73,7 +73,7 @@ it("lets the customer ask for a return within 7 days and an admin refund it", as
       sentBack.push(await request.json());
       return withReturn({ returnStatus: "REQUESTED", returnReason: "Too big" });
     }),
-    http.put("*/api/v1/orders/order-1/returns/product-1", async ({ request }) => {
+    http.put("*/api/v1/orders/admin/order-1/returns/product-1", async ({ request }) => {
       sentBack.push(await request.json());
       return withReturn({ returnStatus: "APPROVED" });
     }),

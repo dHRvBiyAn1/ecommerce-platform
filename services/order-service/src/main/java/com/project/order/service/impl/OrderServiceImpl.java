@@ -24,6 +24,7 @@ import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.OrderResponse;
 import com.project.order.generated.model.OrderStatusUpdateRequest;
 import com.project.order.generated.model.ProductSales;
+import com.project.order.generated.model.SellerOrder;
 import com.project.order.generated.model.ShippingAddressRequest;
 import com.project.order.model.*;
 import com.project.order.repository.OrderRepository;
@@ -97,6 +98,9 @@ public class OrderServiceImpl implements OrderService {
       if (!Boolean.TRUE.equals(p.getActive())) {
         throw new OrderValidationException("Product not available: " + p.getId());
       }
+      if (userId.equals(p.getSellerId())) {
+        throw new OrderValidationException("You cannot buy your own product: " + p.getName());
+      }
       BigDecimal unitPrice = p.getPrice();
       BigDecimal lineTotal =
           unitPrice
@@ -106,6 +110,7 @@ public class OrderServiceImpl implements OrderService {
           OrderItem.builder()
               .lineId(UUID.randomUUID().toString())
               .productId(p.getId())
+              .sellerId(p.getSellerId())
               .sku(p.getSku())
               .productName(p.getName())
               .imageUrl(null)
@@ -660,6 +665,26 @@ public class OrderServiceImpl implements OrderService {
   }
 
   @Override
+  public Page<OrderResponse> getReturns(Pageable pageable) {
+    return orderRepository.findWithReturns(pageable).map(orderMapper::toResponse);
+  }
+
+  @Override
+  public Page<SellerOrder> getSellerOrders(UUID sellerId, Pageable pageable) {
+    return orderRepository
+        .findBySellerId(sellerId, pageable)
+        .map(
+            order ->
+                orderMapper
+                    .toSellerOrder(order)
+                    .items(
+                        order.getItems().stream()
+                            .filter(item -> sellerId.equals(item.getSellerId()))
+                            .map(orderMapper::toResponse)
+                            .toList()));
+  }
+
+  @Override
   public List<ProductSales> getProductSales(int days) {
     LocalDate first = LocalDate.now().minusDays(days - 1L);
     Map<String, Long[]> byProduct = new TreeMap<>();
@@ -722,13 +747,16 @@ public class OrderServiceImpl implements OrderService {
             .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     OrderStatus newStatus = OrderStatus.valueOf(request.getStatus().getValue());
     orderRequestValidator.validateStatusTransition(order.getStatus(), newStatus);
+    LocalDateTime now = LocalDateTime.now();
     order.setStatus(newStatus);
-    order.setUpdatedAt(LocalDateTime.now());
+    order.setUpdatedAt(now);
     if (request.getNotes() != null) order.setNotes(request.getNotes());
     switch (newStatus) {
-      case SHIPPED -> order.setShippedAt(LocalDateTime.now());
-      case DELIVERED -> order.setDeliveredAt(LocalDateTime.now());
-      case CANCELLED -> order.setCancelledAt(LocalDateTime.now());
+      case SHIPPED -> order.setShippedAt(now);
+      case DELIVERED -> {
+        if (order.getShippedAt() == null) order.setShippedAt(now);
+        order.setDeliveredAt(now);
+      }
       default -> {
         /* no-op */
       }

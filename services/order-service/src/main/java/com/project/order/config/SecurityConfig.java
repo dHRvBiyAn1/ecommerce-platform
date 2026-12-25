@@ -3,7 +3,6 @@ package com.project.order.config;
 import com.project.common.security.JwtAuthenticationConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -34,10 +33,10 @@ public class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html")
                     .permitAll()
-                    .requestMatchers(HttpMethod.PUT, "/api/v1/orders/*/status")
+                    .requestMatchers("/api/v1/orders/admin/**")
                     .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.GET, "/api/v1/orders/status/*")
-                    .hasRole("ADMIN")
+                    .requestMatchers("/api/v1/orders/seller/**")
+                    .hasRole("SELLER")
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(

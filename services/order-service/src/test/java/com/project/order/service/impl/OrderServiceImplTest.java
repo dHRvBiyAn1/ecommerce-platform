@@ -37,6 +37,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
@@ -101,21 +103,45 @@ class OrderServiceImplTest {
   }
 
   @Test
-  void statusUpdateRejectsSkippingTheFulfillmentSequenceBeforeMutation() {
+  void statusUpdateCanSkipStepsAndGivesThemTheSameTimeAndOneMessage() throws Exception {
     Order order = pendingOrder();
     order.setStatus(OrderStatus.CONFIRMED);
     when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+    when(orderRepository.save(any(Order.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    service.updateOrderStatus(
+        "order-1",
+        new OrderStatusUpdateRequest(OrderStatusUpdateRequest.StatusEnum.DELIVERED, null));
+
+    assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+    assertThat(order.getDeliveredAt()).isNotNull().isEqualTo(order.getShippedAt());
+    assertThat(order.getOutboxEvents())
+        .singleElement()
+        .satisfies(
+            event ->
+                assertThat(new ObjectMapper().readTree(event.getPayload()).get("type").asText())
+                    .isEqualTo("DELIVERED"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "CONFIRMED,CONFIRMED", "PROCESSING,CONFIRMED", "SHIPPED,PROCESSING", "DELIVERED,SHIPPED",
+    "PENDING,CONFIRMED", "PENDING,DELIVERED", "CANCELLED,SHIPPED", "REFUNDED,DELIVERED",
+    "CONFIRMED,PENDING", "CONFIRMED,CANCELLED", "SHIPPED,REFUNDED"
+  })
+  void statusUpdateNeverGoesBackAndLeavesUnpaidAndEndedOrdersAlone(
+      OrderStatus from, OrderStatusUpdateRequest.StatusEnum to) {
+    Order order = pendingOrder();
+    order.setStatus(from);
+    when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
 
     assertThatThrownBy(
-            () ->
-                service.updateOrderStatus(
-                    "order-1",
-                    new OrderStatusUpdateRequest(
-                        OrderStatusUpdateRequest.StatusEnum.DELIVERED, "skip shipping")))
+            () -> service.updateOrderStatus("order-1", new OrderStatusUpdateRequest(to, null)))
         .isInstanceOf(OrderValidationException.class)
-        .hasMessageContaining("CONFIRMED to DELIVERED");
+        .hasMessageContaining(from + " to " + to);
 
-    assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+    assertThat(order.getStatus()).isEqualTo(from);
     verify(orderRepository, never()).save(any());
   }
 
@@ -454,6 +480,8 @@ class OrderServiceImplTest {
   void deliveryStatusAddsDeliveryTimestampWithoutReplacingNotes() {
     Order order = pendingOrder();
     order.setStatus(OrderStatus.SHIPPED);
+    var shipped = java.time.LocalDateTime.of(2026, 1, 1, 9, 0);
+    order.setShippedAt(shipped);
     order.setNotes("existing note");
     when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
     when(orderRepository.save(any(Order.class)))
@@ -464,6 +492,7 @@ class OrderServiceImplTest {
         new OrderStatusUpdateRequest(OrderStatusUpdateRequest.StatusEnum.DELIVERED, null));
 
     assertThat(order.getDeliveredAt()).isNotNull();
+    assertThat(order.getShippedAt()).isEqualTo(shipped);
     assertThat(order.getNotes()).isEqualTo("existing note");
   }
 

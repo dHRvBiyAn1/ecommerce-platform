@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class PaymentAccessValidator {
 
-  public void validateAccess(PaymentResponse payment, UUID requesterId, boolean administrator) {
-    if (!administrator && !Objects.equals(payment.getUserId(), requesterId)) {
+  public void validateAccess(PaymentResponse payment, UUID requesterId) {
+    if (!Objects.equals(payment.getUserId(), requesterId)) {
       throw new ForbiddenOperationException("You do not have permission to access this payment");
     }
   }

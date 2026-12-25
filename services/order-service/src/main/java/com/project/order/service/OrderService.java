@@ -6,6 +6,7 @@ import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.OrderResponse;
 import com.project.order.generated.model.OrderStatusUpdateRequest;
 import com.project.order.generated.model.ProductSales;
+import com.project.order.generated.model.SellerOrder;
 import com.project.order.model.OrderStatus;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +27,12 @@ public interface OrderService {
   Page<OrderResponse> getAllOrders(Pageable pageable);
 
   Page<OrderResponse> getOrdersByStatus(OrderStatus status, Pageable pageable);
+
+  /** Orders with a return, those that wait for an answer first. */
+  Page<OrderResponse> getReturns(Pageable pageable);
+
+  /** Orders with items of this seller, and only these items. */
+  Page<SellerOrder> getSellerOrders(UUID sellerId, Pageable pageable);
 
   /** Units sold per product in the last days, today included. */
   List<ProductSales> getProductSales(int days);

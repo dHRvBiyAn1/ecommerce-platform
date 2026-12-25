@@ -143,8 +143,7 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
-      description: Customers can read their own payment; administrators can read any
-        payment.
+      description: Returns the payment only to the customer who made it.
       tags:
       - Payments
   "/api/v1/payments/reference/{reference}":
@@ -184,8 +183,7 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
-      description: Customers can read their own payment; administrators can read any
-        payment.
+      description: Returns the payment only to the customer who made it.
       tags:
       - Payments
   "/api/v1/payments/order/{orderId}":
@@ -225,8 +223,7 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
-      description: Customers can read their own payment; administrators can read any
-        payment.
+      description: Returns the payment only to the customer who made it.
       tags:
       - Payments
   "/api/v1/payments/{paymentId}/process":
@@ -385,6 +382,126 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/VerifyPaymentRequest"
+      tags:
+      - Payments
+  "/api/v1/payments/admin/{paymentId}":
+    get:
+      operationId: getAnyPaymentById
+      summary: Get any payment by ID
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Payment status.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponsePayment"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      description: Administrator-only payment of any customer.
+      tags:
+      - Payments
+  "/api/v1/payments/admin/reference/{reference}":
+    get:
+      operationId: getAnyPaymentByReference
+      summary: Get any payment by reference
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Payment status.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponsePayment"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      description: Administrator-only payment of any customer.
+      tags:
+      - Payments
+  "/api/v1/payments/admin/order/{orderId}":
+    get:
+      operationId: getAnyPaymentByOrderId
+      summary: Get any payment by order ID
+      parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Payment status.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponsePayment"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+      description: Administrator-only payment of any customer.
       tags:
       - Payments
   "/api/v1/payments/webhook":

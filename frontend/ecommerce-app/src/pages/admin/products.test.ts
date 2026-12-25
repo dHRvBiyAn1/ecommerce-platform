@@ -25,7 +25,7 @@ it("counts, sorts by sales, filters by stock and archives the ticked products", 
     http.get("*/api/v1/products/admin/by-status", ({ request }) =>
       HttpResponse.json({ content: lists[new URL(request.url).searchParams.get("status")!] }),
     ),
-    http.get("*/api/v1/orders/sales", () =>
+    http.get("*/api/v1/orders/admin/sales", () =>
       HttpResponse.json({ data: [{ productId: "b", sold: 30, daily: Array(30).fill(1) }] }),
     ),
     http.put("*/api/v1/products/:id/active", ({ params, request }) => {

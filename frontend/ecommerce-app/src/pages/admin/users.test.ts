@@ -32,7 +32,7 @@ function serve() {
   server.use(
     http.get("*/admin/users", data({ content: users, totalElements: 3 })),
     http.get("*/admin/users/ada", data(users[0])),
-    http.get("*/v1/orders/customers", data(totals)),
+    http.get("*/v1/orders/admin/customers", data(totals)),
     http.get("*/v1/notifications/newsletter", () =>
       HttpResponse.json([{ email: "ada@example.test", subscribedAt: daysAgo(9) }]),
     ),
@@ -73,7 +73,7 @@ it("shows one customer and keeps notes", async () => {
   };
   let asked = "";
   server.use(
-    http.get("*/v1/orders", ({ request }) => {
+    http.get("*/v1/orders/admin", ({ request }) => {
       asked = new URL(request.url).searchParams.get("userId")!;
       return HttpResponse.json({ data: { content: [order], totalElements: 1 } });
     }),
