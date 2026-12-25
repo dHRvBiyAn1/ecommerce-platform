@@ -24,7 +24,7 @@ it("sends a guest to the login page and remembers where they wanted to go", asyn
   expect(TestBed.inject(Location).getState()).toMatchObject({ from: "/checkout?coupon=SAVE10" });
 });
 
-it.each(["/products", "/cart", "/checkout", "/account/saved", "/admin/users"])("does not let a seller open %s", async (url) => {
+it.each(["/products", "/cart", "/checkout", "/account/saved", "/admin/users", "/admin/returns", "/admin/orders/order-1"])("does not let a seller open %s", async (url) => {
   auth.setAccessToken(seller);
   server.use(http.get("*/api/v1/cart", () => HttpResponse.json({ items: [] })));
 

@@ -149,6 +149,21 @@ export const routes: Routes = [
         canMatch: [admin],
         loadComponent: () => import("@/pages/admin/orders").then((m) => m.AdminOrdersPage),
       },
+      // Sellers get their own page at the same address.
+      {
+        path: "orders",
+        loadComponent: () => import("@/pages/admin/seller-orders").then((m) => m.SellerOrdersPage),
+      },
+      {
+        path: "orders/:id",
+        canMatch: [admin],
+        loadComponent: () => import("@/pages/admin/order").then((m) => m.AdminOrderPage),
+      },
+      {
+        path: "returns",
+        canMatch: [admin],
+        loadComponent: () => import("@/pages/admin/returns").then((m) => m.AdminReturnsPage),
+      },
       {
         path: "users",
         canMatch: [admin],
@@ -186,7 +201,8 @@ export const routes: Routes = [
         loadComponent: () => import("@/pages/admin/product-approvals").then((m) => m.AdminProductApprovalsPage),
       },
       ...forbidden([
-        "orders",
+        "orders/:id",
+        "returns",
         "users",
         "users/:id",
         "discounts",

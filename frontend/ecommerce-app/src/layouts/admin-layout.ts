@@ -18,6 +18,7 @@ import {
   LucideStar,
   LucideStore,
   LucideTag,
+  LucideUndo2,
   LucideUserRound,
   LucideUserRoundCheck,
 } from "@lucide/angular";
@@ -213,8 +214,8 @@ export class AdminLayout {
     const admin = auth.isAdmin();
     const shop = [
       { to: "/admin", label: "Dashboard", icon: LucideLayoutGrid, count: undefined as number | undefined },
-      // Orders cover the products of all sellers, so only admins see them.
-      ...(admin ? [{ to: "/admin/orders", label: "Orders", icon: LucidePackage, count: this.orders.data()?.totalElements }] : []),
+      { to: "/admin/orders", label: "Orders", icon: LucidePackage, count: this.orders.data()?.totalElements },
+      ...(admin ? [{ to: "/admin/returns", label: "Returns", icon: LucideUndo2, count: undefined }] : []),
       { to: "/admin/products", label: "Products", icon: LucideTag, count: undefined },
       ...(admin ? [{ to: "/admin/users", label: "Customers", icon: LucideUserRound, count: undefined }] : []),
       { to: "/admin/inventory", label: "Inventory", icon: LucideBoxes, count: undefined },
