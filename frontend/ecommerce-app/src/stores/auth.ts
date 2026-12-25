@@ -3,6 +3,9 @@ import { jwtDecode } from "jwt-decode";
 import type { UserProfile } from "@/api/types";
 import { persisted } from "@/lib/persisted";
 
+/** ROLE_SUPPORT counts as a customer for now. */
+export type Role = "guest" | "customer" | "seller" | "admin";
+
 interface JwtPayload {
   sub: string;
   roles?: string[];
@@ -37,7 +40,13 @@ export const auth = {
   },
   owns: (userId: string) => claims()?.sub === userId,
   isAdmin: () => auth.hasRole("ADMIN"),
-  isSeller: () => auth.hasRole("SELLER") || auth.isAdmin(),
+  isSeller: () => auth.hasRole("SELLER"),
+  /** The one role that decides what the site shows. An account can hold several, the strongest counts. */
+  role(): Role {
+    if (!auth.isAuthenticated()) return "guest";
+    if (auth.isAdmin()) return "admin";
+    return auth.isSeller() ? "seller" : "customer";
+  },
   isAuthenticated(): boolean {
     const c = claims();
     return Boolean(c) && !(c?.exp && c.exp * 1000 < Date.now());

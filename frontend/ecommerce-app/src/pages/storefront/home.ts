@@ -6,6 +6,7 @@ import { browseProducts, getProductFacets, listCategories } from "@/api/products
 import type { Product } from "@/api/types";
 import { ProductArt } from "@/components/product-art";
 import { ProductCard } from "@/components/product-card";
+import { mayOpen } from "@/lib/menus";
 import { seo } from "@/lib/seo";
 import { formatMoney } from "@/lib/utils";
 import { FREE_SHIPPING } from "@/stores/cart";
@@ -123,22 +124,25 @@ import { FREE_SHIPPING } from "@/stores/cart";
         <p class="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">There are no products yet.</p>
       }
 
-      <section class="grid items-center gap-6 rounded-3xl bg-[#0C0F19] p-8 text-white md:grid-cols-[auto_1fr_auto] md:p-12">
-        <span class="grid size-14 place-items-center rounded-2xl bg-accent text-accent-foreground"
-          ><svg lucideStore class="size-6"></svg
-        ></span>
-        <div>
-          <h2 class="text-2xl font-semibold md:text-3xl">Sell on Étoile</h2>
-          <p class="mt-2 max-w-lg text-white/70">
-            Apply with your shop. Once we have approved it, you list products, keep stock and follow your orders in one place.
-          </p>
-        </div>
-        <a routerLink="/account/become-seller" class="btn btn-accent btn-lg justify-self-start">Apply to sell</a>
-      </section>
+      @if (mayOpen("/account/become-seller")) {
+        <section class="grid items-center gap-6 rounded-3xl bg-[#0C0F19] p-8 text-white md:grid-cols-[auto_1fr_auto] md:p-12">
+          <span class="grid size-14 place-items-center rounded-2xl bg-accent text-accent-foreground"
+            ><svg lucideStore class="size-6"></svg
+          ></span>
+          <div>
+            <h2 class="text-2xl font-semibold md:text-3xl">Sell on Étoile</h2>
+            <p class="mt-2 max-w-lg text-white/70">
+              Apply with your shop. Once we have approved it, you list products, keep stock and follow your orders in one place.
+            </p>
+          </div>
+          <a routerLink="/account/become-seller" class="btn btn-accent btn-lg justify-self-start">Apply to sell</a>
+        </section>
+      }
     </div>
   `,
 })
 export class HomePage {
+  protected readonly mayOpen = mayOpen;
   protected readonly formatMoney = formatMoney;
 
   private readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));

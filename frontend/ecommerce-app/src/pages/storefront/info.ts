@@ -1,6 +1,7 @@
 import { Component, computed, input } from "@angular/core";
 import { RouterLink, RouterLinkActive } from "@angular/router";
 import { LucidePlus } from "@lucide/angular";
+import { mayOpen } from "@/lib/menus";
 import { seo } from "@/lib/seo";
 import { formatMoney } from "@/lib/utils";
 import { FREE_SHIPPING, SHIPPING_COST } from "@/stores/cart";
@@ -124,7 +125,9 @@ export const INFO: Record<string, Info> = {
           }
         </div>
         @if (info().link; as link) {
-          <a [routerLink]="link.path" [queryParams]="link.query" class="btn btn-primary mt-8">{{ link.label }}</a>
+          @if (mayOpen(link.path)) {
+            <a [routerLink]="link.path" [queryParams]="link.query" class="btn btn-primary mt-8">{{ link.label }}</a>
+          }
         }
       </article>
     </div>
@@ -133,6 +136,7 @@ export const INFO: Record<string, Info> = {
 export class InfoPage {
   /** A key of INFO, from the route. */
   readonly page = input.required<string>();
+  protected readonly mayOpen = mayOpen;
   protected readonly help = INFO["help"];
   protected readonly pages = Object.entries(INFO);
   protected readonly info = computed(() => INFO[this.page()]);

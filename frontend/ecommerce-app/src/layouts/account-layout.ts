@@ -1,16 +1,9 @@
 import { Component, computed } from "@angular/core";
 import { RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
-import {
-  LucideBell,
-  LucideDynamicIcon,
-  LucideHeart,
-  LucideLogOut,
-  LucidePackage,
-  LucideStore,
-  LucideUserRound,
-} from "@lucide/angular";
+import { LucideDynamicIcon, LucideLogOut } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { unreadCount } from "@/api/notifications";
+import { accountMenu } from "@/lib/menus";
 import { injectSignOut } from "@/lib/sign-out";
 import { initials } from "@/lib/utils";
 import { auth } from "@/stores/auth";
@@ -71,16 +64,11 @@ export class AccountLayout {
   protected readonly signOut = injectSignOut();
   private readonly unread = injectQuery(() => ({ queryKey: ["notifications-unread"], queryFn: unreadCount }));
 
-  protected readonly links = computed(() => [
-    { path: "/account/orders", label: "Orders", icon: LucidePackage, count: 0 },
-    // Sellers do not shop.
-    ...(auth.isSeller()
-      ? []
-      : [{ path: "/account/saved", label: "Saved products", icon: LucideHeart, count: saved.items().length }]),
-    { path: "/account/notifications", label: "Notifications", icon: LucideBell, count: this.unread.data() ?? 0 },
-    { path: "/account/profile", label: "Profile", icon: LucideUserRound, count: 0 },
-    auth.isSeller()
-      ? { path: "/admin", label: "Seller area", icon: LucideStore, count: 0 }
-      : { path: "/account/become-seller", label: "Become a seller", icon: LucideStore, count: 0 },
-  ]);
+  protected readonly links = computed(() => {
+    const counts: Record<string, number | undefined> = {
+      "/account/saved": saved.items().length,
+      "/account/notifications": this.unread.data(),
+    };
+    return accountMenu().map((link) => ({ ...link, count: counts[link.path] }));
+  });
 }

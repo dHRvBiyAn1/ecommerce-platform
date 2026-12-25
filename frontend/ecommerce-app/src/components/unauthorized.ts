@@ -1,8 +1,8 @@
 import { Component } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { LucideArrowLeft, LucideLogOut, LucideShieldAlert } from "@lucide/angular";
+import { rules } from "@/lib/menus";
 import { injectSignOut } from "@/lib/sign-out";
-import { auth } from "@/stores/auth";
 
 @Component({
   selector: "app-unauthorized",
@@ -17,16 +17,14 @@ import { auth } from "@/stores/auth";
         <h1 class="font-display text-2xl font-bold tracking-tight text-foreground md:text-3xl">Access Restricted</h1>
 
         <p class="mt-4 text-sm leading-relaxed text-muted-foreground">
-          Sellers and administrators are restricted from using storefront shopping pages. Please use the management
-          console to manage your catalog and orders.
+          {{ rules().refused }}
         </p>
 
         <div class="mt-8 flex flex-col gap-3">
-          @if (auth.isSeller()) {
-            <a routerLink="/admin" class="btn btn-primary w-full">Go to Console</a>
-          } @else {
-            <a routerLink="/" class="btn btn-outline w-full"><svg lucideArrowLeft></svg> Back to Home</a>
+          @if (rules().area; as area) {
+            <a routerLink="/admin" class="btn btn-primary w-full">{{ area }}</a>
           }
+          <a routerLink="/" class="btn btn-outline w-full"><svg lucideArrowLeft></svg> Back to shop</a>
           <button
             type="button"
             class="btn btn-ghost w-full text-muted-foreground hover:text-foreground"
@@ -40,6 +38,6 @@ import { auth } from "@/stores/auth";
   `,
 })
 export class UnauthorizedPage {
-  protected readonly auth = auth;
+  protected readonly rules = rules;
   protected readonly signOut = injectSignOut();
 }
