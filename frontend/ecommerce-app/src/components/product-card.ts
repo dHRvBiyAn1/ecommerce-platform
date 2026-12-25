@@ -5,6 +5,7 @@ import type { Product } from "@/api/types";
 import { ProductArt } from "@/components/product-art";
 import { Stars } from "@/components/stars";
 import { toast } from "@/components/toaster";
+import { mayOpen } from "@/lib/menus";
 import { injectShopping } from "@/lib/shopping";
 import { earlierPrice, formatMoney } from "@/lib/utils";
 import { COMPARE_MAX, compare } from "@/stores/compare";
@@ -28,15 +29,17 @@ const LOW_STOCK = 5;
         <span class="badge pointer-events-none absolute left-2.5 top-2.5 font-semibold" [class]="b.look">{{ b.text }}</span>
       }
       <div class="absolute right-2 top-2 flex flex-col gap-1.5">
-        <button
-          type="button"
-          class="grid size-9 place-items-center rounded-full bg-white text-[#0C0F19] shadow-sm transition-transform hover:scale-105 active:scale-95"
-          [attr.aria-label]="'Save ' + p.name"
-          [attr.aria-pressed]="isSaved()"
-          (click)="shopping.toggleSaved(p)"
-        >
-          <svg lucideHeart class="size-4" [class]="isSaved() ? 'animate-pop fill-red-500 text-red-500' : ''"></svg>
-        </button>
+        @if (mayOpen("/account/saved")) {
+          <button
+            type="button"
+            class="grid size-9 place-items-center rounded-full bg-white text-[#0C0F19] shadow-sm transition-transform hover:scale-105 active:scale-95"
+            [attr.aria-label]="'Save ' + p.name"
+            [attr.aria-pressed]="isSaved()"
+            (click)="shopping.toggleSaved(p)"
+          >
+            <svg lucideHeart class="size-4" [class]="isSaved() ? 'animate-pop fill-red-500 text-red-500' : ''"></svg>
+          </button>
+        }
         <button
           type="button"
           class="grid size-9 place-items-center rounded-full shadow-sm transition focus-visible:opacity-100 active:scale-95 group-hover:opacity-100 aria-pressed:opacity-100 [@media(hover:hover)]:opacity-0"
@@ -71,19 +74,21 @@ const LOW_STOCK = 5;
         @if (before(); as price) {
           <s class="text-xs tabular-nums text-muted-foreground"><span class="sr-only">Before </span>{{ formatMoney(price) }}</s>
         }
-        <button
-          type="button"
-          class="btn btn-primary ml-auto size-8 shrink-0 p-0"
-          [attr.aria-label]="'Add ' + p.name + ' to cart'"
-          [disabled]="p.stockQuantity <= 0 || adding()"
-          (click)="addToCart()"
-        >
-          @if (added()) {
-            <svg lucideCheck class="animate-pop"></svg>
-          } @else {
-            <svg lucidePlus></svg>
-          }
-        </button>
+        @if (mayOpen("/cart")) {
+          <button
+            type="button"
+            class="btn btn-primary ml-auto size-8 shrink-0 p-0"
+            [attr.aria-label]="'Add ' + p.name + ' to cart'"
+            [disabled]="p.stockQuantity <= 0 || adding()"
+            (click)="addToCart()"
+          >
+            @if (added()) {
+              <svg lucideCheck class="animate-pop"></svg>
+            } @else {
+              <svg lucidePlus></svg>
+            }
+          </button>
+        }
       </div>
     </div>
   `,
@@ -97,6 +102,7 @@ export class ProductCard {
   /** One wide row instead of a tile. */
   readonly list = input(false);
 
+  protected readonly mayOpen = mayOpen;
   protected readonly formatMoney = formatMoney;
   protected readonly isSaved = computed(() => saved.has(this.product().id));
   protected readonly isCompared = computed(() => compare.has(this.product().id));
