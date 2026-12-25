@@ -5,8 +5,7 @@ import { injectQuery } from "@tanstack/angular-query";
 import { addStock, listInventory } from "@/api/inventory";
 import type { InventoryItem } from "@/api/types";
 import { AdminHeader } from "@/components/admin-header";
-import { type Column, DataTable, TableRow } from "@/components/data-table";
-import { PageSpinner } from "@/components/spinner";
+import { type Column, DataTable, TableRow, TableSkeleton } from "@/components/data-table";
 import { StatCard } from "@/components/stat-card";
 import { injectChange } from "@/lib/change";
 import { compact } from "@/lib/utils";
@@ -19,13 +18,13 @@ const BADGES = { "Out of stock": "badge-destructive", Low: "badge-warning", Heal
 
 @Component({
   selector: "app-admin-inventory",
-  imports: [AdminHeader, DataTable, LucidePlus, PageSpinner, RouterLink, StatCard, TableRow],
+  imports: [AdminHeader, DataTable, LucidePlus, RouterLink, StatCard, TableRow, TableSkeleton],
   template: `
     <app-admin-header title="Inventory" />
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-table-skeleton [cards]="3" />
     } @else {
-      <div class="stagger grid grid-cols-3 gap-3">
+      <div class="stagger grid grid-cols-3 gap-3 low:order-last low:mt-4">
         <app-stat-card label="Units on hand" [value]="compact(units())" [hint]="compact(reserved()) + ' reserved'" />
         <app-stat-card label="Low stock" [value]="only('Low').length" hint="at or under the limit" />
         <app-stat-card label="Out of stock" [value]="only('Out of stock').length" hint="cannot be sold" />

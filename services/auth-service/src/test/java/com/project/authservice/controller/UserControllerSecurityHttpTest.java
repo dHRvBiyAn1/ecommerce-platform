@@ -76,6 +76,8 @@ class UserControllerSecurityHttpTest {
 
   @MockitoBean private UserProfileService userProfileService;
 
+  @MockitoBean private com.project.authservice.service.LoginSessionService loginSessionService;
+
   @MockitoBean private SellerApplicationService sellerApplicationService;
 
   @MockitoBean private CustomOAuth2SuccessHandler oAuth2SuccessHandler;
@@ -231,7 +233,7 @@ class UserControllerSecurityHttpTest {
             null,
             false);
     when(blacklist.isBlacklisted(token)).thenReturn(false);
-    when(userProfileService.updateProfile(
+    when(userProfileService.updateOwnProfile(
             eq(userId), org.mockito.ArgumentMatchers.any(UserUpdateRequest.class)))
         .thenReturn(profile);
 
@@ -246,7 +248,7 @@ class UserControllerSecurityHttpTest {
         .andExpect(jsonPath("$.data.displayName").value("New Name"));
 
     verify(userProfileService)
-        .updateProfile(
+        .updateOwnProfile(
             eq(userId),
             argThat(
                 request ->

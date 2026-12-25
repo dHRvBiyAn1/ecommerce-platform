@@ -207,6 +207,354 @@ class AuthPostgresIntegrationTest {
     }
   }
 
+  @Autowired private com.project.authservice.service.LoginSessionService loginSessions;
+
+  @Autowired private com.project.authservice.repository.RoleRepository roles;
+
+  @Autowired private com.project.authservice.repository.PermissionRepository permissions;
+
+  @BeforeEach
+  void customersMayOrder() {
+    if (roles.findByName("ROLE_CUSTOMER").isPresent()) return;
+    var order = new com.project.authservice.entity.Permission();
+    order.setName("orders:create");
+    var customer = new com.project.authservice.entity.Role();
+    customer.setName("ROLE_CUSTOMER");
+    customer.setPermissions(new HashSet<>(Set.of(permissions.save(order))));
+    roles.save(customer);
+  }
+
+  @Test
+  void aBlockedUserCannotRenewALogin() throws Exception {
+    User customer = userRepository.save(user("blocked@example.com"));
+    login(customer, "phone-token");
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.put("/api/admin/users/" + customer.getId() + "/active")
+                .param("active", "false")
+                .with(signedIn(UUID.randomUUID(), "admin:users:write")))
+        .andExpect(status().isOk());
+    assertThat(refreshAttempt("phone-token").call().getResponse().getStatus()).isEqualTo(403);
+
+    // Also when the login itself was not ended, for example one that began at the same moment.
+    login(customer, "late-token");
+    assertThat(refreshAttempt("late-token").call().getResponse().getStatus()).isEqualTo(403);
+    assertThat(loginSessions.list(customer.getId(), null)).isEmpty();
+  }
+
+  @Test
+  void usersSeeAndEndOnlyTheirOwnLogins() throws Exception {
+    User ada = userRepository.save(user("ada@example.com"));
+    User bob = userRepository.save(user("bob@example.com"));
+    login(ada, "ada-laptop");
+    login(ada, "ada-phone");
+    login(ada, "ada-tablet");
+    UUID bobs = login(bob, "bob-laptop");
+    var laptop = new jakarta.servlet.http.Cookie("refresh_token", "ada-laptop");
+
+    MvcResult list =
+        mockMvc
+            .perform(
+                MockMvcRequestBuilders.get("/api/user/sessions")
+                    .with(signedIn(ada.getId()))
+                    .cookie(laptop))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[?(@.current == true)].userAgent").value("ada-laptop"))
+            .andReturn();
+    assertThat(list.getResponse().getContentAsString()).doesNotContain(sha256("ada-laptop"));
+
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.delete("/api/user/sessions/" + bobs).with(signedIn(ada.getId())))
+        .andExpect(status().isNoContent());
+    assertThat(browsers(bob)).containsExactly("bob-laptop");
+
+    UUID phone =
+        loginSessions.list(ada.getId(), "ada-phone").stream()
+            .filter(s -> s.getCurrent())
+            .findFirst()
+            .orElseThrow()
+            .getId();
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.delete("/api/user/sessions/" + phone)
+                .with(signedIn(ada.getId())))
+        .andExpect(status().isNoContent());
+    assertThat(browsers(ada)).containsExactlyInAnyOrder("ada-laptop", "ada-tablet");
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.delete("/api/user/sessions")
+                .with(signedIn(ada.getId()))
+                .cookie(laptop))
+        .andExpect(status().isNoContent());
+    assertThat(browsers(ada)).containsExactly("ada-laptop");
+    assertThat(browsers(bob)).containsExactly("bob-laptop");
+    assertThat(refreshAttempt("ada-tablet").call().getResponse().getStatus()).isEqualTo(403);
+    assertThat(refreshAttempt("ada-laptop").call().getResponse().getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void onlyAdminsSeeAndEndTheLoginsOfAnotherUser() throws Exception {
+    User ada = userRepository.save(user("ada@example.com"));
+    UUID laptop = login(ada, "ada-laptop");
+    login(ada, "ada-phone");
+    login(ada, "ada-tablet");
+    String url = "/api/admin/users/" + ada.getId() + "/sessions";
+    var customer = signedIn(UUID.randomUUID());
+    var admin = signedIn(UUID.randomUUID(), "admin:users:read", "admin:users:write");
+
+    for (var request :
+        List.of(
+            MockMvcRequestBuilders.get(url),
+            MockMvcRequestBuilders.delete(url),
+            MockMvcRequestBuilders.delete(url + "/" + laptop))) {
+      mockMvc.perform(request.with(customer)).andExpect(status().isForbidden());
+    }
+    mockMvc
+        .perform(MockMvcRequestBuilders.get(url).with(admin))
+        .andExpect(jsonPath("$.length()").value(3));
+    mockMvc
+        .perform(MockMvcRequestBuilders.delete(url + "/" + laptop).with(admin))
+        .andExpect(status().isNoContent());
+    assertThat(browsers(ada)).containsExactlyInAnyOrder("ada-phone", "ada-tablet");
+    mockMvc
+        .perform(MockMvcRequestBuilders.delete(url).with(admin))
+        .andExpect(status().isNoContent());
+    assertThat(browsers(ada)).isEmpty();
+  }
+
+  @Test
+  void endingALoginAlsoEndsTheTokenOfARenewalThatRunsAtTheSameMoment() throws Exception {
+    User ada = userRepository.save(user("ada@example.com"));
+    UUID family = login(ada, "ada-laptop");
+    var executor = Executors.newSingleThreadExecutor();
+    try (Connection renewal = dataSource.getConnection()) {
+      renewal.setAutoCommit(false);
+      try (var sql = renewal.createStatement()) {
+        sql.execute("UPDATE refresh_tokens SET revoked = true");
+        sql.execute(
+            "INSERT INTO refresh_tokens (user_id, token_hash, expiry_date, family_id) SELECT"
+                + " user_id, 'renewed', expiry_date, family_id FROM refresh_tokens");
+      }
+      Future<?> end = executor.submit(() -> loginSessions.end(ada.getId(), family));
+      awaitLockWaiter();
+      renewal.commit();
+      end.get(5, TimeUnit.SECONDS);
+    } finally {
+      executor.shutdownNow();
+    }
+    assertThat(browsers(ada)).isEmpty();
+  }
+
+  @Test
+  void expiredLoginsAreDeletedAndOthersStay() {
+    User ada = userRepository.save(user("ada@example.com"));
+    login(ada, "new");
+    login(ada, "old");
+    RefreshToken old = refreshTokenRepository.findByTokenHash(sha256("old")).orElseThrow();
+    old.setExpiryDate(LocalDateTime.now().minusMinutes(1));
+    refreshTokenRepository.save(old);
+
+    loginSessions.deleteExpired();
+
+    assertThat(refreshTokenRepository.findAll())
+        .extracting(RefreshToken::getTokenHash)
+        .containsExactly(sha256("new"));
+  }
+
+  @Test
+  void twoAccountsCannotHaveOneNumberHoweverItIsWritten() throws Exception {
+    User ada = user("ada@example.com");
+    ada.setPhone("+919876543210");
+    userRepository.save(ada);
+    UUID bob = userRepository.save(user("bob@example.com")).getId();
+
+    for (String same :
+        List.of("98765 43210", "+91 98765-43210", "0091 9876543210", "09876543210")) {
+      mockMvc
+          .perform(phone(bob, same))
+          .andExpect(status().isConflict())
+          .andExpect(
+              jsonPath("$.message")
+                  .value("This mobile number is already in use. Please enter another one."));
+    }
+    mockMvc.perform(phone(bob, "12345 67890")).andExpect(status().isBadRequest());
+    mockMvc
+        .perform(register("cy@example.com", "9876543210"))
+        .andExpect(status().isConflict())
+        .andExpect(
+            jsonPath("$.message")
+                .value("This mobile number is already in use. Please enter another one."));
+    assertThat(userRepository.findByEmail("cy@example.com")).isEmpty();
+    mockMvc
+        .perform(phone(bob, "98765 43211"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.phone").value("+919876543211"));
+  }
+
+  @Test
+  void onlyOneOfTwoAccountsGetsANumberThatBothSaveAtTheSameMoment() throws Exception {
+    UUID ada = userRepository.save(user("ada@example.com")).getId();
+    UUID bob = userRepository.save(user("bob@example.com")).getId();
+    var together = new java.util.concurrent.CyclicBarrier(2);
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      List<Future<Integer>> results =
+          java.util.stream.Stream.of(ada, bob)
+              .map(
+                  id ->
+                      executor.submit(
+                          () -> {
+                            together.await(5, TimeUnit.SECONDS);
+                            return mockMvc
+                                .perform(phone(id, "9876543210"))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                          }))
+              .toList();
+      assertThat(
+              List.of(
+                  results.get(0).get(10, TimeUnit.SECONDS),
+                  results.get(1).get(10, TimeUnit.SECONDS)))
+          .containsExactlyInAnyOrder(200, 409);
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
+  void customersNeedAMobileNumberAndOnlyAnAdminCanTakeItAway() throws Exception {
+    mockMvc.perform(register("ada@example.com", "98765 43210")).andExpect(status().isCreated());
+    UUID ada = userRepository.findByEmail("ada@example.com").orElseThrow().getId();
+    mockMvc.perform(phone(ada, "")).andExpect(status().isBadRequest());
+    assertThat(jwtService.getPermissionsFromToken(tokenOf(ada))).contains("orders:create");
+
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.put("/api/admin/users/" + ada)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"\"}")
+                .with(signedIn(UUID.randomUUID(), "admin:users:write")))
+        .andExpect(status().isOk());
+    String token = tokenOf(ada);
+    assertThat(jwtService.getPermissionsFromToken(token)).isEmpty();
+    assertThat(jwtPayload(token).get("phone_missing").asBoolean()).isTrue();
+
+    // The page that asks for the number still works with this token.
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.get("/api/user/profile")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.post("/api/user/seller-application")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"businessName":"Acme","contactPhone":"9876543210","pickupAddress":{
+                     "fullName":"Ada","phone":"9876543210","street":"1 Main St","city":"Pune",
+                     "state":"MH","zipCode":"411001","country":"IN"}}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("Add your mobile number first"));
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.put("/api/user/profile")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"98765 43210\"}"))
+        .andExpect(status().isOk());
+    assertThat(jwtService.getPermissionsFromToken(tokenOf(ada))).contains("orders:create");
+  }
+
+  @Test
+  void theMigrationCleansOldNumbersBeforeItMakesThemUnique() throws Exception {
+    var flyway =
+        org.flywaydb.core.Flyway.configure()
+            .dataSource(dataSource)
+            .schemas("old_numbers")
+            .locations("classpath:db/migration");
+    flyway.target("5").load().migrate();
+    try (Connection connection = dataSource.getConnection();
+        var sql = connection.createStatement()) {
+      sql.execute(
+          """
+          INSERT INTO old_numbers.users (email, phone, created_at) VALUES
+            ('first', '98765 43210', '2026-01-01'), ('second', '+91 98765-43210', '2026-01-02'),
+            ('third', '09876543210', '2026-01-02'), ('foreign', '+1 (555) 010-0100', '2026-01-03'),
+            ('wrong', '12345', '2026-01-04'), ('blank', '', '2026-01-05'), ('none', NULL, now())
+          """);
+      flyway.target("latest").load().migrate();
+      try (var rows =
+          sql.executeQuery(
+              "SELECT email || '=' || phone FROM old_numbers.users WHERE phone IS NOT NULL"
+                  + " ORDER BY created_at")) {
+        List<String> kept = new java.util.ArrayList<>();
+        while (rows.next()) kept.add(rows.getString(1));
+        assertThat(kept).containsExactly("first=+919876543210", "foreign=+15550100100");
+      }
+    }
+  }
+
+  private UUID login(User user, String token) {
+    RefreshToken refreshToken = new RefreshToken();
+    refreshToken.setUser(user);
+    refreshToken.setTokenHash(sha256(token));
+    refreshToken.setUserAgent(token);
+    refreshToken.setExpiryDate(LocalDateTime.now().plusMinutes(5));
+    refreshToken.setFamilyId(UUID.randomUUID());
+    return refreshTokenRepository.save(refreshToken).getFamilyId();
+  }
+
+  private List<String> browsers(User user) {
+    return loginSessions.list(user.getId(), null).stream().map(s -> s.getUserAgent()).toList();
+  }
+
+  private String tokenOf(UUID id) {
+    return jwtService.generateToken(userRepository.findById(id).orElseThrow());
+  }
+
+  private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder phone(
+      UUID user, String number) {
+    return MockMvcRequestBuilders.put("/api/user/profile")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"phone\":\"" + number + "\"}")
+        .with(signedIn(user));
+  }
+
+  private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder register(
+      String email, String number) {
+    return post("/api/auth/register")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(
+            """
+            {"email":"%s","password":"ValidPass123","displayName":"Somebody","phone":"%s"}
+            """
+                .formatted(email, number));
+  }
+
+  /** Waits until a request waits for the row that this test has locked. */
+  private void awaitLockWaiter() throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    try (Connection observation = dataSource.getConnection();
+        var sql = observation.createStatement()) {
+      while (System.nanoTime() < deadline) {
+        try (var rows =
+            sql.executeQuery(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")) {
+          rows.next();
+          if (rows.getInt(1) > 0) return;
+        }
+        Thread.sleep(10);
+      }
+    }
+    throw new AssertionError("Nothing waited for the locked login");
+  }
+
   private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder note(
       String url, String text) {
     return post(url).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"" + text + "\"}");

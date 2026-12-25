@@ -56,21 +56,26 @@ class ProductOpenApiContractTest {
         .perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.paths['/api/v1/products/{id}'].get.responses.404").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products/{id}/stock'].patch.responses.401").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products/{id}/stock'].patch.responses.403").exists())
         .andExpect(
-            jsonPath("$.paths['/api/v1/products/{id}/stock'].patch.security[0].bearerAuth")
+            jsonPath("$.paths['/api/v1/products/seller/{id}/stock'].patch.responses.401").exists())
+        .andExpect(
+            jsonPath("$.paths['/api/v1/products/seller/{id}/stock'].patch.responses.403").exists())
+        .andExpect(
+            jsonPath("$.paths['/api/v1/products/seller/{id}/stock'].patch.security[0].bearerAuth")
                 .exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products'].post.responses.401").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products'].post.responses.403").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products/{id}'].put.responses.401").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products/{id}'].delete.responses.403").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/products/{id}/active'].put.responses.403").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/products/seller'].post.responses.401").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/products/seller'].post.responses.403").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/products/seller/{id}'].put.responses.401").exists())
+        .andExpect(
+            jsonPath("$.paths['/api/v1/products/seller/{id}'].delete.responses.403").exists())
+        .andExpect(
+            jsonPath("$.paths['/api/v1/products/seller/{id}/active'].put.responses.403").exists())
         .andExpect(jsonPath("$.paths['/api/v1/products/{id}/approve'].put.responses.403").exists())
         .andExpect(jsonPath("$.paths['/api/v1/products/{id}/reject'].put.responses.403").exists())
         .andExpect(jsonPath("$.paths['/api/v1/products/seller'].get.responses.401").exists())
         .andExpect(
-            jsonPath("$.paths['/api/v1/products/seller/{sellerId}'].get.responses.403").exists())
+            jsonPath("$.paths['/api/v1/products/admin/sellers/{sellerId}'].get.responses.403")
+                .exists())
         .andExpect(
             jsonPath("$.paths['/api/v1/products/admin/by-status'].get.responses.403").exists())
         .andExpect(jsonPath("$.paths['/api/v1/categories'].post.responses.403").exists())

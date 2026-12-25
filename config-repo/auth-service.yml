@@ -4,7 +4,8 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${APP_DB_NAME}
+    # Without the detail, because it would write the mobile number or email address to the log.
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${APP_DB_NAME}?logServerErrorDetail=false
     username: ${APP_DB_USER}
     password: ${APP_DB_PASSWORD}
   jpa:

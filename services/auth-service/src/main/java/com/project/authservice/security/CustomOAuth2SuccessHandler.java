@@ -2,6 +2,7 @@ package com.project.authservice.security;
 
 import com.project.authservice.entity.AuthProvider;
 import com.project.authservice.entity.User;
+import com.project.authservice.exception.AuthException;
 import com.project.authservice.service.AuthService;
 import com.project.authservice.util.CookieUtils;
 import jakarta.servlet.ServletException;
@@ -21,6 +22,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Component
 @RequiredArgsConstructor
 public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler {
+
+  private static final int GOOGLE_ACCOUNT_SECONDS = 180 * 24 * 60 * 60;
 
   private final AuthService authService;
 
@@ -49,7 +52,13 @@ public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler 
     String providerId = principal.getAttribute("sub");
     AuthProvider provider = parseProvider(oauth.getAuthorizedClientRegistrationId());
 
-    User user = authService.processOAuth2User(email, name, providerId, provider);
+    User user;
+    try {
+      user = authService.processOAuth2User(email, name, providerId, provider);
+    } catch (AuthException ex) {
+      redirect(response, "error=account_disabled");
+      return;
+    }
 
     AuthService.TokenResponseWithRefresh tokens =
         authService.generateTokenPairForOAuth2(
@@ -61,12 +70,24 @@ public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         tokens.getRefreshToken(),
         (int) (refreshTokenDurationMs / 1000),
         secureCookie);
+    if (provider == AuthProvider.GOOGLE) {
+      CookieUtils.addCookie(
+          response,
+          CookieUtils.GOOGLE_ACCOUNT_COOKIE_NAME,
+          providerId,
+          GOOGLE_ACCOUNT_SECONDS,
+          secureCookie);
+    }
 
+    redirect(response, "token=" + tokens.getAccessToken() + "&provider=" + provider.name());
+  }
+
+  private void redirect(HttpServletResponse response, String fragment) throws IOException {
     // Token in URL fragment so it's not sent in Referer / not logged at proxies.
     String redirect =
         UriComponentsBuilder.fromUriString(frontendBaseUrl)
             .path(oauthRedirectPath)
-            .fragment("token=" + tokens.getAccessToken())
+            .fragment(fragment)
             .build(true)
             .toUriString();
     response.sendRedirect(redirect);

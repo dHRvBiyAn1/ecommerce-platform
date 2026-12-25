@@ -4,20 +4,19 @@ import { injectQuery } from "@tanstack/angular-query";
 import { approveProduct, listByApprovalStatus, rejectProduct } from "@/api/products";
 import type { Product } from "@/api/types";
 import { AdminHeader } from "@/components/admin-header";
-import { type Column, DataTable, TableRow } from "@/components/data-table";
+import { type Column, DataTable, TableRow, TableSkeleton } from "@/components/data-table";
 import { ProductArt } from "@/components/product-art";
 import { RejectDialog } from "@/components/reject-dialog";
-import { PageSpinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
 import { ago, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
 
 @Component({
   selector: "app-admin-product-approvals",
-  imports: [AdminHeader, DataTable, PageSpinner, ProductArt, RejectDialog, RouterLink, TableRow],
+  imports: [AdminHeader, DataTable, ProductArt, RejectDialog, RouterLink, TableRow, TableSkeleton],
   template: `
     <app-admin-header title="Product approvals" />
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-table-skeleton />
     } @else {
       <app-data-table
         [columns]="columns"

@@ -5,10 +5,12 @@ import { QueryClient, injectQuery } from "@tanstack/angular-query";
 import { z } from "zod";
 import { changePassword, me, updateProfile } from "@/api/auth";
 import type { Address, UserProfile } from "@/api/types";
-import { AddressFields, AddressSchema, EMPTY_ADDRESS, PhoneSchema, filled } from "@/components/address-fields";
+import { AddressFields, AddressSchema, EMPTY_ADDRESS, filled } from "@/components/address-fields";
 import { Field } from "@/components/field";
-import { PageSpinner, Spinner } from "@/components/spinner";
+import { LoginList } from "@/components/login-list";
+import { Spinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
+import { isMobile } from "@/lib/mobile";
 import { seo } from "@/lib/seo";
 import { initials } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
@@ -16,7 +18,10 @@ import { auth } from "@/stores/auth";
 
 const ProfileSchema = z.object({
   displayName: z.string().min(2).max(80),
-  phone: PhoneSchema.or(z.literal("")),
+  phone: z
+    .string()
+    .trim()
+    .refine((text) => isMobile(text) || (text === "" && !auth.needsPhone()), "Enter a valid mobile number"),
   imageUrl: z.string().trim().url("Enter a valid image URL").or(z.literal("")),
 });
 
@@ -134,8 +139,9 @@ export class PasswordCard {
   protected readonly form = zodForm(PasswordSchema, NO_PASSWORDS);
   protected readonly save = injectChange({
     send: ({ oldPassword, newPassword }: z.infer<typeof PasswordSchema>) => changePassword(oldPassword, newPassword),
-    done: () => "Password changed. You may be asked to sign in again next time.",
+    done: () => "Password changed. Your other devices are signed out.",
     failed: "Could not change password",
+    reload: [["sessions"]],
     then: () => this.form.reset(NO_PASSWORDS),
   });
 }
@@ -187,22 +193,26 @@ export class AddressCard {
 
 @Component({
   selector: "app-profile",
-  imports: [AddressCard, IdentityCard, PageSpinner, PasswordCard, Tab, TabContent, TabList, TabPanel, Tabs],
+  imports: [AddressCard, IdentityCard, LoginList, PasswordCard, Tab, TabContent, TabList, TabPanel, Tabs],
   template: `
     <h1 class="text-3xl font-semibold">Profile</h1>
     @if (profile.isLoading()) {
-      <app-page-spinner />
+      <div class="mt-6 max-w-2xl space-y-5" role="status" aria-label="Loading">
+        <div class="skeleton h-10 w-72 rounded-full"></div>
+        <div class="skeleton h-80 rounded-2xl"></div>
+      </div>
     } @else if (profile.data(); as user) {
       <p class="mt-1 text-sm text-muted-foreground">
         You sign in with {{ hasPassword() ? "your email and password" : "Google" }}.
       </p>
       <div ngTabs class="mt-6">
-        <div ngTabList selectedTab="identity" class="tabs-list">
+        <div ngTabList selectedTab="identity" class="tabs-list max-w-full overflow-x-auto !justify-start">
           <button type="button" ngTab value="identity" class="tab">About you</button>
           <button type="button" ngTab value="addresses" class="tab">Addresses</button>
           @if (hasPassword()) {
             <button type="button" ngTab value="security" class="tab">Password</button>
           }
+          <button type="button" ngTab value="devices" class="tab">My devices</button>
         </div>
         <div ngTabPanel value="identity" class="tab-panel">
           <ng-template ngTabContent><app-identity-card class="max-w-2xl" [user]="user" /></ng-template>
@@ -231,6 +241,17 @@ export class AddressCard {
             <ng-template ngTabContent><app-password-card class="max-w-2xl" /></ng-template>
           </div>
         }
+        <div ngTabPanel value="devices" class="tab-panel">
+          <ng-template ngTabContent>
+            <section class="card max-w-2xl" aria-label="My devices">
+              <div class="card-header">
+                <h2 class="card-title">My devices</h2>
+                <p class="card-description">Where you are signed in. A device you sign out can still work for a few minutes.</p>
+              </div>
+              <app-login-list class="card-content" />
+            </section>
+          </ng-template>
+        </div>
       </div>
     } @else {
       <p class="card mt-6 p-10 text-center text-muted-foreground" role="alert">We could not load your profile.</p>

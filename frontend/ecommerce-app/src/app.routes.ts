@@ -4,6 +4,7 @@ import { UnauthorizedPage } from "@/components/unauthorized";
 import { AdminLayout } from "@/layouts/admin-layout";
 import { AuthLayout } from "@/layouts/auth-layout";
 import { StorefrontLayout } from "@/layouts/storefront-layout";
+import { ADMIN_PAGES, mayOpen } from "@/lib/menus";
 import { LoginPage } from "@/pages/auth/login";
 import { OAuth2RedirectPage } from "@/pages/auth/oauth2-redirect";
 import { RegisterPage } from "@/pages/auth/register";
@@ -17,15 +18,31 @@ const signedIn: CanMatchFn = () => {
   return new RedirectCommand(router.parseUrl("/login"), { replaceUrl: true, state: { from } });
 };
 
-/** Sellers and admins may not shop. A page that a role may not open falls through to UnauthorizedPage. */
-const shopper: CanMatchFn = () => !(auth.isAuthenticated() && auth.isSeller());
-const seller: CanMatchFn = () => auth.isSeller();
-const admin: CanMatchFn = () => auth.isAdmin();
+/** Follows the same rules as the menus. A page that a role may not open falls through to UnauthorizedPage. */
+const allowed =
+  (path: string): CanMatchFn =>
+  () =>
+    mayOpen(path);
 
 const forbidden = (paths: string[]): Routes => paths.map((path) => ({ path, component: UnauthorizedPage }));
 
+/** Sends people without a mobile number to the page that asks for it, whatever they open. */
+const lacksPhone: CanMatchFn = () => {
+  if (!auth.lacksPhone()) return false;
+  const router = inject(Router);
+  const from = router.currentNavigation()?.extractedUrl.toString();
+  return new RedirectCommand(router.parseUrl("/mobile-number"), { replaceUrl: true, state: { from } });
+};
+
 export const routes: Routes = [
   { path: "oauth2/redirect", component: OAuth2RedirectPage },
+  {
+    path: "mobile-number",
+    canMatch: [signedIn],
+    component: AuthLayout,
+    children: [{ path: "", loadComponent: () => import("@/pages/auth/mobile-number").then((m) => m.MobileNumberPage) }],
+  },
+  { path: "**", canMatch: [lacksPhone], children: [] },
   // Outside the shop's layout, so that only the invoice is printed.
   {
     path: "invoice/:id",
@@ -39,12 +56,10 @@ export const routes: Routes = [
       { path: "", pathMatch: "full", component: HomePage },
       {
         path: "products",
-        canMatch: [shopper],
         loadComponent: () => import("@/pages/storefront/catalog").then((m) => m.CatalogPage),
       },
       {
         path: "products/:id",
-        canMatch: [shopper],
         loadComponent: () => import("@/pages/storefront/product-detail").then((m) => m.ProductDetailPage),
       },
       {
@@ -54,20 +69,20 @@ export const routes: Routes = [
       },
       {
         path: "cart",
-        canMatch: [shopper],
+        canMatch: [allowed("/cart")],
         loadComponent: () => import("@/pages/storefront/cart").then((m) => m.CartPage),
       },
       {
         path: "checkout",
-        canMatch: [shopper, signedIn],
+        canMatch: [allowed("/checkout"), signedIn],
         loadComponent: () => import("@/pages/storefront/checkout").then((m) => m.CheckoutPage),
       },
       {
         path: "order-success/:id",
-        canMatch: [shopper, signedIn],
+        canMatch: [allowed("/order-success"), signedIn],
         loadComponent: () => import("@/pages/storefront/order-success").then((m) => m.OrderSuccessPage),
       },
-      ...forbidden(["products", "products/:id", "cart", "checkout", "order-success/:id"]),
+      ...forbidden(["cart", "checkout", "order-success/:id"]),
       ...["help", "shipping", "about", "privacy", "cookies", "accessibility"].map((page) => ({
         path: page,
         data: { page },
@@ -78,18 +93,23 @@ export const routes: Routes = [
         canMatch: [signedIn],
         loadComponent: () => import("@/layouts/account-layout").then((m) => m.AccountLayout),
         children: [
-          { path: "", pathMatch: "full", redirectTo: "orders" },
+          { path: "", pathMatch: "full", redirectTo: () => (mayOpen("/account/orders") ? "orders" : "profile") },
           {
             path: "orders",
+            canMatch: [allowed("/account/orders")],
             loadComponent: () => import("@/pages/account/orders").then((m) => m.OrdersPage),
           },
           {
             path: "orders/:id",
+            canMatch: [allowed("/account/orders")],
             loadComponent: () => import("@/pages/account/order-detail").then((m) => m.OrderDetailPage),
           },
+          // An admin has other pages for orders. Old links and bookmarks still lead there.
+          { path: "orders", pathMatch: "full", redirectTo: "/admin/orders" },
+          { path: "orders/:id", redirectTo: "/admin/orders/:id" },
           {
             path: "saved",
-            canMatch: [shopper],
+            canMatch: [allowed("/account/saved")],
             loadComponent: () => import("@/pages/account/saved").then((m) => m.SavedPage),
           },
           {
@@ -102,9 +122,10 @@ export const routes: Routes = [
           },
           {
             path: "become-seller",
+            canMatch: [allowed("/account/become-seller")],
             loadComponent: () => import("@/pages/account/become-seller").then((m) => m.BecomeSellerPage),
           },
-          ...forbidden(["saved"]),
+          ...forbidden(["saved", "become-seller"]),
         ],
       },
     ],
@@ -120,7 +141,7 @@ export const routes: Routes = [
   },
   {
     path: "admin",
-    canMatch: [signedIn, seller],
+    canMatch: [signedIn, allowed("/admin")],
     component: AdminLayout,
     children: [
       {
@@ -146,7 +167,7 @@ export const routes: Routes = [
       },
       {
         path: "orders",
-        canMatch: [admin],
+        canMatch: [auth.isAdmin],
         loadComponent: () => import("@/pages/admin/orders").then((m) => m.AdminOrdersPage),
       },
       // Sellers get their own page at the same address.
@@ -156,63 +177,53 @@ export const routes: Routes = [
       },
       {
         path: "orders/:id",
-        canMatch: [admin],
+        canMatch: [auth.isAdmin],
         loadComponent: () => import("@/pages/admin/order").then((m) => m.AdminOrderPage),
       },
       {
         path: "returns",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/returns")],
         loadComponent: () => import("@/pages/admin/returns").then((m) => m.AdminReturnsPage),
       },
       {
         path: "users",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/users")],
         loadComponent: () => import("@/pages/admin/users").then((m) => m.AdminUsersPage),
       },
       {
         path: "users/:id",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/users")],
         loadComponent: () => import("@/pages/admin/customer").then((m) => m.AdminCustomerPage),
       },
       {
         path: "discounts",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/discounts")],
         loadComponent: () => import("@/pages/admin/discounts").then((m) => m.AdminDiscountsPage),
       },
       {
         path: "analytics",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/analytics")],
         loadComponent: () => import("@/pages/admin/analytics").then((m) => m.AdminAnalyticsPage),
       },
       {
         path: "reviews",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/reviews")],
         loadComponent: () => import("@/pages/admin/reviews").then((m) => m.AdminReviewsPage),
       },
       {
         path: "seller-applications",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/seller-applications")],
         loadComponent: () =>
           import("@/pages/admin/seller-applications").then((m) => m.AdminSellerApplicationsPage),
       },
       {
         path: "product-approvals",
-        canMatch: [admin],
+        canMatch: [allowed("/admin/product-approvals")],
         loadComponent: () => import("@/pages/admin/product-approvals").then((m) => m.AdminProductApprovalsPage),
       },
-      ...forbidden([
-        "orders/:id",
-        "returns",
-        "users",
-        "users/:id",
-        "discounts",
-        "analytics",
-        "reviews",
-        "seller-applications",
-        "product-approvals",
-      ]),
+      ...forbidden([...ADMIN_PAGES.map((page) => page.replace("/admin/", "")), "orders/:id", "users/:id"]),
     ],
   },
-  { path: "admin", canMatch: [() => !auth.isSeller()], children: [{ path: "**", component: UnauthorizedPage }] },
+  { path: "admin", canMatch: [() => !mayOpen("/admin")], children: [{ path: "**", component: UnauthorizedPage }] },
   { path: "**", loadComponent: () => import("@/pages/not-found").then((m) => m.NotFoundPage) },
 ];

@@ -258,6 +258,11 @@ class InventoryPostgresIntegrationTest {
         .isInstanceOf(ForbiddenOperationException.class);
     assertThatThrownBy(() -> service.addStock("unlinked", 1, owner))
         .isInstanceOf(ForbiddenOperationException.class);
+    assertThatThrownBy(() -> service.getByProductId("mine", other))
+        .isInstanceOf(ForbiddenOperationException.class);
+    assertThatThrownBy(() -> service.getByProductId("unlinked", owner))
+        .isInstanceOf(ForbiddenOperationException.class);
+    assertThat(service.getByProductId("mine", owner).getQuantity()).isEqualTo(3);
     assertThat(service.getAllInventory(other, Pageable.ofSize(10))).isEmpty();
     assertThat(service.getLowStockItems(other)).isEmpty();
     assertThat(service.getLowStockItems(owner)).hasSize(1);
@@ -272,7 +277,7 @@ class InventoryPostgresIntegrationTest {
     kafka.send(
         Topics.PRODUCT_EVENTS, "mine", productEvent(ProductEvent.Type.STOCK_CHANGED, null, 2));
 
-    await(() -> service.getByProductId("mine").getAvailableQuantity() == 2);
+    await(() -> service.getByProductId("mine", null).getAvailableQuantity() == 2);
     assertStock("mine", 6, 4);
   }
 
@@ -298,7 +303,7 @@ class InventoryPostgresIntegrationTest {
   }
 
   private void assertStock(String productId, int quantity, int reserved) {
-    InventoryResponse stock = service.getByProductId(productId);
+    InventoryResponse stock = service.getByProductId(productId, null);
     assertThat(stock.getQuantity()).isEqualTo(quantity);
     assertThat(stock.getReservedQuantity()).isEqualTo(reserved);
   }

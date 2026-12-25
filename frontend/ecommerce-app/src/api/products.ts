@@ -6,6 +6,10 @@ import type {
   ProductRequest,
   SpringPage,
 } from "@/api/types";
+import { auth } from "@/stores/auth";
+
+/** Admins manage all products, sellers their own. */
+const area = () => (auth.isAdmin() ? "admin" : "seller");
 
 export interface ProductQuery {
   page?: number;
@@ -66,7 +70,7 @@ export async function productsBySeller(
   q: ProductQuery = {},
 ): Promise<SpringPage<Product>> {
   const { data } = await client.get<SpringPage<Product>>(
-    `/v1/products/seller/${sellerId}`,
+    `/v1/products/admin/sellers/${sellerId}`,
     { params: { page: q.page ?? 0, size: q.size ?? 20 } },
   );
   return data;
@@ -85,18 +89,18 @@ export async function getProduct(id: string): Promise<Product> {
 }
 
 export async function createProduct(req: ProductRequest): Promise<Product> {
-  const { data } = await client.post<Product>("/v1/products", req);
+  const { data } = await client.post<Product>(`/v1/products/${area()}`, req);
   return data;
 }
 
 export async function updateProduct(id: string, req: ProductRequest): Promise<Product> {
-  const { data } = await client.put<Product>(`/v1/products/${id}`, req);
+  const { data } = await client.put<Product>(`/v1/products/${area()}/${id}`, req);
   return data;
 }
 
 export async function setProductActive(id: string, active: boolean): Promise<Product> {
   const { data } = await client.put<Product>(
-    `/v1/products/${id}/active`,
+    `/v1/products/${area()}/${id}/active`,
     null,
     { params: { active } },
   );

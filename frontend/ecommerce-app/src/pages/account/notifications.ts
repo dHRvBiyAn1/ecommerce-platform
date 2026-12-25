@@ -2,13 +2,12 @@ import { Component, computed, inject } from "@angular/core";
 import { LucideBell, LucideCheck } from "@lucide/angular";
 import { QueryClient, injectMutation, injectQuery } from "@tanstack/angular-query";
 import { listMyNotifications, markRead, unreadCount } from "@/api/notifications";
-import { PageSpinner } from "@/components/spinner";
 import { seo } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
 @Component({
   selector: "app-notifications",
-  imports: [LucideBell, LucideCheck, PageSpinner],
+  imports: [LucideBell, LucideCheck],
   template: `
     <h1 class="text-3xl font-semibold">
       Notifications
@@ -17,7 +16,17 @@ import { formatDate } from "@/lib/utils";
       }
     </h1>
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <div class="mt-6 space-y-6" role="status" aria-label="Loading">
+        @for (row of [1, 2, 3]; track row) {
+          <div class="flex gap-4">
+            <div class="skeleton size-10 shrink-0 rounded-full"></div>
+            <div class="flex-1 space-y-2">
+              <div class="skeleton h-5 w-1/3"></div>
+              <div class="skeleton h-4 w-2/3"></div>
+            </div>
+          </div>
+        }
+      </div>
     } @else {
       <ul class="stagger mt-6 divide-y border-y">
         @for (n of notifications(); track n.id) {

@@ -352,7 +352,8 @@ establish a successful live smoke result.
 ## What works today
 
 - Auth: register (always `ROLE_CUSTOMER`), login (password & refresh), logout,
-  change-password (authenticated), JWKS, social login (Google/GitHub when
+  change-password (authenticated), list and end logins, one mobile number per
+  account, JWKS, social login (Google/GitHub when
   configured), bootstrap admin from env vars.
 - Products: full catalog CRUD with seller-scoped writes; MongoDB text
   search; price-range filter; category browse.

@@ -52,11 +52,13 @@ public class InventoryServiceImpl implements InventoryService {
   }
 
   @Override
-  public InventoryResponse getByProductId(String productId) {
-    return inventoryRepository
-        .findByProductId(productId)
-        .map(inventoryMapper::toResponse)
-        .orElseThrow(() -> new ResourceNotFoundException("Inventory for product", productId));
+  public InventoryResponse getByProductId(String productId, UUID sellerId) {
+    InventoryItem item =
+        inventoryRepository
+            .findByProductId(productId)
+            .orElseThrow(() -> new ResourceNotFoundException("Inventory for product", productId));
+    inventoryValidator.requireOwner(item, sellerId);
+    return inventoryMapper.toResponse(item);
   }
 
   @Override

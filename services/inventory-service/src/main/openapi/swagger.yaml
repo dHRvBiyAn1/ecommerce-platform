@@ -16,63 +16,6 @@ tags:
   description: Stock availability and reservation operations
 paths:
   "/api/v1/inventory":
-    get:
-      operationId: listInventory
-      x-spring-paginated: true
-      summary: List inventory
-      tags:
-      - Inventory
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          "$ref": "#/components/responses/ForbiddenError"
-        '200':
-          description: Inventory page returned
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PageInventoryResponse"
-      description: 'Requires a validated JWT. Authorization: inventory:read permission,
-        ADMIN role, or SELLER role. Only admins see the stock of other sellers.'
-      parameters:
-      - name: page
-        in: query
-        required: false
-        description: Zero-based page index.
-        schema:
-          type: integer
-          format: int32
-          minimum: 0
-          default: 0
-      - name: size
-        in: query
-        required: false
-        description: Maximum number of results per page.
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-          default: 20
-      - name: sort
-        in: query
-        required: false
-        description: Sort property and direction; Spring defaults to createdAt,desc.
-        style: form
-        explode: true
-        schema:
-          type: array
-          items:
-            type: string
-          default:
-          - createdAt,desc
-      security:
-      - bearerAuth: []
     post:
       operationId: createInventory
       summary: Create inventory
@@ -107,142 +50,7 @@ paths:
               "$ref": "#/components/schemas/InventoryRequest"
       security:
       - bearerAuth: []
-  "/api/v1/inventory/sku/{sku}":
-    get:
-      operationId: getInventoryBySku
-      summary: Get inventory by SKU
-      tags:
-      - Inventory
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          "$ref": "#/components/responses/ForbiddenError"
-        '200':
-          description: Inventory returned
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/InventoryResponse"
-        '404':
-          "$ref": "#/components/responses/NotFoundError"
-      description: 'Requires a validated JWT. Authorization: any authenticated principal.'
-      parameters:
-      - name: sku
-        in: path
-        required: true
-        description: Stock keeping unit.
-        schema:
-          type: string
-      security:
-      - bearerAuth: []
-  "/api/v1/inventory/low-stock":
-    get:
-      operationId: listLowStockInventory
-      summary: List low-stock inventory
-      tags:
-      - Inventory
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          "$ref": "#/components/responses/ForbiddenError"
-        '200':
-          description: Low-stock inventory returned
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/InventoryResponseList"
-      description: 'Requires a validated JWT. Authorization: ADMIN role or SELLER
-        role. Only admins see the stock of other sellers.'
-      security:
-      - bearerAuth: []
   "/api/v1/inventory/{id}":
-    get:
-      operationId: getInventoryByProduct
-      summary: Get inventory by product
-      tags:
-      - Inventory
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          "$ref": "#/components/responses/ForbiddenError"
-        '200':
-          description: Inventory returned
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/InventoryResponse"
-        '404':
-          "$ref": "#/components/responses/NotFoundError"
-      description: 'Requires a validated JWT. Authorization: any authenticated principal.'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Product identifier.
-        schema:
-          type: string
-      security:
-      - bearerAuth: []
-    put:
-      operationId: updateInventory
-      summary: Update inventory
-      tags:
-      - Inventory
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          "$ref": "#/components/responses/ForbiddenError"
-        '200':
-          description: Inventory updated
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/InventoryResponse"
-        '400':
-          "$ref": "#/components/responses/ValidationError"
-        '404':
-          "$ref": "#/components/responses/NotFoundError"
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.
-        Sellers can change only their own products.'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/InventoryRequest"
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Inventory record identifier.
-        schema:
-          type: string
-      security:
-      - bearerAuth: []
     delete:
       operationId: deleteInventory
       summary: Delete inventory
@@ -270,51 +78,6 @@ paths:
         description: Inventory record identifier.
         schema:
           type: string
-      security:
-      - bearerAuth: []
-  "/api/v1/inventory/{productId}/add-stock":
-    post:
-      operationId: addStock
-      summary: Add stock
-      tags:
-      - Inventory
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          "$ref": "#/components/responses/ForbiddenError"
-        '200':
-          description: Stock quantity increased
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/InventoryResponse"
-        '400':
-          "$ref": "#/components/responses/ValidationError"
-        '404':
-          "$ref": "#/components/responses/NotFoundError"
-      description: 'Requires a validated JWT. Authorization: inventory:write permission.
-        Sellers can change only their own products.'
-      parameters:
-      - name: productId
-        in: path
-        required: true
-        description: Product identifier.
-        schema:
-          type: string
-      - name: quantity
-        in: query
-        required: true
-        description: Positive number of units to add.
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
       security:
       - bearerAuth: []
   "/api/v1/inventory/{productId}/reserve":
@@ -485,6 +248,442 @@ paths:
         schema:
           type: integer
           format: int32
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/admin":
+    get:
+      operationId: listInventoryAsAdmin
+      x-spring-paginated: true
+      summary: List inventory as an admin
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory page returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PageInventoryResponse"
+      description: The stock of all products. ADMIN role only.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Zero-based page index.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Maximum number of results per page.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 20
+      - name: sort
+        in: query
+        required: false
+        description: Sort property and direction; Spring defaults to createdAt,desc.
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+          default:
+          - createdAt,desc
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/seller":
+    get:
+      operationId: listInventoryAsSeller
+      x-spring-paginated: true
+      summary: List inventory as its seller
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory page returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PageInventoryResponse"
+      description: The stock of the signed-in seller's own products. SELLER role only.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Zero-based page index.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Maximum number of results per page.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 20
+      - name: sort
+        in: query
+        required: false
+        description: Sort property and direction; Spring defaults to createdAt,desc.
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+          default:
+          - createdAt,desc
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/admin/low-stock":
+    get:
+      operationId: listLowStockInventoryAsAdmin
+      summary: List low-stock inventory as an admin
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Low-stock inventory returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponseList"
+      description: All products with little stock. ADMIN role only.
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/seller/low-stock":
+    get:
+      operationId: listLowStockInventoryAsSeller
+      summary: List low-stock inventory as its seller
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Low-stock inventory returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponseList"
+      description: Own products with little stock. SELLER role only.
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/admin/{id}":
+    get:
+      operationId: getInventoryByProductAsAdmin
+      summary: Get inventory by product as an admin
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: The stock of any product. ADMIN role only.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    put:
+      operationId: updateInventoryAsAdmin
+      summary: Update inventory as an admin
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '400':
+          "$ref": "#/components/responses/ValidationError"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: Change any inventory record. ADMIN role only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/InventoryRequest"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Inventory record identifier.
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/seller/{id}":
+    get:
+      operationId: getInventoryByProductAsSeller
+      summary: Get inventory by product as its seller
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: The stock of an own product. SELLER role only.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    put:
+      operationId: updateInventoryAsSeller
+      summary: Update inventory as its seller
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '400':
+          "$ref": "#/components/responses/ValidationError"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: Change the inventory record of an own product. SELLER role only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/InventoryRequest"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Inventory record identifier.
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/admin/{productId}/add-stock":
+    post:
+      operationId: addStockAsAdmin
+      summary: Add stock as an admin
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Stock quantity increased
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '400':
+          "$ref": "#/components/responses/ValidationError"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: Add stock to any product. ADMIN role only.
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      - name: quantity
+        in: query
+        required: true
+        description: Positive number of units to add.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/seller/{productId}/add-stock":
+    post:
+      operationId: addStockAsSeller
+      summary: Add stock as its seller
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Stock quantity increased
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '400':
+          "$ref": "#/components/responses/ValidationError"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: Add stock to an own product. SELLER role only.
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      - name: quantity
+        in: query
+        required: true
+        description: Positive number of units to add.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+      security:
+      - bearerAuth: []
+  "/api/v1/inventory/admin/sku/{sku}":
+    get:
+      operationId: getInventoryBySku
+      summary: Get inventory by SKU
+      tags:
+      - Inventory
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          "$ref": "#/components/responses/ForbiddenError"
+        '200':
+          description: Inventory returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InventoryResponse"
+        '404':
+          "$ref": "#/components/responses/NotFoundError"
+      description: The stock behind a SKU. ADMIN role only.
+      parameters:
+      - name: sku
+        in: path
+        required: true
+        description: Stock keeping unit.
+        schema:
+          type: string
       security:
       - bearerAuth: []
 components:

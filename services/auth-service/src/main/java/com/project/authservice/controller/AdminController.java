@@ -13,6 +13,7 @@ import com.project.authservice.generated.model.ApiResponseRole;
 import com.project.authservice.generated.model.ApiResponseSellerApplicationResponse;
 import com.project.authservice.generated.model.AssignRolesRequest;
 import com.project.authservice.generated.model.CreateRoleRequest;
+import com.project.authservice.generated.model.LoginSession;
 import com.project.authservice.generated.model.RejectApplicationRequest;
 import com.project.authservice.generated.model.UpdateRolePermissionsRequest;
 import com.project.authservice.generated.model.UserNoteRequest;
@@ -23,8 +24,10 @@ import com.project.authservice.repository.RoleRepository;
 import com.project.authservice.repository.UserNoteRepository;
 import com.project.authservice.repository.UserRepository;
 import com.project.authservice.security.AuthenticatedUserValidator;
+import com.project.authservice.service.LoginSessionService;
 import com.project.authservice.service.SellerApplicationService;
 import com.project.authservice.service.UserProfileService;
+import com.project.authservice.util.CookieUtils;
 import com.project.common.constant.Permissions;
 import com.project.common.exception.DuplicateResourceException;
 import com.project.common.exception.ResourceNotFoundException;
@@ -54,6 +57,7 @@ public class AdminController implements AdministrationApi {
   private final UserNoteRepository userNoteRepository;
   private final UserProfileService userProfileService;
   private final SellerApplicationService sellerApplicationService;
+  private final LoginSessionService loginSessionService;
   private final AuthenticatedUserValidator authenticatedUserValidator;
   private final AuthApiMapper apiMapper;
 
@@ -165,6 +169,7 @@ public class AdminController implements AdministrationApi {
             .findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User", userId));
     user.setActive(active);
+    if (!active) loginSessionService.endOthers(userId, null);
     return ResponseEntity.ok(
         apiMapper.toApiUserProfile(
             Responses.success(userProfileService.toDto(userRepository.save(user)))));
@@ -261,6 +266,26 @@ public class AdminController implements AdministrationApi {
   @Transactional
   public ResponseEntity<Void> deleteUserNote(UUID userId, UUID noteId) {
     userNoteRepository.deleteByIdAndUserId(noteId, userId);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_READ + "')")
+  public ResponseEntity<List<LoginSession>> listUserSessions(UUID userId) {
+    return ResponseEntity.ok(loginSessionService.list(userId, CookieUtils.currentRefreshToken()));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_WRITE + "')")
+  public ResponseEntity<Void> endUserSessions(UUID userId) {
+    loginSessionService.endOthers(userId, null);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.USERS_WRITE + "')")
+  public ResponseEntity<Void> endUserSession(UUID userId, UUID sessionId) {
+    loginSessionService.end(userId, sessionId);
     return ResponseEntity.noContent().build();
   }
 

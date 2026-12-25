@@ -1,6 +1,7 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from "@angular/cdk/menu";
+import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, computed, input, linkedSignal, signal } from "@angular/core";
+import { Component, ElementRef, computed, effect, input, linkedSignal, signal, viewChild } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import {
   LucideArchive,
@@ -21,10 +22,13 @@ import {
   LucideX,
 } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
+import { listAdminUsers } from "@/api/admin";
 import { getProductSales } from "@/api/orders";
 import { listByApprovalStatus, listCategories, myProducts, setProductActive } from "@/api/products";
+import { listSellerApplications } from "@/api/seller";
 import type { Product } from "@/api/types";
 import { AdminHeader } from "@/components/admin-header";
+import { FIXED_FOOT, FIXED_HEAD, FIXED_ROWS, FIXED_TABLE, backToTop } from "@/components/data-table";
 import { FilterSelect } from "@/components/filter-select";
 import { ImportProducts } from "@/components/import-products";
 import { Pages } from "@/components/pages";
@@ -37,6 +41,8 @@ import { auth } from "@/stores/auth";
 const LOW_STOCK = 5;
 const PAGE_SIZE = 10;
 const DAYS = 30;
+/** The seller of what the shop itself sells. */
+const OWN = "Étoile (own product)";
 
 type Tab = "All" | "Active" | "Draft" | "Archived";
 
@@ -71,6 +77,7 @@ export function trend(daily: number[]) {
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
+    CdkScrollable,
     FilterSelect,
     ImportProducts,
     LucideArchive,
@@ -121,6 +128,12 @@ export function trend(daily: number[]) {
       </span>
     </ng-template>
 
+    <ng-template #seller let-p>
+      @if (p.sellerId) {
+        <a [routerLink]="['/admin/users', p.sellerId]" class="block truncate text-xs hover:underline" [title]="sellerOf(p)" [attr.aria-label]="'Seller: ' + sellerOf(p)">{{ sellerOf(p) }}</a>
+      }
+    </ng-template>
+
     <ng-template #rowMenu let-p>
       <button
         type="button"
@@ -145,7 +158,7 @@ export function trend(daily: number[]) {
       </div>
     </ng-template>
 
-    <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4 low:order-last low:mt-4">
       <div class="card flex items-center gap-3 p-4">
         <span class="hidden size-9 shrink-0 place-items-center rounded-lg bg-secondary sm:grid"><svg lucideTag class="size-4"></svg></span>
         <span class="min-w-0 text-xs text-muted-foreground">
@@ -185,8 +198,8 @@ export function trend(daily: number[]) {
       </button>
     </div>
 
-    <section class="card mt-4 overflow-hidden" [attr.aria-busy]="result.isFetching()">
-      <div class="flex items-center justify-between gap-3 border-b px-4 pt-2">
+    <section class="mt-4 scroll-mt-20" [class]="fixedTable" [attr.aria-busy]="result.isFetching()">
+      <div class="flex shrink-0 items-center justify-between gap-3 border-b px-4 pt-2">
         <div class="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Status">
           @for (t of tabs; track t) {
             <button
@@ -218,13 +231,13 @@ export function trend(daily: number[]) {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 p-4">
+      <div class="flex shrink-0 flex-wrap items-center gap-2 p-4">
         <label class="relative w-full sm:w-60">
           <svg lucideSearch class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"></svg>
           <input
             class="input h-9 border-transparent bg-secondary pl-9"
-            placeholder="Search name or SKU"
-            aria-label="Search name or SKU"
+            [placeholder]="searchFor"
+            [attr.aria-label]="searchFor"
             [value]="search()"
             (input)="search.set($any($event.target).value)"
           />
@@ -252,7 +265,7 @@ export function trend(daily: number[]) {
       </div>
 
       @if (result.isPending()) {
-        <div class="space-y-2 p-4 pt-0">
+        <div class="space-y-2 p-4 pt-0 md:min-h-0 md:overflow-hidden">
           @for (row of [1, 2, 3, 4, 5, 6]; track row) {
             <div class="skeleton h-12"></div>
           }
@@ -273,10 +286,10 @@ export function trend(daily: number[]) {
           }
         </div>
       } @else {
-        @if (!grid()) {
-          <div class="hidden overflow-x-auto md:block">
-            <table class="w-full text-sm">
-              <thead class="border-y bg-secondary/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+        <div #rows cdkScrollable [class]="fixedRows" [class.pb-20]="picked().size" [class.scroll-pb-20]="picked().size" tabindex="0" role="region" aria-label="Rows">
+          @if (!grid()) {
+            <table class="w-full text-sm max-md:hidden">
+              <thead [class]="fixedHead">
                 <tr class="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
                   <th class="w-10 !pl-4">
                     <input
@@ -288,13 +301,16 @@ export function trend(daily: number[]) {
                     />
                   </th>
                   <th>Product</th>
+                  @if (auth.isAdmin()) {
+                    <th>Seller</th>
+                  }
                   <th>Status</th>
                   <th>Inventory</th>
                   <th>Category</th>
                   <th class="text-right">Price</th>
                   @if (sales.data()) {
                     <th>Sold · 30d</th>
-                    <th>Trend</th>
+                    <th class="max-xl:hidden">Trend</th>
                   }
                   <th class="w-12"><span class="sr-only">Actions</span></th>
                 </tr>
@@ -315,6 +331,9 @@ export function trend(daily: number[]) {
                         </span>
                       </a>
                     </td>
+                    @if (auth.isAdmin()) {
+                      <td class="max-w-40"><ng-container [ngTemplateOutlet]="seller" [ngTemplateOutletContext]="{ $implicit: p }" /></td>
+                    }
                     <td><span class="badge" [class]="s.look">{{ s.text }}</span></td>
                     <td class="min-w-28"><ng-container [ngTemplateOutlet]="stock" [ngTemplateOutletContext]="{ $implicit: p }" /></td>
                     <td class="whitespace-nowrap">{{ categoryNames().get(p.categoryId) ?? "—" }}</td>
@@ -322,7 +341,7 @@ export function trend(daily: number[]) {
                     @if (sales.data()) {
                       @let sale = soldOf().get(p.id);
                       <td class="whitespace-nowrap tabular-nums">{{ sale?.sold ?? 0 }} sold</td>
-                      <td>
+                      <td class="max-xl:hidden">
                         @let line = trendOf(sale?.daily);
                         <svg
                           viewBox="0 0 56 20"
@@ -344,33 +363,54 @@ export function trend(daily: number[]) {
                 }
               </tbody>
             </table>
-          </div>
-        }
-
-        <ul class="stagger border-t md:grid-cols-2 md:gap-3 md:p-4 2xl:grid-cols-3" [class]="grid() ? 'md:grid' : 'md:hidden'">
-          @for (p of visible(); track p.id) {
-            @let s = status(p);
-            <li class="pick-row flex items-center gap-3 border-b p-3 last:border-0 md:rounded-xl md:border md:last:border" [attr.aria-selected]="picked().has(p.id)">
-              <input type="checkbox" class="check" [attr.aria-label]="'Select ' + p.name" [checked]="picked().has(p.id)" (change)="pick(p.id)" />
-              <app-product-art [seed]="p.sku || p.id" [category]="p.categoryId" [imageUrl]="p.imageUrls?.[0]" class="size-12 shrink-0 !rounded-lg" />
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <a [routerLink]="['/admin/products', p.id]" class="flex-1 truncate text-sm font-medium hover:underline">{{ p.name }}</a>
-                  <span class="badge" [class]="s.look">{{ s.text }}</span>
-                </div>
-                <div class="mt-1 flex items-start gap-2">
-                  <span class="text-xs font-medium tabular-nums">{{ formatMoney(p.price) }}</span>
-                  <span class="flex-1"><ng-container [ngTemplateOutlet]="stock" [ngTemplateOutletContext]="{ $implicit: p }" /></span>
-                </div>
-              </div>
-              <ng-container [ngTemplateOutlet]="rowMenu" [ngTemplateOutletContext]="{ $implicit: p }" />
-            </li>
           }
-        </ul>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t p-4 text-xs text-muted-foreground">
+          <ul class="stagger border-t md:grid-cols-2 md:gap-3 md:p-4 2xl:grid-cols-3" [class]="grid() ? 'md:grid' : 'md:hidden'">
+            @for (p of visible(); track p.id) {
+              @let s = status(p);
+              <li class="pick-row flex items-center gap-3 border-b p-3 last:border-0 md:rounded-xl md:border md:last:border" [attr.aria-selected]="picked().has(p.id)">
+                <input type="checkbox" class="check" [attr.aria-label]="'Select ' + p.name" [checked]="picked().has(p.id)" (change)="pick(p.id)" />
+                <app-product-art [seed]="p.sku || p.id" [category]="p.categoryId" [imageUrl]="p.imageUrls?.[0]" class="size-12 shrink-0 !rounded-lg" />
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <a [routerLink]="['/admin/products', p.id]" class="flex-1 truncate text-sm font-medium hover:underline">{{ p.name }}</a>
+                    <span class="badge" [class]="s.look">{{ s.text }}</span>
+                  </div>
+                  @if (auth.isAdmin()) {
+                    <ng-container [ngTemplateOutlet]="seller" [ngTemplateOutletContext]="{ $implicit: p }" />
+                  }
+                  <div class="mt-1 flex items-start gap-2">
+                    <span class="text-xs font-medium tabular-nums">{{ formatMoney(p.price) }}</span>
+                    <span class="flex-1"><ng-container [ngTemplateOutlet]="stock" [ngTemplateOutletContext]="{ $implicit: p }" /></span>
+                  </div>
+                </div>
+                <ng-container [ngTemplateOutlet]="rowMenu" [ngTemplateOutletContext]="{ $implicit: p }" />
+              </li>
+            }
+          </ul>
+        </div>
+
+        <div [class]="fixedFoot">
+          @if (picked().size > 0) {
+            <div class="pointer-events-none absolute inset-x-0 bottom-full mb-3 flex justify-center px-4">
+              <div
+                class="pointer-events-auto flex items-center gap-2 rounded-full bg-[#0C0F19] py-2 pl-4 pr-2 text-sm text-white shadow-2xl ring-1 ring-white/10 duration-300 animate-in fade-in slide-in-from-bottom-8"
+              >
+                <span class="mr-1 whitespace-nowrap font-medium" role="status">{{ picked().size }} selected</span>
+                <button type="button" class="btn btn-accent btn-sm" [disabled]="change.isPending()" (click)="change.mutate({ rows: pickedRows(), active: false })">
+                  <svg lucideArchive></svg> Archive
+                </button>
+                <button type="button" class="btn btn-sm bg-white/10 hover:bg-white/20" [disabled]="change.isPending()" (click)="change.mutate({ rows: pickedRows(), active: true })">
+                  <svg lucideArchiveRestore></svg> Restore
+                </button>
+                <button type="button" class="grid size-8 place-items-center rounded-full hover:bg-white/10" aria-label="Clear selection" (click)="picked.set(none)">
+                  <svg lucideX class="size-4"></svg>
+                </button>
+              </div>
+            </div>
+          }
           <span role="status"
-            >Showing {{ page() * pageSize + 1 }}–{{ page() * pageSize + visible().length }} of {{ found().length }} products</span
+            ><span class="max-sm:hidden">Showing </span>{{ page() * pageSize + 1 }}–{{ page() * pageSize + visible().length }} of {{ found().length }}<span class="max-sm:hidden"> products</span></span
           >
           @if (pages() > 1) {
             <app-pages [page]="page()" [total]="pages()" (go)="page.set($event)" />
@@ -378,31 +418,19 @@ export function trend(daily: number[]) {
         </div>
       }
     </section>
-
-    @if (picked().size > 0) {
-      <div class="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-6 lg:pl-60">
-        <div
-          class="pointer-events-auto flex items-center gap-2 rounded-full bg-[#0C0F19] py-2 pl-4 pr-2 text-sm text-white shadow-2xl ring-1 ring-white/10 duration-300 animate-in fade-in slide-in-from-bottom-8"
-        >
-          <span class="mr-1 whitespace-nowrap font-medium" role="status">{{ picked().size }} selected</span>
-          <button type="button" class="btn btn-accent btn-sm" [disabled]="change.isPending()" (click)="change.mutate({ rows: pickedRows(), active: false })">
-            <svg lucideArchive></svg> Archive
-          </button>
-          <button type="button" class="btn btn-sm bg-white/10 hover:bg-white/20" [disabled]="change.isPending()" (click)="change.mutate({ rows: pickedRows(), active: true })">
-            <svg lucideArchiveRestore></svg> Restore
-          </button>
-          <button type="button" class="grid size-8 place-items-center rounded-full hover:bg-white/10" aria-label="Clear selection" (click)="picked.set(none)">
-            <svg lucideX class="size-4"></svg>
-          </button>
-        </div>
-      </div>
-    }
   `,
 })
 export class AdminProductsPage {
   /** From the address: what the search in the top bar looks for. */
   readonly q = input<string>();
 
+  protected readonly auth = auth;
+  protected readonly fixedTable = FIXED_TABLE;
+  protected readonly fixedRows = FIXED_ROWS;
+  protected readonly fixedHead = FIXED_HEAD;
+  protected readonly fixedFoot = FIXED_FOOT;
+  private readonly rows = viewChild<ElementRef<HTMLElement>>("rows");
+  protected readonly searchFor = auth.isAdmin() ? "Search name, SKU or seller" : "Search name or SKU";
   protected readonly lowStock = LOW_STOCK;
   protected readonly pageSize = PAGE_SIZE;
   protected readonly tabs: Tab[] = ["All", "Active", "Draft", "Archived"];
@@ -430,6 +458,32 @@ export class AdminProductsPage {
     queryFn: () => getProductSales(DAYS),
     enabled: auth.isAdmin(),
   }));
+  // shortcut: names of the first 200 accounts and approved shops, as on their own pages; page when there are more
+  private readonly users = injectQuery(() => ({
+    queryKey: ["admin", "users"],
+    queryFn: () => listAdminUsers(0, 200),
+    enabled: auth.isAdmin(),
+  }));
+  private readonly shops = injectQuery(() => ({
+    queryKey: ["admin", "seller-applications", "APPROVED"],
+    queryFn: () => listSellerApplications("APPROVED", 0, 200),
+    enabled: auth.isAdmin(),
+  }));
+  private readonly sellers = computed(() => {
+    const names = new Map<string, string>();
+    const shops = this.shops.data()?.content ?? [];
+    for (const s of shops) names.set(s.userId, s.businessName);
+    for (const u of this.users.data()?.content ?? []) {
+      if (u.roles.includes("ROLE_ADMIN")) names.set(u.id, OWN);
+      else if (!names.has(u.id)) names.set(u.id, u.displayName || u.email);
+    }
+    return names;
+  });
+  protected sellerOf({ sellerId }: Product) {
+    if (!sellerId) return "";
+    if (auth.owns(sellerId)) return OWN;
+    return this.sellers().get(sellerId) ?? (this.users.isLoading() || this.shops.isLoading() ? "…" : "Unknown seller");
+  }
   protected readonly all = computed(() => this.result.data() ?? []);
   protected readonly categoryNames = computed(() => new Map(this.categories.data()?.map((c) => [c.id, c.name])));
   protected readonly soldOf = computed(() => new Map(this.sales.data()?.map((s) => [s.productId, s])));
@@ -470,7 +524,7 @@ export class AdminProductsPage {
   ];
   protected readonly filtered = computed(() => this.search() || this.filters.some((f) => f.value()));
 
-  protected readonly sorts = computed(() => [...(auth.isAdmin() ? ["Best selling"] : []), "Name", "Price", "Stock"]);
+  protected readonly sorts = computed(() => auth.isAdmin() ? ["Best selling", "Name", "Price", "Stock", "Seller"] : ["Name", "Price", "Stock"]);
   protected readonly sort = linkedSignal(() => this.sorts()[0]);
 
   protected readonly found = computed(() => {
@@ -479,7 +533,7 @@ export class AdminProductsPage {
     const rows = this.all().filter(
       (p) =>
         (tab === "All" || tabOf(p) === tab) &&
-        (!text || `${p.name} ${p.sku}`.toLowerCase().includes(text)) &&
+        (!text || `${p.name} ${p.sku} ${auth.isAdmin() ? this.sellerOf(p) : ""}`.toLowerCase().includes(text)) &&
         (!this.category() || p.categoryId === this.category()) &&
         (!this.brand() || p.attributes?.brand === this.brand()) &&
         (!this.stock() || stockOf(p) === this.stock()) &&
@@ -492,6 +546,7 @@ export class AdminProductsPage {
       Name: byName,
       Price: (a, b) => b.price - a.price,
       Stock: (a, b) => a.stockQuantity - b.stockQuantity,
+      Seller: (a, b) => this.sellerOf(a).localeCompare(this.sellerOf(b)) || byName(a, b),
     };
     return rows.sort(order[this.sort()]);
   });
@@ -526,6 +581,17 @@ export class AdminProductsPage {
     reload: [["admin", "my-products"]],
     then: () => this.picked.set(this.none),
   });
+
+  constructor() {
+    effect(() => {
+      this.page();
+      this.search();
+      this.sort();
+      this.tab();
+      const rows = this.rows();
+      if (rows) backToTop(rows.nativeElement);
+    });
+  }
 
   protected stockShare(p: Product) {
     return p.stockQuantity <= 0 ? 2 : Math.max(4, (100 * p.stockQuantity) / this.mostStock());
@@ -567,7 +633,8 @@ export class AdminProductsPage {
       p.stockQuantity,
       p.attributes?.brand ?? "",
       statusOf(p).text,
+      ...(auth.isAdmin() ? [this.sellerOf(p)] : []),
     ]);
-    downloadCsv("products.csv", [["sku", "name", "description", "category", "price", "stock", "brand", "status"], ...rows]);
+    downloadCsv("products.csv", [["sku", "name", "description", "category", "price", "stock", "brand", "status", ...(auth.isAdmin() ? ["seller"] : [])], ...rows]);
   }
 }

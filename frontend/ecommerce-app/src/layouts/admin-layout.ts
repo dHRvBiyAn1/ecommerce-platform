@@ -3,24 +3,14 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, signal } from "@angular/core";
 import { RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import {
-  LucideBoxes,
-  LucideChartNoAxesColumn,
+  LucideArrowLeft,
   LucideChevronsUpDown,
-  LucideClipboardCheck,
   LucideDynamicIcon,
   LucideEllipsis,
-  LucideLayoutGrid,
   LucideLogOut,
   LucideMenu,
   LucideMoon,
-  LucidePackage,
-  LucidePercent,
-  LucideStar,
-  LucideStore,
-  LucideTag,
-  LucideUndo2,
   LucideUserRound,
-  LucideUserRoundCheck,
 } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { listOrdersByStatus } from "@/api/orders";
@@ -29,6 +19,7 @@ import { listAllReviews } from "@/api/reviews";
 import { listSellerApplications } from "@/api/seller";
 import { Dialog } from "@/components/dialog";
 import { SkipToContent } from "@/components/skip-to-content";
+import { areaMenu } from "@/lib/menus";
 import { injectSignOut } from "@/lib/sign-out";
 import { isDark, toggleTheme } from "@/lib/theme";
 import { initials } from "@/lib/utils";
@@ -41,13 +32,13 @@ import { auth } from "@/stores/auth";
     CdkMenuItem,
     CdkMenuTrigger,
     Dialog,
+    LucideArrowLeft,
     LucideChevronsUpDown,
     LucideDynamicIcon,
     LucideEllipsis,
     LucideLogOut,
     LucideMenu,
     LucideMoon,
-    LucideStore,
     LucideUserRound,
     NgTemplateOutlet,
     RouterLink,
@@ -73,16 +64,20 @@ import { auth } from "@/stores/auth";
           <svg lucideChevronsUpDown class="size-3.5 text-muted-foreground"></svg>
         </button>
 
+        <a routerLink="/" class="mb-2 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary">
+          <svg lucideArrowLeft class="size-4"></svg> Back to shop
+        </a>
+
         <nav class="flex-1 overflow-y-auto" aria-label="Admin">
           @for (group of groups(); track $index) {
             @if (group.title) {
               <p class="mb-1 mt-5 px-3 text-[11px] uppercase tracking-wide text-muted-foreground">{{ group.title }}</p>
             }
-            @for (item of group.items; track item.to) {
+            @for (item of group.items; track item.path) {
               <a
-                [routerLink]="item.to"
+                [routerLink]="item.path"
                 routerLinkActive="!bg-primary !text-primary-foreground"
-                [routerLinkActiveOptions]="{ exact: item.to === '/admin' }"
+                [routerLinkActiveOptions]="{ exact: item.path === '/admin' }"
                 ariaCurrentWhenActive="page"
                 class="mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 hover:bg-secondary"
                 (click)="menuOpen.set(false)"
@@ -129,7 +124,6 @@ import { auth } from "@/stores/auth";
 
     <ng-template #storeMenu>
       <div cdkMenu class="menu w-52">
-        <a cdkMenuItem class="menu-item" routerLink="/"><svg lucideStore class="size-4"></svg> View shop</a>
         <button type="button" cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="toggleTheme()">
           <svg lucideMoon class="size-4"></svg> {{ isDark() ? "Light theme" : "Dark theme" }}
         </button>
@@ -150,7 +144,10 @@ import { auth } from "@/stores/auth";
         <ng-container [ngTemplateOutlet]="sidebar" />
       </aside>
 
-      <main id="main-content" tabindex="-1" class="min-h-screen min-w-0 bg-secondary p-4 dark:bg-background pb-24 focus:outline-none lg:p-6">
+      <a routerLink="/" class="flex h-11 items-center gap-2 border-b bg-background px-4 text-sm font-medium lg:hidden">
+        <svg lucideArrowLeft class="size-4"></svg> Back to shop
+      </a>
+      <main id="main-content" tabindex="-1" class="min-h-[calc(100dvh-2.75rem)] min-w-0 bg-secondary p-4 dark:bg-background pb-24 focus:outline-none lg:min-h-screen lg:p-6 md:[&:has(.fixed-table)>:last-child]:flex md:[&:has(.fixed-table)>:last-child]:flex-col md:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-9.75rem)] lg:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-3rem)] md:low:[&:has(.fixed-table)>:last-child]:h-auto lg:low:[&:has(.fixed-table)>:last-child]:h-auto">
         <router-outlet />
       </main>
     </div>
@@ -159,11 +156,11 @@ import { auth } from "@/stores/auth";
       aria-label="Admin, small screen"
       class="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t bg-background/95 pb-[env(safe-area-inset-bottom)] text-[11px] font-medium text-muted-foreground backdrop-blur lg:hidden"
     >
-      @for (item of groups()[0].items.slice(0, 4); track item.to) {
+      @for (item of groups()[0].items.slice(0, 4); track item.path) {
         <a
-          [routerLink]="item.to"
+          [routerLink]="item.path"
           routerLinkActive="text-foreground"
-          [routerLinkActiveOptions]="{ exact: item.to === '/admin' }"
+          [routerLinkActiveOptions]="{ exact: item.path === '/admin' }"
           ariaCurrentWhenActive="page"
           class="flex h-14 flex-col items-center justify-center gap-1"
         >
@@ -211,29 +208,15 @@ export class AdminLayout {
   protected readonly toReview = computed(() => this.products.data()?.totalElements);
 
   protected readonly groups = computed(() => {
-    const admin = auth.isAdmin();
-    const shop = [
-      { to: "/admin", label: "Dashboard", icon: LucideLayoutGrid, count: undefined as number | undefined },
-      { to: "/admin/orders", label: "Orders", icon: LucidePackage, count: this.orders.data()?.totalElements },
-      ...(admin ? [{ to: "/admin/returns", label: "Returns", icon: LucideUndo2, count: undefined }] : []),
-      { to: "/admin/products", label: "Products", icon: LucideTag, count: undefined },
-      ...(admin ? [{ to: "/admin/users", label: "Customers", icon: LucideUserRound, count: undefined }] : []),
-      { to: "/admin/inventory", label: "Inventory", icon: LucideBoxes, count: undefined },
-    ];
-    const grow = [
-      { to: "/admin/discounts", label: "Discounts", icon: LucidePercent, count: undefined },
-      { to: "/admin/analytics", label: "Analytics", icon: LucideChartNoAxesColumn, count: undefined },
-      { to: "/admin/reviews", label: "Reviews", icon: LucideStar, count: this.reported.data()?.total },
-    ];
-    const manage = [
-      {
-        to: "/admin/seller-applications",
-        label: "Seller applications",
-        icon: LucideUserRoundCheck,
-        count: this.sellers.data()?.totalElements,
-      },
-      { to: "/admin/product-approvals", label: "Product approvals", icon: LucideClipboardCheck, count: this.toReview() },
-    ];
-    return [{ title: "", items: shop }, ...(admin ? [{ title: "Grow", items: grow }, { title: "Manage", items: manage }] : [])];
+    const counts: Record<string, number | undefined> = {
+      "/admin/orders": this.orders.data()?.totalElements,
+      "/admin/reviews": this.reported.data()?.total,
+      "/admin/seller-applications": this.sellers.data()?.totalElements,
+      "/admin/product-approvals": this.toReview(),
+    };
+    return areaMenu().map(({ title, items }) => ({
+      title,
+      items: items.map((item) => ({ ...item, count: counts[item.path] })),
+    }));
   });
 }

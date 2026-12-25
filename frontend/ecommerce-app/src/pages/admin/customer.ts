@@ -28,8 +28,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CustomerMenu } from "@/components/customer-menu";
 import { Dialog } from "@/components/dialog";
 import { Field } from "@/components/field";
+import { LoginList } from "@/components/login-list";
 import { ProductArt } from "@/components/product-art";
-import { PageSpinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
 import { injectChange } from "@/lib/change";
 import { injectSubscribers, injectTotals, lookOf, placeOf, segmentsOf } from "@/lib/customers";
@@ -55,13 +55,13 @@ const ContactSchema = z.object({ displayName: z.string().min(2).max(80), phone: 
     Dialog,
     Field,
     FormField,
+    LoginList,
     LucideCopy,
     LucideDynamicIcon,
     LucideMail,
     LucidePencil,
     LucidePhone,
     LucideTrash2,
-    PageSpinner,
     ProductArt,
     RouterLink,
   ],
@@ -219,6 +219,12 @@ const ContactSchema = z.object({ displayName: z.string().min(2).max(80), phone: 
             }
           </section>
 
+          <section class="card p-5 text-sm" aria-label="Devices">
+            <h2 class="font-semibold">Devices</h2>
+            <p class="mb-3 text-xs text-muted-foreground">Where this person is signed in.</p>
+            <app-login-list [userId]="u.id" />
+          </section>
+
           <section class="card p-5 text-sm" aria-label="Marketing">
             <h2 class="font-semibold">Marketing</h2>
             <label class="mt-3 flex cursor-pointer items-center justify-between gap-3">
@@ -291,7 +297,7 @@ const ContactSchema = z.object({ displayName: z.string().min(2).max(80), phone: 
 
       <dialog appDialog class="dialog" aria-label="Edit contact" [(open)]="editing">
         <h2 class="pr-6 text-lg font-semibold">Edit contact</h2>
-        <p class="text-sm text-muted-foreground">The email address is the sign-in name and cannot be changed here.</p>
+        <p class="text-sm text-muted-foreground">The email address is the sign-in name and cannot be changed here. Leave the phone empty to free the number. A customer or seller is then asked for a new one.</p>
         <form class="grid gap-4" (submit)="form.submit($event, saveContact.mutate)">
           <app-field label="Name" [error]="form.error(form.fields.displayName)">
             <input class="input" [formField]="form.fields.displayName" />
@@ -308,7 +314,13 @@ const ContactSchema = z.object({ displayName: z.string().min(2).max(80), phone: 
     } @else if (user.isError()) {
       <p class="card p-10 text-center text-sm" role="alert">We could not find this customer.</p>
     } @else {
-      <app-page-spinner />
+      <div role="status" aria-label="Loading">
+        <div class="skeleton h-24 rounded-2xl"></div>
+        <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div class="skeleton h-80 rounded-2xl"></div>
+          <div class="skeleton h-80 rounded-2xl"></div>
+        </div>
+      </div>
     }
 
     <app-confirm-dialog

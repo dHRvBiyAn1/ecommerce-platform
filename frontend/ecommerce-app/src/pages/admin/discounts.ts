@@ -7,10 +7,9 @@ import { z } from "zod";
 import { type Coupon, type CouponRequest, deleteCoupon, listCoupons, saveCoupon } from "@/api/coupons";
 import { AdminHeader } from "@/components/admin-header";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { type Column, DataTable, TableRow } from "@/components/data-table";
+import { type Column, DataTable, TableRow, TableSkeleton } from "@/components/data-table";
 import { Dialog } from "@/components/dialog";
 import { Field } from "@/components/field";
-import { PageSpinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
 import { formatDate, formatDay, formatMoney, toDate } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
@@ -69,15 +68,15 @@ const LOOKS = { Active: "badge-success", Scheduled: "badge-info", Ended: "badge-
     LucidePlus,
     LucidePower,
     LucideTrash2,
-    PageSpinner,
     TableRow,
+    TableSkeleton,
   ],
   template: `
     <app-admin-header title="Discounts">
       <button type="button" class="btn btn-primary btn-sm" (click)="edit()"><svg lucidePlus></svg> Add discount</button>
     </app-admin-header>
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-table-skeleton />
     } @else if (result.isError()) {
       <div class="card p-10 text-center text-sm">
         <p>The discounts did not load.</p>

@@ -81,5 +81,13 @@ export default {
       },
     },
   },
-  plugins: [animate],
+  plugins: [
+    animate,
+    // Too low for an admin table under its number cards. Below 1280px these take two lines.
+    ({ addVariant }) =>
+      addVariant("low", [
+        "@media (min-width: 768px) and (max-height: 639px)",
+        "@media (min-width: 768px) and (max-width: 1279px) and (min-height: 640px) and (max-height: 767px)",
+      ]),
+  ],
 };
