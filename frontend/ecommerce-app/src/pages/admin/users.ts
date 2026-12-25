@@ -50,7 +50,7 @@ interface Customer {
       </div>
     } @else {
       @let n = numbers();
-      <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4 [@media(min-width:768px)_and_(max-height:639px)]:order-last [@media(min-width:768px)_and_(max-height:639px)]:mt-4">
+      <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4 low:order-last low:mt-4">
         <app-stat-card label="Total customers" [value]="result.data()!.totalElements" [hint]="count()['New'] + ' new in 30 days'" />
         <app-stat-card label="Returning rate" [value]="n.returning" hint="of buyers ordered again" />
         <app-stat-card label="Avg. lifetime value" [value]="n.lifetime" hint="spent per buyer" />

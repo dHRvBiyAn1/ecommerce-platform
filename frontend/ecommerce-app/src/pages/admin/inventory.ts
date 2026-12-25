@@ -24,7 +24,7 @@ const BADGES = { "Out of stock": "badge-destructive", Low: "badge-warning", Heal
     @if (result.isLoading()) {
       <app-table-skeleton [cards]="3" />
     } @else {
-      <div class="stagger grid grid-cols-3 gap-3 [@media(min-width:768px)_and_(max-height:639px)]:order-last [@media(min-width:768px)_and_(max-height:639px)]:mt-4">
+      <div class="stagger grid grid-cols-3 gap-3 low:order-last low:mt-4">
         <app-stat-card label="Units on hand" [value]="compact(units())" [hint]="compact(reserved()) + ' reserved'" />
         <app-stat-card label="Low stock" [value]="only('Low').length" hint="at or under the limit" />
         <app-stat-card label="Out of stock" [value]="only('Out of stock').length" hint="cannot be sold" />

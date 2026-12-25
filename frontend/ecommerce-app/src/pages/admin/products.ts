@@ -158,7 +158,7 @@ export function trend(daily: number[]) {
       </div>
     </ng-template>
 
-    <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4 [@media(min-width:768px)_and_(max-height:639px)]:order-last [@media(min-width:768px)_and_(max-height:639px)]:mt-4">
+    <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4 low:order-last low:mt-4">
       <div class="card flex items-center gap-3 p-4">
         <span class="hidden size-9 shrink-0 place-items-center rounded-lg bg-secondary sm:grid"><svg lucideTag class="size-4"></svg></span>
         <span class="min-w-0 text-xs text-muted-foreground">

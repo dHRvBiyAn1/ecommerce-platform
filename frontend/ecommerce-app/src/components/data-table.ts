@@ -22,10 +22,10 @@ const PAGE_SIZE = 20;
 
 /**
  * A card that ends at the bottom of the window from a tablet on, so that only its rows scroll. The admin layout gives
- * pages with such a card the height of the window. In a low window the card takes all of it, and what stood above goes below.
+ * pages with such a card the height of the window. In a low window (see tailwind.config.js) the card takes all of it, and what stood above goes below.
  */
 export const FIXED_TABLE =
-  "fixed-table card overflow-clip md:flex md:min-h-0 md:flex-col [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:639px)]:max-h-[calc(100dvh-12.25rem)] [@media(min-width:1024px)_and_(max-height:639px)]:max-h-[calc(100dvh-8.25rem)]";
+  "fixed-table card overflow-clip md:flex md:min-h-0 md:flex-col low:mt-0 low:max-h-[calc(100dvh-11.3125rem)] lg:low:max-h-[calc(100dvh-7.3125rem)]";
 export const FIXED_ROWS =
   "block overflow-x-auto scroll-pt-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-0 md:overflow-y-auto";
 export const FIXED_HEAD =

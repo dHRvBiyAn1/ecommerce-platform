@@ -149,7 +149,7 @@ import { auth } from "@/stores/auth";
         <ng-container [ngTemplateOutlet]="sidebar" />
       </aside>
 
-      <main id="main-content" tabindex="-1" class="min-h-screen min-w-0 bg-secondary p-4 dark:bg-background pb-24 focus:outline-none lg:p-6 md:[&:has(.fixed-table)>:last-child]:flex md:[&:has(.fixed-table)>:last-child]:flex-col [@media(min-width:768px)_and_(max-width:1023px)_and_(min-height:640px)]:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-7rem)] [@media(min-width:1024px)_and_(min-height:640px)]:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-3rem)]">
+      <main id="main-content" tabindex="-1" class="min-h-screen min-w-0 bg-secondary p-4 dark:bg-background pb-24 focus:outline-none lg:p-6 md:[&:has(.fixed-table)>:last-child]:flex md:[&:has(.fixed-table)>:last-child]:flex-col md:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-7rem)] lg:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-3rem)] md:low:[&:has(.fixed-table)>:last-child]:h-auto lg:low:[&:has(.fixed-table)>:last-child]:h-auto">
         <router-outlet />
       </main>
     </div>
