@@ -140,7 +140,7 @@ const ContactSchema = z.object({ displayName: z.string().min(2).max(80), phone: 
                   @for (o of only(tab()); track o.id) {
                     <tr class="border-b last:border-0 [&>td:first-child]:pl-5 [&>td]:px-3 [&>td]:py-3">
                       <td>
-                        <a [routerLink]="['/account/orders', o.id]" class="whitespace-nowrap font-medium hover:underline">{{ short(o.orderNumber) }}</a>
+                        <a [routerLink]="['/admin/orders', o.id]" class="whitespace-nowrap font-medium hover:underline">{{ short(o.orderNumber) }}</a>
                         <span class="block whitespace-nowrap text-xs text-muted-foreground">{{ formatDay(o.createdAt) }}</span>
                       </td>
                       <td class="max-w-56 truncate max-md:hidden">{{ itemsOf(o) }}</td>
@@ -383,7 +383,7 @@ export class AdminCustomerPage {
 
   protected readonly activity = computed(() => {
     const orders = (this.orders.data()?.content ?? []).flatMap((o) => {
-      const link = ["/account/orders", o.id];
+      const link = ["/admin/orders", o.id];
       const name = this.short(o.orderNumber);
       return [
         { icon: LucideShoppingCart, at: o.createdAt, text: `Placed order ${name} · ${formatMoney(o.totalAmount, o.currency)}`, link },

@@ -5,8 +5,9 @@ import { injectQuery } from "@tanstack/angular-query";
 import { listMyOrders } from "@/api/orders";
 import type { OrderStatus } from "@/api/types";
 import { CancelOrder } from "@/components/cancel-order";
+import { OrderListSkeleton } from "@/components/order-skeleton";
 import { ProductArt } from "@/components/product-art";
-import { PageSpinner } from "@/components/spinner";
+import { returnBadge } from "@/lib/returns";
 import { seo } from "@/lib/seo";
 import { formatDate, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
 
@@ -19,11 +20,11 @@ const GROUPS: { label: string; statuses?: OrderStatus[] }[] = [
 
 @Component({
   selector: "app-orders",
-  imports: [CancelOrder, LucideChevronRight, LucidePackage, PageSpinner, ProductArt, RouterLink],
+  imports: [CancelOrder, LucideChevronRight, LucidePackage, OrderListSkeleton, ProductArt, RouterLink],
   template: `
     <h1 class="text-3xl font-semibold">Orders</h1>
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-order-list-skeleton class="mt-5" height="h-44" />
     } @else if (result.isError()) {
       <p class="card mt-6 p-10 text-center text-muted-foreground" role="alert">We could not load your orders.</p>
     } @else {
@@ -42,7 +43,12 @@ const GROUPS: { label: string; statuses?: OrderStatus[] }[] = [
                 <a [routerLink]="['/account/orders', o.id]" class="font-medium hover:underline">{{ o.orderNumber }}</a>
                 <p class="text-sm text-muted-foreground">{{ formatDate(o.createdAt) }}</p>
               </div>
-              <span class="badge" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
+              <div class="flex flex-wrap gap-1.5">
+                <span class="badge" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
+                @if (returnBadge(o); as r) {
+                  <span class="badge" [class]="r.badge">{{ r.label }}</span>
+                }
+              </div>
             </div>
             <div class="mt-4 flex flex-wrap items-center gap-4 border-t pt-4">
               <div class="flex gap-2">
@@ -88,6 +94,7 @@ const GROUPS: { label: string; statuses?: OrderStatus[] }[] = [
 })
 export class OrdersPage {
   protected readonly formatDate = formatDate;
+  protected readonly returnBadge = returnBadge;
   protected readonly formatMoney = formatMoney;
   protected readonly statusBadge = statusBadge;
   protected readonly statusLabel = statusLabel;

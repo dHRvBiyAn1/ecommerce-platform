@@ -1,10 +1,10 @@
 import { Component, computed, input } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { injectQuery } from "@tanstack/angular-query";
-import { getOrder } from "@/api/orders";
-import { PageSpinner } from "@/components/spinner";
+import { getAnyOrder, getOrder } from "@/api/orders";
 import { seo } from "@/lib/seo";
 import { formatDay, formatMoney, statusLabel } from "@/lib/utils";
+import { auth } from "@/stores/auth";
 
 // shortcut: example details, replace them (and the test note below) before selling for real
 const SHOP = {
@@ -16,13 +16,13 @@ const SHOP = {
 /** Always black on white, so that it prints the same in both themes. */
 @Component({
   selector: "app-invoice",
-  imports: [PageSpinner, RouterLink],
+  imports: [RouterLink],
   template: `
     @if (order.data(); as o) {
       <main class="min-h-screen bg-white text-black">
         <div class="mx-auto max-w-3xl p-6 text-sm md:p-10 print:p-0">
           <div class="mb-8 flex justify-between gap-3 print:hidden">
-            <a [routerLink]="['/account/orders', o.id]" class="underline underline-offset-4">Back to the order</a>
+            <a [routerLink]="[isAdmin() ? '/admin/orders' : '/account/orders', o.id]" class="underline underline-offset-4">Back to the order</a>
             @if (o.invoiceNumber) {
               <button type="button" class="underline underline-offset-4" (click)="print()">Print or save as PDF</button>
             }
@@ -91,20 +91,28 @@ const SHOP = {
     } @else if (order.isError()) {
       <p class="p-10 text-center" role="alert">We could not find this order.</p>
     } @else {
-      <app-page-spinner />
+      <div class="min-h-screen bg-white">
+        <div class="mx-auto max-w-3xl space-y-8 p-6 md:p-10">
+          <p class="sr-only" role="status">Loading…</p>
+          <div class="skeleton h-24 !bg-neutral-100"></div>
+          <div class="skeleton h-28 !bg-neutral-100"></div>
+          <div class="skeleton h-64 !bg-neutral-100"></div>
+        </div>
+      </div>
     }
   `,
 })
 export class InvoicePage {
   readonly id = input.required<string>();
   protected readonly shop = SHOP;
+  protected readonly isAdmin = auth.isAdmin;
   protected readonly formatDay = formatDay;
   protected readonly formatMoney = formatMoney;
   protected readonly statusLabel = statusLabel;
 
   protected readonly order = injectQuery(() => ({
     queryKey: ["order", this.id()],
-    queryFn: () => getOrder(this.id()),
+    queryFn: () => (auth.isAdmin() ? getAnyOrder(this.id()) : getOrder(this.id())),
   }));
   protected readonly rows = computed(() => {
     const o = this.order.data();

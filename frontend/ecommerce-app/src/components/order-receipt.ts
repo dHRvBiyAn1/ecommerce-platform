@@ -14,21 +14,22 @@ import { formatMoney } from "@/lib/utils";
   template: `
     <ul class="divide-y px-5">
       @for (item of order().items; track item.productId) {
-        <li class="flex items-center gap-4 py-4">
-          <app-product-art [seed]="item.sku || item.productId" [imageUrl]="item.imageUrl" class="w-16 shrink-0" />
-          <div class="min-w-0 flex-1">
-            <a [routerLink]="['/products', item.productId]" class="block truncate font-medium hover:underline">{{
-              item.productName ?? item.sku
-            }}</a>
-            <p class="text-sm text-muted-foreground">
-              {{ item.quantity }} × {{ formatMoney(item.unitPrice, order().currency) }}
-            </p>
-            @if (order().status === "DELIVERED") {
-              <a [routerLink]="['/products', item.productId]" class="text-sm underline underline-offset-4">Write a review</a>
-              <app-item-return class="mt-1" [order]="order()" [item]="item" />
-            }
+        <li class="py-5">
+          <div class="flex items-center gap-4">
+            <app-product-art [seed]="item.sku || item.productId" [imageUrl]="item.imageUrl" class="w-16 shrink-0" />
+            <div class="min-w-0 flex-1">
+              <a [routerLink]="[admin() ? '/admin/products' : '/products', item.productId]" class="block truncate font-medium hover:underline">{{
+                item.productName ?? item.sku
+              }}</a>
+              <p class="text-sm text-muted-foreground">
+                {{ item.quantity }} × {{ formatMoney(item.unitPrice, order().currency) }}
+              </p>
+            </div>
+            <span class="text-sm font-medium tabular-nums">{{ formatMoney(item.totalPrice, order().currency) }}</span>
           </div>
-          <span class="text-sm font-medium tabular-nums">{{ formatMoney(item.totalPrice, order().currency) }}</span>
+          @if (order().status === "DELIVERED") {
+            <app-item-return [order]="order()" [item]="item" [admin]="admin()" />
+          }
         </li>
       }
     </ul>
@@ -37,6 +38,7 @@ import { formatMoney } from "@/lib/utils";
 })
 export class OrderReceipt {
   readonly order = input.required<Order>();
+  readonly admin = input(false);
   protected readonly formatMoney = formatMoney;
   protected readonly costs = computed(() => {
     const { subtotal, taxAmount, shippingCost, discountAmount, totalAmount } = this.order();

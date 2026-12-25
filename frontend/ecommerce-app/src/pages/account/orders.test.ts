@@ -59,49 +59,45 @@ it("asks before it cancels, promises the refund and shows the new state", async 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull());
 });
 
-it("lets the customer ask for a return within 7 days and an admin refund it", async () => {
+it("lets the customer ask for a return within 7 days and shows how it stands", async () => {
   const sentBack: unknown[] = [];
   const delivered = { ...order, userId: "user-1", status: "DELIVERED", deliveredAt: new Date().toISOString() };
   let current: object = delivered;
-  const withReturn = (more: object) => {
-    current = { ...delivered, items: [{ ...items[0], refundAmount: 118, ...more }] };
-    return HttpResponse.json({ data: current });
-  };
   server.use(
     http.get("*/api/v1/orders/order-1", () => HttpResponse.json({ data: current })),
     http.post("*/api/v1/orders/order-1/returns/product-1", async ({ request }) => {
       sentBack.push(await request.json());
-      return withReturn({ returnStatus: "REQUESTED", returnReason: "Too big" });
-    }),
-    http.put("*/api/v1/orders/admin/order-1/returns/product-1", async ({ request }) => {
-      sentBack.push(await request.json());
-      return withReturn({ returnStatus: "APPROVED" });
+      const asked = { ...items[0], refundAmount: 118, returnStatus: "REQUESTED", returnReason: "Too big" };
+      current = { ...delivered, items: [asked] };
+      return HttpResponse.json({ data: current });
     }),
   );
   auth.setAccessToken(CUSTOMER_TOKEN);
   await open("/orders/order-1", [{ path: "orders/:id", component: OrderDetailPage }]);
 
-  await userEvent.click(await screen.findByRole("button", { name: "Return this item" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Return item" }));
+  expect(screen.getByText(/You can return it until/)).toBeInTheDocument();
   expect(button("Ask for return")).toBeDisabled();
   await userEvent.type(screen.getByLabelText("Why do you return it?"), "Too big");
   await userEvent.click(button("Ask for return"));
-  expect(await screen.findByText(/then send ₹118 back/)).toBeInTheDocument();
+
+  expect(await screen.findByText("We check it first. Then we send ₹118 back to you.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Return item" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Accept return" })).toBeNull();
-
-  auth.setAccessToken(`x.${btoa(JSON.stringify({ sub: "admin-1", roles: ["ROLE_ADMIN"] }))}.x`);
-  await userEvent.click(await screen.findByRole("button", { name: "Accept return" }));
-  await userEvent.click(button("Yes, refund ₹118"));
-
-  expect(await screen.findByText(/Return accepted/)).toBeInTheDocument();
-  expect(sentBack).toEqual([{ reason: "Too big" }, { approved: true }]);
+  expect(sentBack).toEqual([{ reason: "Too big" }]);
 });
 
-it("offers no return when the 7 days are over", async () => {
-  const old = { ...order, userId: "user-1", status: "DELIVERED", deliveredAt: "2026-01-01T10:00:00" };
+it.each([
+  [{ returnStatus: "APPROVED", refundAmount: 118 }, /We are sending ₹118 back/],
+  [{ returnStatus: "REJECTED", returnAnswer: "It was worn" }, "It was worn"],
+  [{}, "The 7 return days ended on 8 Jan 2026."],
+])("explains why %j cannot be returned", async (item, text) => {
+  const old = { ...order, items: [{ ...items[0], ...item }], userId: "user-1", status: "DELIVERED", deliveredAt: "2026-01-01T10:00:00" };
   server.use(http.get("*/api/v1/orders/order-1", () => HttpResponse.json({ data: old })));
   auth.setAccessToken(CUSTOMER_TOKEN);
   await open("/orders/order-1", [{ path: "orders/:id", component: OrderDetailPage }]);
 
-  expect(await screen.findByText("Write a review")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Return this item" })).toBeNull();
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Write a review" })).toHaveAttribute("href", "/products/product-1");
+  expect(screen.queryByRole("button", { name: "Return item" })).toBeNull();
 });

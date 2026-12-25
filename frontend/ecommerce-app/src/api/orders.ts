@@ -1,5 +1,5 @@
 import client from "@/api/client";
-import type { ApiResponse, CustomerTotals, DailyRevenue, Order, OrderRequest, PageResponse, OrderStatus, ProductSales } from "@/api/types";
+import type { ApiResponse, CustomerTotals, DailyRevenue, Order, OrderRequest, PageResponse, OrderStatus, ProductSales, SellerOrder } from "@/api/types";
 
 export async function createOrder(
   req: OrderRequest,
@@ -21,6 +21,18 @@ export async function listMyOrders(page = 0, size = 20): Promise<PageResponse<Or
 /** Admin: orders of all customers or of one, latest first. */
 export async function listAllOrders(size: number, userId?: string): Promise<PageResponse<Order>> {
   const { data } = await client.get<ApiResponse<PageResponse<Order>>>("/v1/orders/admin", { params: { size, userId } });
+  return data.data;
+}
+
+/** Admin: orders with a return, those that wait for an answer first. */
+export async function listReturns(size: number): Promise<PageResponse<Order>> {
+  const { data } = await client.get<ApiResponse<PageResponse<Order>>>("/v1/orders/admin/returns", { params: { size } });
+  return data.data;
+}
+
+/** Seller: orders with their own items, latest first. */
+export async function listSellerOrders(size: number): Promise<PageResponse<SellerOrder>> {
+  const { data } = await client.get<ApiResponse<PageResponse<SellerOrder>>>("/v1/orders/seller", { params: { size } });
   return data.data;
 }
 
@@ -52,6 +64,18 @@ export async function getProductSales(days = 30): Promise<ProductSales[]> {
 
 export async function getOrder(id: string): Promise<Order> {
   const { data } = await client.get<ApiResponse<Order>>(`/v1/orders/${id}`);
+  return data.data;
+}
+
+/** Admin: the order of any customer. */
+export async function getAnyOrder(id: string): Promise<Order> {
+  const { data } = await client.get<ApiResponse<Order>>(`/v1/orders/admin/${id}`);
+  return data.data;
+}
+
+/** Admin: cancels the order of any customer. */
+export async function cancelAnyOrder(id: string): Promise<Order> {
+  const { data } = await client.post<ApiResponse<Order>>(`/v1/orders/admin/${id}/cancel`);
   return data.data;
 }
 
