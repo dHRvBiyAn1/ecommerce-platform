@@ -154,7 +154,7 @@
                             <output>${project.build.directory}/generated-sources/openapi</output>
                             <apiPackage>com.project.payment.generated.api</apiPackage>
                             <modelPackage>com.project.payment.generated.model</modelPackage>
-                            <openapiNormalizer>FILTER=operationId:initiatePayment|listMyPayments|getPaymentById|getPaymentByReference|getPaymentByOrderId|processPayment|refundPayment|verifyPayment</openapiNormalizer>
+                            <openapiNormalizer>FILTER=operationId:initiatePayment|listMyPayments|getPaymentById|getPaymentByReference|getPaymentByOrderId|getAnyPaymentById|getAnyPaymentByReference|getAnyPaymentByOrderId|processPayment|refundPayment|verifyPayment</openapiNormalizer>
                             <configOptions>
                                 <generateConstructorWithAllArgs>true</generateConstructorWithAllArgs>
                                 <interfaceOnly>true</interfaceOnly>

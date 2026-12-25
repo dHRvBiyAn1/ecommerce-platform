@@ -53,7 +53,8 @@ class InventoryOpenApiContractTest {
         .perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.paths['/api/v1/inventory']").exists())
-        .andExpect(jsonPath("$.paths['/api/v1/inventory/{id}']").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/inventory/admin/{id}']").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/inventory/seller/{id}']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/inventory/{productId}/reserve']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/inventory/{productId}/commit']").exists())
         .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
@@ -66,7 +67,7 @@ class InventoryOpenApiContractTest {
                 .value("#/components/schemas/ErrorResponse"))
         .andExpect(
             jsonPath(
-                    "$.paths['/api/v1/inventory/{id}'].get.responses.404.content['application/json'].schema.$ref")
+                    "$.paths['/api/v1/inventory/seller/{id}'].get.responses.404.content['application/json'].schema.$ref")
                 .value("#/components/schemas/ErrorResponse"))
         .andExpect(jsonPath("$.components.responses.ValidationError").exists())
         .andExpect(jsonPath("$.components.responses.NotFoundError").exists())
@@ -88,7 +89,7 @@ class InventoryOpenApiContractTest {
 
         @Override
         public com.project.inventory.generated.model.InventoryResponse getByProductId(
-            String productId) {
+            String productId, UUID sellerId) {
           throw new UnsupportedOperationException();
         }
 

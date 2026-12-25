@@ -6,7 +6,6 @@ import { listByApprovalStatus } from "@/api/products";
 import { AdminHeader } from "@/components/admin-header";
 import { ProductArt } from "@/components/product-art";
 import { RevenueChart, sum } from "@/components/revenue-chart";
-import { PageSpinner } from "@/components/spinner";
 import { StatCard, change } from "@/components/stat-card";
 import { formatMoney } from "@/lib/utils";
 
@@ -15,7 +14,7 @@ const MOST_DAYS = 365;
 
 @Component({
   selector: "app-admin-analytics",
-  imports: [AdminHeader, PageSpinner, ProductArt, RevenueChart, RouterLink, StatCard],
+  imports: [AdminHeader, ProductArt, RevenueChart, RouterLink, StatCard],
   template: `
     <app-admin-header title="Analytics" />
     <div class="mb-4 flex gap-1.5" role="group" aria-label="Period">
@@ -61,7 +60,25 @@ const MOST_DAYS = 365;
         <button type="button" class="btn btn-outline btn-sm mt-3" (click)="revenue.refetch()">Try again</button>
       </div>
     } @else {
-      <app-page-spinner />
+      <p class="sr-only" role="status">Loading…</p>
+      <div class="grid gap-3 sm:grid-cols-3">
+        @for (_ of [1, 2, 3]; track $index) {
+          <div class="card space-y-2 p-4">
+            <div class="skeleton h-3 w-1/3"></div>
+            <div class="skeleton h-7 w-1/2"></div>
+            <div class="skeleton h-3 w-2/3"></div>
+          </div>
+        }
+      </div>
+      <div class="card mt-4 p-5"><div class="skeleton h-64"></div></div>
+      <div class="card mt-4 space-y-4 p-5">
+        @for (_ of [1, 2, 3, 4]; track $index) {
+          <div class="flex items-center gap-3">
+            <div class="skeleton size-10 shrink-0"></div>
+            <div class="skeleton h-4 flex-1"></div>
+          </div>
+        }
+      </div>
     }
   `,
 })

@@ -111,10 +111,50 @@ class OrderControllerSecurityTest {
   }
 
   @Test
+  void eachRoleReachesOnlyItsOwnAddresses() throws Exception {
+    java.util.List<String> admin =
+        java.util.List.of(
+            "", "/order-1", "/returns", "/status/PENDING", "/sales", "/revenue", "/customers");
+    for (String path : admin) {
+      for (String role : java.util.List.of("ROLE_CUSTOMER", "ROLE_SELLER", "ROLE_SUPPORT")) {
+        mockMvc
+            .perform(get("/api/v1/orders/admin" + path).with(user(OWNER, role)))
+            .andExpect(status().isForbidden());
+      }
+      mockMvc
+          .perform(get("/api/v1/orders/admin" + path).with(user(OTHER, "ROLE_ADMIN")))
+          .andExpect(status().isOk());
+    }
+    for (String role : java.util.List.of("ROLE_CUSTOMER", "ROLE_ADMIN")) {
+      mockMvc
+          .perform(get("/api/v1/orders/seller").with(user(OWNER, role)))
+          .andExpect(status().isForbidden());
+    }
+  }
+
+  @Test
+  void anAdminIsAnOrdinaryCustomerAtTheCustomerAddresses() throws Exception {
+    when(orderService.getOrder("order-1"))
+        .thenReturn(response("order-1", OWNER, OrderStatus.CONFIRMED));
+
+    mockMvc
+        .perform(get("/api/v1/orders/order-1").with(user(OTHER, "ROLE_ADMIN")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post("/api/v1/orders/order-1/cancel").with(user(OTHER, "ROLE_ADMIN")))
+        .andExpect(status().isOk());
+    verify(orderService).cancelOrder("order-1", OTHER, false);
+    mockMvc
+        .perform(post("/api/v1/orders/admin/order-1/cancel").with(user(OWNER, "ROLE_SELLER")))
+        .andExpect(status().isForbidden());
+    verify(orderService, times(0)).cancelOrder(any(), any(), eq(true));
+  }
+
+  @Test
   void customerCannotTransitionOrderStatusEvenWithUpdatePermission() throws Exception {
     mockMvc
         .perform(
-            put("/api/v1/orders/order-1/status")
+            put("/api/v1/orders/admin/order-1/status")
                 .with(customer(OWNER, Permissions.ORDERS_UPDATE))
                 .contentType("application/json")
                 .content("{\"status\":\"SHIPPED\"}"))
@@ -124,6 +164,7 @@ class OrderControllerSecurityTest {
   @Test
   void customersAskForReturnsAndOnlyAdminsAnswerThem() throws Exception {
     String url = "/api/v1/orders/order-1/returns/product-1";
+    String adminUrl = "/api/v1/orders/admin/order-1/returns/product-1";
     when(orderService.requestReturn("order-1", "product-1", OWNER, "Too big"))
         .thenReturn(response("order-1", OWNER, OrderStatus.DELIVERED));
 
@@ -138,7 +179,7 @@ class OrderControllerSecurityTest {
     }
     mockMvc
         .perform(
-            put(url)
+            put(adminUrl)
                 .with(customer(OWNER, Permissions.ORDERS_REFUND))
                 .contentType("application/json")
                 .content("{\"approved\":true}"))
@@ -146,7 +187,7 @@ class OrderControllerSecurityTest {
     verify(orderService, times(0)).answerReturn(any(), any(), eq(true), any());
     mockMvc
         .perform(
-            put(url)
+            put(adminUrl)
                 .with(
                     jwt()
                         .jwt(token -> token.subject(OTHER.toString()).claim("token_type", "user"))
@@ -166,7 +207,7 @@ class OrderControllerSecurityTest {
 
     mockMvc
         .perform(
-            put("/api/v1/orders/order-1/status")
+            put("/api/v1/orders/admin/order-1/status")
                 .with(
                     jwt()
                         .jwt(token -> token.subject(OTHER.toString()).claim("token_type", "user"))
@@ -231,6 +272,17 @@ class OrderControllerSecurityTest {
             token ->
                 token.subject(userId.toString()).claim("token_type", "user").claim("email", email))
         .authorities(new SimpleGrantedAuthority(authority));
+  }
+
+  private static org.springframework.security.test.web.servlet.request
+          .SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor
+      user(UUID userId, String role) {
+    return jwt()
+        .jwt(token -> token.subject(userId.toString()).claim("token_type", "user"))
+        .authorities(
+            new SimpleGrantedAuthority(role),
+            new SimpleGrantedAuthority(Permissions.ORDERS_READ),
+            new SimpleGrantedAuthority(Permissions.ORDERS_CANCEL));
   }
 
   private static String validOrderRequest() {

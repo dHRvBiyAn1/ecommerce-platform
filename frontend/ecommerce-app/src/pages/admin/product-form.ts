@@ -99,7 +99,19 @@ const EMPTY: Values = {
     </app-admin-header>
 
     @if (existing.isLoading()) {
-      <app-spinner />
+      <p class="sr-only" role="status">Loading…</p>
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        @for (cards of [["h-96", "h-52"], ["h-20", "h-96"]]; track $index) {
+          <div class="grid gap-4">
+            @for (height of cards; track $index) {
+              <div class="card space-y-4 p-5" [class]="height">
+                <div class="skeleton h-4 w-1/4"></div>
+                <div class="skeleton h-[calc(100%-2rem)]"></div>
+              </div>
+            }
+          </div>
+        }
+      </div>
     } @else if (existing.error(); as error) {
       <p class="card p-10 text-center text-sm" role="alert">Could not open this product: {{ error.message }}</p>
     } @else {

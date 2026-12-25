@@ -183,8 +183,29 @@ class PaymentControllerSecurityTest {
         .andExpect(jsonPath("$.data.id").value("payment-1"));
 
     verify(paymentService, times(2)).processPayment("payment-1");
-    verify(accessValidator, never())
-        .validateAccess(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    verify(accessValidator, never()).validateAccess(any(), any());
+  }
+
+  @Test
+  void onlyAdministratorsReadPaymentsAtTheAdminAddresses() throws Exception {
+    PaymentResponse payment = paymentResponse(UUID.randomUUID(), PaymentStatus.COMPLETED);
+    when(paymentService.getPayment("payment-1")).thenReturn(payment);
+    when(paymentService.getPaymentByReference("PAY-1")).thenReturn(payment);
+    when(paymentService.getPaymentByOrderId("order-1")).thenReturn(payment);
+
+    for (String path : java.util.List.of("payment-1", "reference/PAY-1", "order/order-1")) {
+      for (String role : java.util.List.of("ROLE_CUSTOMER", "ROLE_SUPPORT", "ROLE_ADMIN")) {
+        mockMvc
+            .perform(
+                get("/api/v1/payments/admin/" + path)
+                    .with(
+                        jwt()
+                            .authorities(
+                                new SimpleGrantedAuthority(role),
+                                new SimpleGrantedAuthority(Permissions.PAYMENTS_READ))))
+            .andExpect(role.equals("ROLE_ADMIN") ? status().isOk() : status().isForbidden());
+      }
+    }
   }
 
   private PaymentResponse paymentResponse(UUID ownerId, PaymentStatus status) {

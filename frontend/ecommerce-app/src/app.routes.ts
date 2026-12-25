@@ -99,13 +99,14 @@ export const routes: Routes = [
             canMatch: [allowed("/account/orders")],
             loadComponent: () => import("@/pages/account/orders").then((m) => m.OrdersPage),
           },
-          // An admin comes here with the "Orders" link of a single order.
-          { path: "orders", pathMatch: "full", redirectTo: "/admin/orders" },
-          // Open for admins too: their order list leads here, and they answer returns here.
           {
             path: "orders/:id",
+            canMatch: [allowed("/account/orders")],
             loadComponent: () => import("@/pages/account/order-detail").then((m) => m.OrderDetailPage),
           },
+          // An admin has other pages for orders. Old links and bookmarks still lead there.
+          { path: "orders", pathMatch: "full", redirectTo: "/admin/orders" },
+          { path: "orders/:id", redirectTo: "/admin/orders/:id" },
           {
             path: "saved",
             canMatch: [allowed("/account/saved")],
@@ -166,8 +167,23 @@ export const routes: Routes = [
       },
       {
         path: "orders",
-        canMatch: [allowed("/admin/orders")],
+        canMatch: [auth.isAdmin],
         loadComponent: () => import("@/pages/admin/orders").then((m) => m.AdminOrdersPage),
+      },
+      // Sellers get their own page at the same address.
+      {
+        path: "orders",
+        loadComponent: () => import("@/pages/admin/seller-orders").then((m) => m.SellerOrdersPage),
+      },
+      {
+        path: "orders/:id",
+        canMatch: [auth.isAdmin],
+        loadComponent: () => import("@/pages/admin/order").then((m) => m.AdminOrderPage),
+      },
+      {
+        path: "returns",
+        canMatch: [allowed("/admin/returns")],
+        loadComponent: () => import("@/pages/admin/returns").then((m) => m.AdminReturnsPage),
       },
       {
         path: "users",
@@ -205,7 +221,7 @@ export const routes: Routes = [
         canMatch: [allowed("/admin/product-approvals")],
         loadComponent: () => import("@/pages/admin/product-approvals").then((m) => m.AdminProductApprovalsPage),
       },
-      ...forbidden([...ADMIN_PAGES.map((page) => page.replace("/admin/", "")), "users/:id"]),
+      ...forbidden([...ADMIN_PAGES.map((page) => page.replace("/admin/", "")), "orders/:id", "users/:id"]),
     ],
   },
   { path: "admin", canMatch: [() => !mayOpen("/admin")], children: [{ path: "**", component: UnauthorizedPage }] },

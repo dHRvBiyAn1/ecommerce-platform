@@ -147,7 +147,7 @@ import { auth } from "@/stores/auth";
       <a routerLink="/" class="flex h-11 items-center gap-2 border-b bg-background px-4 text-sm font-medium lg:hidden">
         <svg lucideArrowLeft class="size-4"></svg> Back to shop
       </a>
-      <main id="main-content" tabindex="-1" class="min-h-screen min-w-0 bg-secondary p-4 dark:bg-background pb-24 focus:outline-none lg:p-6">
+      <main id="main-content" tabindex="-1" class="min-h-[calc(100dvh-2.75rem)] min-w-0 bg-secondary p-4 dark:bg-background pb-24 focus:outline-none lg:min-h-screen lg:p-6 md:[&:has(.fixed-table)>:last-child]:flex md:[&:has(.fixed-table)>:last-child]:flex-col md:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-9.75rem)] lg:[&:has(.fixed-table)>:last-child]:h-[calc(100dvh-3rem)] md:low:[&:has(.fixed-table)>:last-child]:h-auto lg:low:[&:has(.fixed-table)>:last-child]:h-auto">
         <router-outlet />
       </main>
     </div>

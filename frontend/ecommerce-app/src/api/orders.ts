@@ -1,5 +1,5 @@
 import client from "@/api/client";
-import type { ApiResponse, CustomerTotals, DailyRevenue, Order, OrderRequest, PageResponse, OrderStatus, ProductSales } from "@/api/types";
+import type { ApiResponse, CustomerTotals, DailyRevenue, Order, OrderRequest, PageResponse, OrderStatus, ProductSales, SellerOrder } from "@/api/types";
 
 export async function createOrder(
   req: OrderRequest,
@@ -20,25 +20,37 @@ export async function listMyOrders(page = 0, size = 20): Promise<PageResponse<Or
 
 /** Admin: orders of all customers or of one, latest first. */
 export async function listAllOrders(size: number, userId?: string): Promise<PageResponse<Order>> {
-  const { data } = await client.get<ApiResponse<PageResponse<Order>>>("/v1/orders", { params: { size, userId } });
+  const { data } = await client.get<ApiResponse<PageResponse<Order>>>("/v1/orders/admin", { params: { size, userId } });
+  return data.data;
+}
+
+/** Admin: orders with a return, those that wait for an answer first. */
+export async function listReturns(size: number): Promise<PageResponse<Order>> {
+  const { data } = await client.get<ApiResponse<PageResponse<Order>>>("/v1/orders/admin/returns", { params: { size } });
+  return data.data;
+}
+
+/** Seller: orders with their own items, latest first. */
+export async function listSellerOrders(size: number): Promise<PageResponse<SellerOrder>> {
+  const { data } = await client.get<ApiResponse<PageResponse<SellerOrder>>>("/v1/orders/seller", { params: { size } });
   return data.data;
 }
 
 /** Admin: paid orders per day, oldest day first. */
 export async function getRevenue(days: number): Promise<DailyRevenue[]> {
-  const { data } = await client.get<ApiResponse<DailyRevenue[]>>("/v1/orders/revenue", { params: { days } });
+  const { data } = await client.get<ApiResponse<DailyRevenue[]>>("/v1/orders/admin/revenue", { params: { days } });
   return data.data;
 }
 
 /** Admin: what every customer ordered so far. */
 export async function getCustomerTotals(): Promise<CustomerTotals[]> {
-  const { data } = await client.get<ApiResponse<CustomerTotals[]>>("/v1/orders/customers");
+  const { data } = await client.get<ApiResponse<CustomerTotals[]>>("/v1/orders/admin/customers");
   return data.data;
 }
 
 /** Admin: orders in one status. */
 export async function listOrdersByStatus(status: OrderStatus, page = 0, size = 20): Promise<PageResponse<Order>> {
-  const { data } = await client.get<ApiResponse<PageResponse<Order>>>(`/v1/orders/status/${status}`, {
+  const { data } = await client.get<ApiResponse<PageResponse<Order>>>(`/v1/orders/admin/status/${status}`, {
     params: { page, size },
   });
   return data.data;
@@ -46,12 +58,24 @@ export async function listOrdersByStatus(status: OrderStatus, page = 0, size = 2
 
 /** Admin: units sold per product in the last days. */
 export async function getProductSales(days = 30): Promise<ProductSales[]> {
-  const { data } = await client.get<ApiResponse<ProductSales[]>>("/v1/orders/sales", { params: { days } });
+  const { data } = await client.get<ApiResponse<ProductSales[]>>("/v1/orders/admin/sales", { params: { days } });
   return data.data;
 }
 
 export async function getOrder(id: string): Promise<Order> {
   const { data } = await client.get<ApiResponse<Order>>(`/v1/orders/${id}`);
+  return data.data;
+}
+
+/** Admin: the order of any customer. */
+export async function getAnyOrder(id: string): Promise<Order> {
+  const { data } = await client.get<ApiResponse<Order>>(`/v1/orders/admin/${id}`);
+  return data.data;
+}
+
+/** Admin: cancels the order of any customer. */
+export async function cancelAnyOrder(id: string): Promise<Order> {
+  const { data } = await client.post<ApiResponse<Order>>(`/v1/orders/admin/${id}/cancel`);
   return data.data;
 }
 
@@ -61,7 +85,7 @@ export async function cancelOrder(id: string): Promise<Order> {
 }
 
 export async function updateOrderStatus(id: string, status: OrderStatus): Promise<Order> {
-  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/${id}/status`, {
+  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/admin/${id}/status`, {
     status,
   });
   return data.data;
@@ -78,6 +102,6 @@ export async function answerReturn(
   productId: string,
   answer: { approved: boolean; reason?: string },
 ): Promise<Order> {
-  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/${id}/returns/${productId}`, answer);
+  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/admin/${id}/returns/${productId}`, answer);
   return data.data;
 }

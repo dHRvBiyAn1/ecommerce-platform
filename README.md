@@ -373,6 +373,10 @@ establish a successful live smoke result.
   A customer can ask to return whole items for 7 days after delivery, and an admin
   accepts or refuses. Accepting refunds the item with its tax, less its part of the
   coupon, without the delivery cost. It does not change the stock.
+  Each role has its own addresses: `/api/v1/orders` holds the caller's own orders,
+  `/api/v1/orders/admin/**` is for admins and `/api/v1/orders/seller` shows a seller
+  their own items of paid orders only. Items ordered before sellers were stored do not
+  show there.
 - Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the

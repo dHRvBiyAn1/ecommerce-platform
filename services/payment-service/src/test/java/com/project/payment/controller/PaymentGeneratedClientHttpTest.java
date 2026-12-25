@@ -269,8 +269,8 @@ class PaymentGeneratedClientHttpTest {
                     Map.Entry::getKey,
                     java.util.stream.Collectors.groupingBy(
                         Map.Entry::getValue, java.util.stream.Collectors.counting())));
-    assertThat(registered).hasSize(8);
-    assertThat(registered.values().stream().mapToLong(Map::size).sum()).isEqualTo(9);
+    assertThat(registered).hasSize(11);
+    assertThat(registered.values().stream().mapToLong(Map::size).sum()).isEqualTo(12);
     registered
         .values()
         .forEach(methods -> methods.values().forEach(count -> assertThat(count).isEqualTo(1L)));
