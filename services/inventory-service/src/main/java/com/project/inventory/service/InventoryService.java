@@ -11,7 +11,7 @@ import org.springframework.data.domain.Pageable;
 public interface InventoryService {
   Page<InventoryResponse> getAllInventory(UUID sellerId, Pageable pageable);
 
-  InventoryResponse getByProductId(String productId);
+  InventoryResponse getByProductId(String productId, UUID sellerId);
 
   InventoryResponse getBySku(String sku);
 

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.project.common.exception.GlobalExceptionHandler;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,7 +144,7 @@ class InventoryGeneratedClientHttpTest {
             .lastRestockedAt(LocalDateTime.parse("2026-10-01T10:00:00"))
             .createdAt(LocalDateTime.parse("2026-10-01T09:00:00"))
             .updatedAt(LocalDateTime.parse("2026-10-01T10:00:00"));
-    when(inventoryService.getByProductId("product-7")).thenReturn(domainResponse);
+    when(inventoryService.getByProductId("product-7", null)).thenReturn(domainResponse);
     when(inventoryService.updateInventory(
             eq("record-42"),
             eq(
@@ -152,9 +154,9 @@ class InventoryGeneratedClientHttpTest {
             isNull()))
         .thenReturn(domainResponse);
 
-    var productLookup = adminApi.getInventoryByProduct("product-7");
+    var productLookup = adminApi.getInventoryByProductAsAdmin("product-7");
     var updated =
-        adminApi.updateInventory(
+        adminApi.updateInventoryAsAdmin(
             "record-42",
             new com.project.inventory.generated.testclient.model.InventoryRequest()
                 .productId("product-7")
@@ -168,7 +170,7 @@ class InventoryGeneratedClientHttpTest {
     assertThat(productLookup.getLastRestockedAt())
         .isEqualTo(LocalDateTime.parse("2026-10-01T10:00:00"));
     assertThat(updated.getQuantity()).isEqualTo(8);
-    verify(inventoryService).getByProductId("product-7");
+    verify(inventoryService).getByProductId("product-7", null);
     verify(inventoryService)
         .updateInventory(
             "record-42",
@@ -189,19 +191,31 @@ class InventoryGeneratedClientHttpTest {
             .productId("product-7")
             .sku("SKU-7");
 
-    sellerApi.listInventory(0, 20, null);
-    sellerApi.listLowStockInventory();
-    sellerApi.addStock("product-7", 3);
-    sellerApi.updateInventory("record-42", request);
+    sellerApi.listInventoryAsSeller(0, 20, null);
+    sellerApi.listLowStockInventoryAsSeller();
+    sellerApi.getInventoryByProductAsSeller("product-7");
+    sellerApi.addStockAsSeller("product-7", 3);
+    sellerApi.updateInventoryAsSeller("record-42", request);
 
     verify(inventoryService).getAllInventory(eq(SELLER_ID), any());
     verify(inventoryService).getLowStockItems(SELLER_ID);
+    verify(inventoryService).getByProductId("product-7", SELLER_ID);
     verify(inventoryService).addStock("product-7", 3, SELLER_ID);
     verify(inventoryService).updateInventory(eq("record-42"), any(), eq(SELLER_ID));
-    assertThat(
-            catchThrowableOfType(() -> sellerApi.createInventory(request), ApiException.class)
-                .getCode())
-        .isEqualTo(HttpStatus.FORBIDDEN.value());
+    List<ThrowingCallable> adminCalls =
+        List.of(
+            () -> sellerApi.createInventory(request),
+            () -> sellerApi.listInventoryAsAdmin(0, 20, null),
+            () -> sellerApi.listLowStockInventoryAsAdmin(),
+            () -> sellerApi.getInventoryByProductAsAdmin("product-7"),
+            () -> sellerApi.getInventoryBySku("SKU-7"),
+            () -> sellerApi.addStockAsAdmin("product-7", 3),
+            () -> sellerApi.updateInventoryAsAdmin("record-42", request));
+    for (ThrowingCallable call : adminCalls) {
+      assertThat(catchThrowableOfType(call, ApiException.class).getCode())
+          .isEqualTo(HttpStatus.FORBIDDEN.value());
+    }
+    verifyNoMoreInteractions(inventoryService);
   }
 
   @Test
@@ -284,7 +298,7 @@ class InventoryGeneratedClientHttpTest {
     ApiException invalid =
         catchThrowableOfType(
             () ->
-                adminApi.updateInventory(
+                adminApi.updateInventoryAsAdmin(
                     "record-42",
                     new com.project.inventory.generated.testclient.model.InventoryRequest()
                         .productId("product-7")
@@ -300,7 +314,7 @@ class InventoryGeneratedClientHttpTest {
   void anonymousInventoryRequestGetsTheExistingBodylessBearerChallenge() throws Exception {
     ApiException unauthorized =
         catchThrowableOfType(
-            () -> client(null).getInventoryByProduct("product-7"), ApiException.class);
+            () -> client(null).getInventoryByProductAsAdmin("product-7"), ApiException.class);
 
     assertThat(unauthorized.getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
     assertThat(unauthorized.getResponseBody()).isNullOrEmpty();
@@ -312,17 +326,23 @@ class InventoryGeneratedClientHttpTest {
   @Test
   void generatedInterfaceRegistersEachInventoryHttpOperationExactlyOnce() {
     Map<String, Set<RequestMethod>> expected =
-        Map.of(
-            "/api/v1/inventory", Set.of(RequestMethod.GET, RequestMethod.POST),
-            "/api/v1/inventory/{id}",
-                Set.of(RequestMethod.GET, RequestMethod.PUT, RequestMethod.DELETE),
-            "/api/v1/inventory/sku/{sku}", Set.of(RequestMethod.GET),
-            "/api/v1/inventory/low-stock", Set.of(RequestMethod.GET),
-            "/api/v1/inventory/{productId}/add-stock", Set.of(RequestMethod.POST),
-            "/api/v1/inventory/{productId}/reserve", Set.of(RequestMethod.POST),
-            "/api/v1/inventory/{productId}/commit", Set.of(RequestMethod.POST),
-            "/api/v1/inventory/{productId}/release", Set.of(RequestMethod.POST),
-            "/api/v1/inventory/{productId}/check", Set.of(RequestMethod.GET));
+        Map.ofEntries(
+            Map.entry("/api/v1/inventory", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/inventory/{id}", Set.of(RequestMethod.DELETE)),
+            Map.entry("/api/v1/inventory/admin/sku/{sku}", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/inventory/admin", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/inventory/admin/low-stock", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/inventory/admin/{id}", Set.of(RequestMethod.GET, RequestMethod.PUT)),
+            Map.entry("/api/v1/inventory/admin/{productId}/add-stock", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/inventory/seller", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/inventory/seller/low-stock", Set.of(RequestMethod.GET)),
+            Map.entry(
+                "/api/v1/inventory/seller/{id}", Set.of(RequestMethod.GET, RequestMethod.PUT)),
+            Map.entry("/api/v1/inventory/seller/{productId}/add-stock", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/inventory/{productId}/reserve", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/inventory/{productId}/commit", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/inventory/{productId}/release", Set.of(RequestMethod.POST)),
+            Map.entry("/api/v1/inventory/{productId}/check", Set.of(RequestMethod.GET)));
     var registered =
         handlerMapping.getHandlerMethods().entrySet().stream()
             .filter(

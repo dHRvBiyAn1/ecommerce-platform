@@ -4,14 +4,13 @@ import { injectQuery } from "@tanstack/angular-query";
 import { type AdminReview, clearReports, listAllReviews, removeReview } from "@/api/reviews";
 import { AdminHeader } from "@/components/admin-header";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { PageSpinner } from "@/components/spinner";
 import { Stars } from "@/components/stars";
 import { injectChange } from "@/lib/change";
 import { ago } from "@/lib/utils";
 
 @Component({
   selector: "app-admin-reviews",
-  imports: [AdminHeader, ConfirmDialog, PageSpinner, RouterLink, Stars],
+  imports: [AdminHeader, ConfirmDialog, RouterLink, Stars],
   template: `
     <app-admin-header title="Reviews" />
     <div class="mb-4 flex gap-1.5" role="group" aria-label="Which reviews">
@@ -19,7 +18,19 @@ import { ago } from "@/lib/utils";
       <button type="button" class="chip" [attr.aria-pressed]="!reported()" (click)="reported.set(false)">All</button>
     </div>
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <p class="sr-only" role="status">Loading…</p>
+      <div class="grid gap-3">
+        @for (_ of [1, 2, 3, 4]; track $index) {
+          <div class="card flex flex-wrap items-start gap-4 p-5">
+            <div class="flex-1 basis-80 space-y-3">
+              <div class="skeleton h-4 w-1/2"></div>
+              <div class="skeleton h-4 w-full"></div>
+              <div class="skeleton h-3 w-1/3"></div>
+            </div>
+            <div class="skeleton h-9 w-20 rounded-full"></div>
+          </div>
+        }
+      </div>
     } @else if (result.isError()) {
       <div class="card p-10 text-center text-sm">
         <p>The reviews did not load.</p>

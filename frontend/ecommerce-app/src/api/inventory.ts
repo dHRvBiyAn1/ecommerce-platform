@@ -1,5 +1,9 @@
 import client from "@/api/client";
 import type { InventoryItem, SpringPage } from "@/api/types";
+import { auth } from "@/stores/auth";
+
+/** Admins manage all stock, sellers that of their own products. */
+const path = () => `/v1/inventory/${auth.isAdmin() ? "admin" : "seller"}`;
 
 export interface InventoryRequest {
   productId: string;
@@ -10,19 +14,19 @@ export interface InventoryRequest {
 }
 
 export async function listInventory(page = 0, size = 20): Promise<SpringPage<InventoryItem>> {
-  const { data } = await client.get<SpringPage<InventoryItem>>("/v1/inventory", {
+  const { data } = await client.get<SpringPage<InventoryItem>>(path(), {
     params: { page, size },
   });
   return data;
 }
 
 export async function getInventory(productId: string): Promise<InventoryItem> {
-  const { data } = await client.get<InventoryItem>(`/v1/inventory/${productId}`);
+  const { data } = await client.get<InventoryItem>(`${path()}/${productId}`);
   return data;
 }
 
 export async function getLowStock(): Promise<InventoryItem[]> {
-  const { data } = await client.get<InventoryItem[]>("/v1/inventory/low-stock");
+  const { data } = await client.get<InventoryItem[]>(`${path()}/low-stock`);
   return data;
 }
 
@@ -32,13 +36,13 @@ export async function createInventory(req: InventoryRequest): Promise<InventoryI
 }
 
 export async function updateInventory(id: string, req: InventoryRequest): Promise<InventoryItem> {
-  const { data } = await client.put<InventoryItem>(`/v1/inventory/${id}`, req);
+  const { data } = await client.put<InventoryItem>(`${path()}/${id}`, req);
   return data;
 }
 
 export async function addStock(productId: string, quantity: number): Promise<InventoryItem> {
   const { data } = await client.post<InventoryItem>(
-    `/v1/inventory/${productId}/add-stock`,
+    `${path()}/${productId}/add-stock`,
     null,
     { params: { quantity } },
   );

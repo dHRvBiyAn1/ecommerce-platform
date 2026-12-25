@@ -9,20 +9,19 @@ import {
   rejectSellerApplication,
 } from "@/api/seller";
 import { AdminHeader } from "@/components/admin-header";
-import { type Column, DataTable, TableRow } from "@/components/data-table";
+import { type Column, DataTable, TableRow, TableSkeleton } from "@/components/data-table";
 import { Dialog } from "@/components/dialog";
 import { RejectDialog } from "@/components/reject-dialog";
-import { PageSpinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
 import { ago, formatDate, statusBadge, statusLabel } from "@/lib/utils";
 
 @Component({
   selector: "app-admin-seller-applications",
-  imports: [AdminHeader, DataTable, Dialog, PageSpinner, RejectDialog, RouterLink, TableRow],
+  imports: [AdminHeader, DataTable, Dialog, RejectDialog, RouterLink, TableRow, TableSkeleton],
   template: `
     <app-admin-header title="Seller applications" />
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-table-skeleton />
     } @else {
       <app-data-table
         [columns]="columns"

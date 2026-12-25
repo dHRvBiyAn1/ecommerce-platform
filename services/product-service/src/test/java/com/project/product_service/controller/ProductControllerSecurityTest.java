@@ -101,7 +101,7 @@ class ProductControllerSecurityTest {
             .SPRING_SECURITY_CONTEXT_KEY,
         new org.springframework.security.core.context.SecurityContextImpl(
             new com.project.common.security.JwtAuthenticationConverter().convert(token)));
-    String url = "/api/v1/products/seller/" + SELLER_ID;
+    String url = "/api/v1/products/seller";
 
     mockMvc
         .perform(get(url).cookie(new jakarta.servlet.http.Cookie("access_token", "owner-token")))
@@ -215,7 +215,7 @@ class ProductControllerSecurityTest {
   @Test
   void anonymousCallCannotReadAnotherSellersPrivateCatalog() throws Exception {
     mockMvc
-        .perform(get("/api/v1/products/seller/{sellerId}", SELLER_ID))
+        .perform(get("/api/v1/products/admin/sellers/{sellerId}", SELLER_ID))
         .andExpect(status().isUnauthorized());
   }
 

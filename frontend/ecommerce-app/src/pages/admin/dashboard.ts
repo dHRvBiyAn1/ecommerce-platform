@@ -61,7 +61,13 @@ const DAYS = 30;
                 <span class="w-20 text-right font-medium tabular-nums">{{ formatMoney(o.totalAmount, o.currency) }}</span>
               </li>
             } @empty {
-              <li class="py-6 text-center text-muted-foreground">{{ orders.isLoading() ? "Loading…" : "No orders yet." }}</li>
+              @if (orders.isLoading()) {
+                @for (_ of [1, 2, 3, 4, 5]; track $index) {
+                  <li class="py-3"><div class="skeleton h-9"></div></li>
+                }
+              } @else {
+                <li class="py-6 text-center text-muted-foreground">No orders yet.</li>
+              }
             }
           </ul>
         </section>
@@ -83,7 +89,13 @@ const DAYS = 30;
               <span class="w-20 text-right font-medium tabular-nums">{{ formatMoney(p.price) }}</span>
             </li>
           } @empty {
-            <li class="py-6 text-center text-muted-foreground">{{ products.isLoading() ? "Loading…" : "No products yet." }}</li>
+            @if (products.isLoading()) {
+              @for (_ of [1, 2, 3, 4, 5]; track $index) {
+                <li class="py-3"><div class="skeleton h-9"></div></li>
+              }
+            } @else {
+              <li class="py-6 text-center text-muted-foreground">No products yet.</li>
+            }
           }
         </ul>
       </section>
