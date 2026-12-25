@@ -1,5 +1,5 @@
 import { Location } from "@angular/common";
-import { Component, inject, signal } from "@angular/core";
+import { Component, computed, inject, signal } from "@angular/core";
 import { FormField } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { LucideArrowRight, LucideEye, LucideEyeOff } from "@lucide/angular";
@@ -10,6 +10,7 @@ import { getAuthProviders } from "@/api/discovery";
 import { Field } from "@/components/field";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
+import { googleAccount } from "@/lib/google-account";
 import { seo } from "@/lib/seo";
 import { errorMessage } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
@@ -91,8 +92,16 @@ const Schema = z.object({
           <div class="skeleton h-10 rounded-full"></div>
         </div>
       } @else {
+        @if (google(); as g) {
+          <div class="space-y-3 text-center">
+            <a class="btn btn-outline w-full" [href]="g.authorizationUrl">Continue as {{ googleAccount.hint() }}</a>
+            <a class="inline-block text-xs text-muted-foreground underline underline-offset-4" [href]="g.authorizationUrl + '?prompt=select_account'"
+              >Use another account</a
+            >
+          </div>
+        }
         <div class="grid grid-cols-[repeat(auto-fit,minmax(40%,1fr))] gap-3">
-          @for (p of providers.data()?.providers; track p.id) {
+          @for (p of others(); track p.id) {
             <a class="btn btn-outline" [href]="p.authorizationUrl">{{ p.label }}</a>
           }
         </div>
@@ -112,6 +121,12 @@ export class LoginPage {
     queryFn: getAuthProviders,
     staleTime: 10 * 60_000,
   }));
+  protected readonly googleAccount = googleAccount;
+  /** Only when this browser has used a Google account before. */
+  protected readonly google = computed(() =>
+    googleAccount.hint() ? this.providers.data()?.providers?.find((p) => p.id === "google") : undefined,
+  );
+  protected readonly others = computed(() => this.providers.data()?.providers?.filter((p) => p !== this.google()));
 
   constructor() {
     seo({ title: "Sign in" });

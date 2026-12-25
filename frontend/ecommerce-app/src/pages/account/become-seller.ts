@@ -7,7 +7,7 @@ import { z } from "zod";
 import { applyAsSeller, getMyApplication } from "@/api/seller";
 import { AddressFields, AddressSchema, EMPTY_ADDRESS, PhoneSchema } from "@/components/address-fields";
 import { Field } from "@/components/field";
-import { PageSpinner, Spinner } from "@/components/spinner";
+import { Spinner } from "@/components/spinner";
 import { injectChange } from "@/lib/change";
 import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
@@ -30,10 +30,14 @@ const Schema = z.object({
 /** Shows the user's seller application, and the form when there is none or it was rejected. */
 @Component({
   selector: "app-become-seller",
-  imports: [AddressFields, Field, FormField, PageSpinner, RouterLink, Spinner],
+  imports: [AddressFields, Field, FormField, RouterLink, Spinner],
   template: `
     @if (application.isLoading()) {
-      <app-page-spinner />
+      <div class="max-w-3xl space-y-4" role="status" aria-label="Loading">
+        <div class="skeleton h-9 w-64"></div>
+        <div class="skeleton h-4 w-2/3"></div>
+        <div class="skeleton !mt-8 h-96 rounded-2xl"></div>
+      </div>
     } @else {
       @let data = application.data();
       <div class="max-w-3xl">
