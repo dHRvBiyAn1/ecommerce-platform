@@ -7,6 +7,7 @@ interface JwtPayload {
   sub: string;
   roles?: string[];
   exp?: number;
+  phone_missing?: boolean;
 }
 
 function decode(token: string | null): JwtPayload | null {
@@ -30,6 +31,9 @@ export const auth = {
   setAccessToken: (accessToken: string | null) => patch({ accessToken }),
   setUser: (user: UserProfile | null) => patch({ user }),
   clear: () => patch({ accessToken: null, user: null }),
+
+  /** The server gives such an account no permissions until it has a mobile number. */
+  lacksPhone: () => auth.isAuthenticated() && Boolean(claims()?.phone_missing),
 
   hasRole(role: string): boolean {
     const want = role.startsWith("ROLE_") ? role : `ROLE_${role}`;
