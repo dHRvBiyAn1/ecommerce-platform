@@ -25,15 +25,24 @@ function move(next?: HTMLElement) {
   photo?.style.setProperty("view-transition-name", "photo");
 }
 
-/** During the fade the browser gives a press to the whole page. This ends the fade and hands the click on. */
+/** What was under the pointer when it was pressed during a fade. */
+let pressed: Element | null = null;
+
+/** Does what the browser does for a press: focus, and a click on what holds both the press and the release. */
+function handOn(event: MouseEvent) {
+  if (event.target !== document.documentElement) return;
+  pressed?.closest<HTMLElement>("a, button, input, select, textarea, summary, [tabindex]")?.focus();
+  let target = document.elementFromPoint(event.clientX, event.clientY);
+  while (target && !target.contains(pressed)) target = target.parentElement;
+  if (!target?.closest(":disabled")) target?.dispatchEvent(new MouseEvent("click", event));
+}
+
+/** During the fade the browser gives a press to the whole page. This ends the fade and hands the press on. */
 function passClicksOn(transition: ViewTransition) {
-  const onPress = () => {
+  const onPress = (event: PointerEvent) => {
     transition.skipTransition();
-    const onClick = (event: MouseEvent) => {
-      if (event.target !== document.documentElement) return;
-      document.elementFromPoint(event.clientX, event.clientY)?.dispatchEvent(new MouseEvent("click", event));
-    };
-    document.addEventListener("click", onClick, { once: true });
+    pressed = document.elementFromPoint(event.clientX, event.clientY);
+    document.addEventListener("click", handOn, { once: true });
   };
   document.addEventListener("pointerdown", onPress, { once: true });
   const done = () => document.removeEventListener("pointerdown", onPress);
@@ -45,14 +54,23 @@ export function onPageChange({ transition, from, to }: ViewTransitionInfo) {
   const router = inject(Router);
   const [before, after] = [pageOf(from), pageOf(to)];
   // A filter, a colour or a page number changes the same page, which stays where it is.
-  if (before.routeConfig === after.routeConfig && router.currentNavigation()?.extras.replaceUrl) {
+  // Back and Forward also replace the address, but they do change the page.
+  const navigation = router.currentNavigation();
+  if (
+    before.routeConfig === after.routeConfig &&
+    navigation?.extras.replaceUrl &&
+    navigation.trigger !== "popstate"
+  ) {
     return transition.skipTransition();
   }
   passClicksOn(transition);
 
-  const id = [after, before].find((page) => page.routeConfig?.path === "products/:id")?.params["id"];
+  const id = [after, before]
+    .filter((page) => page.routeConfig?.path === "products/:id")
+    .map((page): string => page.params["id"])
+    .find(photoOf);
   latest = transition;
-  move(id && photoOf(id));
+  move(id ? photoOf(id) : undefined);
   router.events
     .pipe(
       filter((e) => e instanceof Scroll),
@@ -65,7 +83,7 @@ export function onPageChange({ transition, from, to }: ViewTransitionInfo) {
         for (const animation of document.getAnimations()) {
           if ((animation.effect as KeyframeEffect).target?.matches(".stagger > *")) animation.finish();
         }
-        move(photo && photoOf(id));
+        move(photo && id ? photoOf(id) : undefined);
       }),
     );
   // A quick next page change has its own photo by then.

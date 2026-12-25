@@ -48,7 +48,7 @@ export const toast = {
     @for (t of toasts(); track t.id) {
       <div
         class="relative flex items-center gap-1.5 rounded-lg border p-4 text-[13px] shadow-lg duration-300 animate-in fade-in-0 slide-in-from-top-4"
-        animate.leave="pointer-events-none !duration-200 animate-out fade-out-0 slide-out-to-top-4 fill-mode-forwards"
+        animate.leave="pointer-events-none motion-safe:!duration-200 animate-out fade-out-0 slide-out-to-top-4 fill-mode-forwards"
         [class]="
           t.type === 'success'
             ? 'border-[hsl(145,92%,91%)] bg-[hsl(143,85%,96%)] text-[hsl(140,100%,27%)]'

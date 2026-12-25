@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const products = Array.from({ length: 8 }, (_, i) => ({
   id: `p-${i}`,
@@ -8,6 +8,8 @@ const products = Array.from({ length: 8 }, (_, i) => ({
   categoryId: "cat-home",
   price: 100,
   stockQuantity: 9,
+  ratingAverage: 4,
+  ratingCount: 3,
 }));
 
 test.beforeEach(async ({ page }) => {
@@ -64,6 +66,8 @@ for (const [device, use] of [
       await expect(page.getByRole("heading", { level: 1, name: "Lamp 4" })).toBeVisible();
       await expect.poll(() => moved(page)).toContain(PHOTO);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await expect(page.getByRole("region", { name: "You may also like" })).toBeAttached();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
 
       await page.goBack();
       await expect.poll(() => moved(page)).toContain(PHOTO);
@@ -72,17 +76,77 @@ for (const [device, use] of [
   });
 }
 
-test("a click while the pages fade is not lost", async ({ page }) => {
-  await page.goto("/help");
-  // Long enough for the test to press in the middle of the fade.
-  await page.addStyleTag({ content: "::view-transition-new(root) { animation-duration: 20s !important; }" });
-  const link = (name: string) => page.getByRole("navigation", { name: "Help and company" }).getByText(name);
-  await link("Shipping").click();
-  await expect.poll(() => moved(page)).toContain("::view-transition-new(root)");
+test("Back and Forward between two products move, another colour does not", async ({ page }) => {
+  const [oat, sage] = ["Beige", "Green"].map((colour, i) => ({ ...products[i], attributes: { colours: [colour] } }));
+  await page.route("**/api/v1/products/*/extras", (route) => route.fulfill({ json: { variants: [oat, sage] } }));
+  await page.goto("/products/p-0");
+  await page.getByRole("region", { name: "You may also like" }).getByRole("link", { name: "Lamp 3" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Lamp 3" })).toBeVisible();
+  await expect.poll(() => moved(page)).toContain(PHOTO);
 
-  const privacy = (await link("Privacy").boundingBox())!;
-  await page.mouse.click(privacy.x + 20, privacy.y + 10);
-  await expect(page).toHaveURL(/\/privacy$/);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Lamp 0" })).toBeVisible();
+  await expect.poll(() => moved(page)).toContain(PHOTO);
+  await page.goForward();
+  await expect(page.getByRole("heading", { level: 1, name: "Lamp 3" })).toBeVisible();
+  await expect.poll(() => moved(page)).toContain(PHOTO);
+
+  await page.goto("/products/p-0");
+  await page.getByRole("link", { name: "Green" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Lamp 1" })).toBeVisible();
+  expect((await moved(page)).filter((name) => name.startsWith("::view-transition"))).toEqual([]);
+});
+
+test.describe("a press while the pages fade", () => {
+  /** Opens a page and stops in the middle of the fade to the next one. */
+  async function fade(page: Page, from: string, link: Locator) {
+    await page.goto(from);
+    await page.addStyleTag({ content: "::view-transition-new(root) { animation-duration: 20s !important; }" });
+    await link.click();
+    await expect.poll(() => moved(page)).toContain("::view-transition-new(root)");
+  }
+  async function pointAt(page: Page, target: Locator) {
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  }
+
+  test("clicks a link", async ({ page }) => {
+    const link = (name: string) => page.getByRole("navigation", { name: "Help and company" }).getByText(name);
+    await fade(page, "/help", link("Shipping"));
+    await pointAt(page, link("Privacy"));
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/privacy$/);
+  });
+
+  test("focuses a text field", async ({ page }) => {
+    await fade(page, "/help", page.getByRole("link", { name: "Sign in" }));
+    const email = page.getByLabel("Email");
+    await pointAt(page, email);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.type("ada@example.com");
+    await expect(email).toHaveValue("ada@example.com");
+  });
+
+  test("does nothing when it is released on something else", async ({ page }) => {
+    await fade(page, "/help", page.getByRole("link", { name: "Shop all" }));
+    const add = (name: string) => page.getByRole("button", { name: `Add ${name} to cart` });
+    await pointAt(page, add("Lamp 0"));
+    await page.mouse.down();
+    await pointAt(page, add("Lamp 1"));
+    await page.mouse.up();
+
+    // Only what is added after it is in the cart.
+    await add("Lamp 2").click();
+    const inCart = () =>
+      page.evaluate(() => {
+        const { state } = JSON.parse(localStorage.getItem("ecom-cart-v2") ?? '{"state":{"lines":[]}}');
+        return state.lines.map((line: { productId: string }) => line.productId);
+      });
+    await expect.poll(inCart).toContain("p-2");
+    expect(await inCart()).toEqual(["p-2"]);
+  });
 });
 
 test("with less movement nothing moves, and what is further down is there already", async ({ page }) => {
@@ -96,4 +160,14 @@ test("with less movement nothing moves, and what is further down is there alread
   await shelf.getByRole("link", { name: "Lamp 7" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Lamp 7" })).toBeVisible();
   expect((await moved(page)).filter((name) => name.startsWith("::view-transition"))).toEqual([]);
+
+  // A message leaves at once: 200 ms would be the slide that others see.
+  await page.getByRole("button", { name: /^Add to cart/ }).click();
+  await expect(page.getByRole("button", { name: "Close toast" })).toBeVisible();
+  const left = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>("[aria-label='Close toast']")!.click();
+    await new Promise(requestAnimationFrame);
+    return document.getAnimations().map((a) => a.effect!.getTiming().duration);
+  });
+  expect(Math.max(0, ...left.map(Number))).toBeLessThan(1);
 });
