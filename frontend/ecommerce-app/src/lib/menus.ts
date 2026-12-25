@@ -40,9 +40,9 @@ interface RoleRules {
 
 /** What each role sees and may open. A new role needs an entry here and a line in `auth.role`. */
 const RULES: Record<Role, RoleRules> = {
-  // The guards send guests to the login page first, so this list only shapes their menus.
+  // Account pages stay in the menus of a guest: the guards ask for a sign-in and then open them.
   guest: {
-    closed: ["/account/orders", "/account/saved", "/admin"],
+    closed: ["/admin"],
     refused: "Please sign in to open this page.",
   },
   customer: {

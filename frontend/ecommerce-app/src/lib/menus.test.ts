@@ -3,8 +3,9 @@ import { Router } from "@angular/router";
 import { screen, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { routes } from "@/app.routes";
+import { toast } from "@/components/toaster";
 import { type Role, auth } from "@/stores/auth";
 import { open } from "@/test/open";
 import { server } from "@/test/server";
@@ -70,7 +71,7 @@ it.each<[Role, string[]]>([
 });
 
 it.each<[Role, string[]]>([
-  ["guest", ["/", "/products", "/cart", "/login"]],
+  ["guest", ["/", "/products", "/account/saved", "/cart", "/login"]],
   ["customer", ["/", "/products", "/account/saved", "/cart", "/account/orders"]],
   ["seller", ["/", "/products", "/account/saved", "/cart", "/account/orders"]],
   ["admin", ["/", "/products", "/account/profile"]],
@@ -81,11 +82,11 @@ it.each<[Role, string[]]>([
   expect(paths(screen.getByRole("navigation", { name: "Primary" }))).toEqual(links);
 });
 
-it.each<[Role, { cart: boolean; orders: boolean; sell: boolean; area?: string }]>([
-  ["guest", { cart: true, orders: false, sell: true }],
-  ["customer", { cart: true, orders: true, sell: true }],
-  ["seller", { cart: true, orders: true, sell: false, area: "My shop" }],
-  ["admin", { cart: false, orders: false, sell: false, area: "Back to admin" }],
+it.each<[Role, { cart: boolean; sell: boolean; area?: string }]>([
+  ["guest", { cart: true, sell: true }],
+  ["customer", { cart: true, sell: true }],
+  ["seller", { cart: true, sell: false, area: "My shop" }],
+  ["admin", { cart: false, sell: false, area: "Back to admin" }],
 ])("shows a %s the right buttons around the shop", async (role, sees) => {
   signIn(role);
   await open("/", routes);
@@ -94,9 +95,9 @@ it.each<[Role, { cart: boolean; orders: boolean; sell: boolean; area?: string }]
   const footer = within(screen.getByRole("contentinfo"));
 
   expect(header.queryByRole("link", { name: /^Cart/ }) !== null).toBe(sees.cart);
-  expect(header.queryByRole("link", { name: /^Saved products/ }) !== null).toBe(sees.orders);
-  expect(footer.queryByText("Saved products") !== null).toBe(sees.orders);
-  expect(screen.queryAllByText("Track order")).toHaveLength(sees.orders ? 2 : 0);
+  expect(header.queryByRole("link", { name: /^Saved products/ }) !== null).toBe(sees.cart);
+  expect(footer.queryByText("Saved products") !== null).toBe(sees.cart);
+  expect(screen.queryAllByText("Track order")).toHaveLength(sees.cart ? 2 : 0);
   expect(screen.queryByRole("link", { name: "Apply to sell" }) !== null).toBe(sees.sell);
   expect(footer.queryByText("Sell on Étoile") !== null).toBe(sees.sell);
   expect(header.queryByRole("link", { name: "My shop" }) !== null).toBe(sees.area === "My shop");
@@ -115,12 +116,38 @@ it.each<[Role, boolean, boolean]>([
   await screen.findByRole("link", { name: "Lamp 5" });
 
   expect(screen.queryAllByRole("button", { name: /to cart$/ })).toHaveLength(buys ? 6 : 0);
+  expect(screen.queryAllByRole("button", { name: /^Save / })).toHaveLength(buys ? 6 : 0);
   expect(screen.queryByText("Sell with us") !== null).toBe(sell);
 
   await TestBed.inject(Router).navigateByUrl("/products/p-0");
   expect(await screen.findByRole("heading", { level: 1, name: "Lamp 0" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Buy now" }) !== null).toBe(buys);
   expect(screen.queryAllByRole("button", { name: /^Add to cart/ })).toHaveLength(buys ? 2 : 0);
+});
+
+it("asks a guest to sign in when they press the heart on a product", async () => {
+  const message = vi.spyOn(toast, "error");
+  await open("/products", routes);
+  await userEvent.click(await screen.findByRole("button", { name: "Save Lamp 0" }));
+
+  expect(message).toHaveBeenCalledWith("Sign in to save products", expect.anything());
+  message.mock.lastCall![1]!.action!.onClick();
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+});
+
+it('brings a guest from "Track an order" over the login to their orders', async () => {
+  const accessToken = `x.${btoa(JSON.stringify({ sub: "user-1", roles: TOKEN_ROLES.customer }))}.x`;
+  server.use(
+    http.post("*/auth/token", () => HttpResponse.json({ data: { accessToken } })),
+    http.get("*/user/profile", () => HttpResponse.json({ data: { id: "user-1", email: "ada@example.com" } })),
+  );
+  await open("/help", routes);
+  await userEvent.click(screen.getByRole("link", { name: "Track an order" }));
+  await userEvent.type(await screen.findByLabelText("Email"), "ada@example.com");
+  await userEvent.type(screen.getByLabelText("Password"), "a-long-password");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+  await vi.waitFor(() => expect(url()).toBe("/account/orders"));
 });
 
 /** Where each role ends up. "refused" is the page that says why. */
