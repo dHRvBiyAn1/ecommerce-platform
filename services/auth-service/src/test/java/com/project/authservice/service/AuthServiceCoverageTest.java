@@ -67,7 +67,7 @@ class AuthServiceCoverageTest {
     customer.setName("ROLE_CUSTOMER");
     when(users.existsByEmail("new@example.com")).thenReturn(false);
     when(roles.findByName("ROLE_CUSTOMER")).thenReturn(Optional.of(customer));
-    when(users.save(any(User.class)))
+    when(users.saveAndFlush(any(User.class)))
         .thenAnswer(
             invocation -> {
               User user = invocation.getArgument(0);
@@ -76,7 +76,12 @@ class AuthServiceCoverageTest {
             });
     when(passwords.encode("StrongPassword123")).thenReturn("password-hash");
 
-    service.register(new RegistrationRequest("new@example.com", "StrongPassword123", "New User"));
+    service.register(
+        new RegistrationRequest("new@example.com", "StrongPassword123", "New User", "98765 43210"));
+
+    verify(users)
+        .saveAndFlush(
+            org.mockito.ArgumentMatchers.argThat(user -> "+919876543210".equals(user.getPhone())));
 
     verify(credentials)
         .save(
@@ -98,11 +103,12 @@ class AuthServiceCoverageTest {
     assertThatThrownBy(
             () ->
                 service.register(
-                    new RegistrationRequest("used@example.com", "StrongPassword123", "User")))
+                    new RegistrationRequest(
+                        "used@example.com", "StrongPassword123", "User", "9876543210")))
         .isInstanceOf(com.project.authservice.exception.UserAlreadyExistsException.class);
 
     verify(roles, never()).findByName(any());
-    verify(users, never()).save(any(User.class));
+    verify(users, never()).saveAndFlush(any(User.class));
   }
 
   @Test
@@ -212,10 +218,11 @@ class AuthServiceCoverageTest {
     when(passwords.matches("old", "old-hash")).thenReturn(true);
     when(passwords.encode("new-password")).thenReturn("new-hash");
 
-    service.changePasswordByUserId(user.getId(), "old", "new-password");
+    service.changePasswordByUserId(user.getId(), "old", "new-password", null);
 
     assertThat(credential.getPasswordHash()).isEqualTo("new-hash");
     verify(credentials).save(credential);
+    verify(refreshTokens).endLoginsExcept(user.getId(), null);
     verify(events)
         .publish(
             org.mockito.ArgumentMatchers.argThat(
@@ -257,6 +264,30 @@ class AuthServiceCoverageTest {
                 credential ->
                     credential.getUser() == created
                         && credential.getAuthProvider() == AuthProvider.GOOGLE));
+  }
+
+  @Test
+  void aBlockedUserGetsNoTokenFromRenewalOrGoogle() {
+    User blocked = user(false);
+    RefreshToken token = new RefreshToken();
+    token.setUser(blocked);
+    token.setExpiryDate(LocalDateTime.now().plusMinutes(5));
+    when(refreshTokens.findForUpdateByTokenHash(TokenHasher.sha256("raw")))
+        .thenReturn(Optional.of(token));
+    when(users.findByEmail(blocked.getEmail())).thenReturn(Optional.of(blocked));
+
+    assertThatThrownBy(() -> service.authenticate("refresh_token", null, null, "raw", null, null))
+        .isInstanceOf(TokenRefreshException.class)
+        .hasMessage("Account disabled");
+    assertThatThrownBy(
+            () -> service.processOAuth2User(blocked.getEmail(), "B", "id", AuthProvider.GOOGLE))
+        .isInstanceOf(AuthException.class)
+        .hasMessage("Account disabled");
+
+    verify(refreshTokens).endLoginsExcept(blocked.getId(), null);
+    verify(refreshTokens, never()).save(any());
+    verify(credentials, never()).save(any());
+    verify(jwt, never()).generateToken(any());
   }
 
   @Test

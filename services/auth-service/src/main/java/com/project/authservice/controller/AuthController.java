@@ -168,7 +168,11 @@ public class AuthController implements AuthenticationApi {
       com.project.authservice.generated.model.ChangePasswordRequest request) {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     java.util.UUID userId = authenticatedUserValidator.requireUserId(authentication);
-    authService.changePasswordByUserId(userId, request.getOldPassword(), request.getNewPassword());
+    authService.changePasswordByUserId(
+        userId,
+        request.getOldPassword(),
+        request.getNewPassword(),
+        CookieUtils.currentRefreshToken());
     return ResponseEntity.ok(apiMapper.toApiVoid(Responses.success(null)));
   }
 
