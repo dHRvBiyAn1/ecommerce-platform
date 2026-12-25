@@ -6,6 +6,8 @@
   html {
     scroll-behavior: smooth;
   }
+  /* A new page starts at its top. */
+  html:active-view-transition { scroll-behavior: auto; }
   :root {
     --background: 0 0% 100%;
     --foreground: 226 35% 7%;          /* #0C0F19 - ink */
@@ -165,7 +167,7 @@
   .textarea { @apply min-h-[100px]; }
   .label { @apply text-sm font-medium leading-none; }
   .separator { @apply h-px w-full shrink-0 bg-border; }
-  .skeleton { @apply animate-pulse rounded-md bg-muted; }
+  .skeleton { @apply animate-pulse rounded-md bg-foreground/10; }
 
   .select {
     @apply flex h-10 w-full items-center justify-between rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
@@ -185,8 +187,18 @@
   }
 
   .dialog, .sheet { @apply bg-background text-foreground shadow-2xl; }
-  .dialog::backdrop, .sheet::backdrop { @apply bg-black/60 backdrop-blur-sm animate-in fade-in-0; }
-  .dialog { @apply w-full max-w-lg border duration-200 animate-in fade-in-0 zoom-in-95 sm:rounded-2xl; }
+  .dialog::backdrop, .sheet::backdrop {
+    @apply bg-black/60 opacity-0 backdrop-blur-sm;
+    transition: opacity 0.2s, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  .dialog[open]::backdrop, .sheet[open]::backdrop { @apply opacity-100; }
+  .dialog {
+    @apply w-full max-w-lg scale-95 border opacity-0 sm:rounded-2xl;
+    transition: opacity 0.2s, transform 0.2s, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  .dialog[open] { @apply scale-100 opacity-100; }
+  /* On its way out it does not catch clicks. */
+  :is(.dialog, .sheet):not([open]), :is(.dialog, .sheet):not([open])::backdrop { @apply pointer-events-none; }
   .dialog > div { @apply grid gap-4 p-6; }
   .sheet {
     @apply m-0 h-full max-h-none w-[88%] max-w-sm -translate-x-full border-r;
@@ -218,6 +230,17 @@
   .stagger > :nth-child(7) { animation-delay: 240ms; }
   .stagger > :nth-child(n + 8) { animation-delay: 280ms; }
 
+  /* Appears while it scrolls into view. Without support, or with less movement, it is simply there. */
+  @supports (animation-timeline: view()) {
+    @media screen and (prefers-reduced-motion: no-preference) {
+      .reveal {
+        animation: rise linear backwards;
+        animation-timeline: view();
+        animation-range: entry 0px entry 140px;
+      }
+    }
+  }
+
   /* The colour of a ticked row sweeps in from the left. */
   .pick-row {
     background: linear-gradient(hsl(var(--accent) / 0.18) 0 0) no-repeat left / 0% 100%;
@@ -228,7 +251,25 @@
 
 @starting-style {
   .sheet[open] { transform: translateX(-100%); }
+  .dialog[open] { opacity: 0; transform: scale(0.95); }
+  .dialog[open]::backdrop, .sheet[open]::backdrop { opacity: 0; }
 }
+
+/* One page fades into the next. The bars around the page stay where they are. */
+::view-transition { background: hsl(var(--background)); pointer-events: none; }
+::view-transition-old(root) { animation: page-out 0.15s ease-out both; }
+::view-transition-new(root) { animation: page-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes page-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+
+app-storefront-layout .sticky:has(> header) { view-transition-name: top-bar; }
+app-admin-layout aside.sticky { view-transition-name: side-bar; }
+app-mobile-bottom-nav > nav, app-admin-layout nav.fixed { view-transition-name: bottom-bar; }
+
+/* A product's photo grows from the list into its page. lib/page-change.ts gives it the name. */
+::view-transition-group(photo) { animation-duration: 0.35s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-image-pair(photo) { overflow: clip; border-radius: 1rem; }
+::view-transition-old(photo), ::view-transition-new(photo) { height: 100%; object-fit: cover; }
 
 /* No page scroll behind an open dialog. */
 html:has(dialog[open]) { overflow: hidden; }
@@ -259,4 +300,5 @@ html:has(dialog[open]) { overflow: hidden; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

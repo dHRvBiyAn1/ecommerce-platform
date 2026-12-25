@@ -7,18 +7,17 @@ import { getPayment } from "@/api/payments";
 import { CancelOrder } from "@/components/cancel-order";
 import { OrderProgress } from "@/components/order-progress";
 import { OrderReceipt } from "@/components/order-receipt";
-import { PageSpinner } from "@/components/spinner";
 import { seo } from "@/lib/seo";
 import { statusBadge, statusLabel } from "@/lib/utils";
 import { cart } from "@/stores/cart";
 
 @Component({
   selector: "app-order-success",
-  imports: [CancelOrder, LucideCheck, LucideLoaderCircle, LucideX, OrderProgress, OrderReceipt, PageSpinner, RouterLink],
+  imports: [CancelOrder, LucideCheck, LucideLoaderCircle, LucideX, OrderProgress, OrderReceipt, RouterLink],
   template: `
     @if (order.data(); as o) {
       <div class="container max-w-3xl py-12 md:py-16">
-        <div class="text-center" role="status">
+        <div class="stagger text-center" role="status">
           @switch (state()) {
             @case ("paid") {
               <span class="mx-auto grid size-16 animate-pop place-items-center rounded-full bg-accent text-accent-foreground">
@@ -74,7 +73,19 @@ import { cart } from "@/stores/cart";
         <a routerLink="/account/orders" class="btn btn-primary mt-5">My orders</a>
       </div>
     } @else {
-      <app-page-spinner label="Loading your order…" />
+      <div class="container max-w-3xl py-12 md:py-16" aria-busy="true">
+        <span class="sr-only" role="status">Loading your order…</span>
+        <div class="skeleton mx-auto size-16 rounded-full"></div>
+        <div class="skeleton mx-auto mt-6 h-9 w-4/5 md:h-10"></div>
+        <div class="skeleton mx-auto mt-3 h-6 w-1/2"></div>
+        <div class="skeleton mx-auto mt-4 h-6 w-56"></div>
+        <div class="skeleton mt-10 h-72 rounded-2xl sm:h-[6.75rem]"></div>
+        <div class="skeleton mt-5 h-80 rounded-2xl"></div>
+        <div class="mt-8 flex justify-center gap-3">
+          <div class="skeleton h-10 w-36 rounded-full"></div>
+          <div class="skeleton h-10 w-32 rounded-full"></div>
+        </div>
+      </div>
     }
   `,
 })

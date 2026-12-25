@@ -5,7 +5,7 @@ import { injectQuery } from "@tanstack/angular-query";
 import { browseProducts, getProductFacets, listCategories } from "@/api/products";
 import type { Product } from "@/api/types";
 import { ProductArt } from "@/components/product-art";
-import { ProductCard } from "@/components/product-card";
+import { ProductCard, ProductCardSkeleton } from "@/components/product-card";
 import { mayOpen } from "@/lib/menus";
 import { seo } from "@/lib/seo";
 import { formatMoney } from "@/lib/utils";
@@ -13,9 +13,9 @@ import { FREE_SHIPPING } from "@/stores/cart";
 
 @Component({
   selector: "app-home",
-  imports: [LucideArrowRight, LucideChevronRight, LucideStore, ProductArt, ProductCard, RouterLink],
+  imports: [LucideArrowRight, LucideChevronRight, LucideStore, ProductArt, ProductCard, ProductCardSkeleton, RouterLink],
   template: `
-    <div class="container space-y-14 pt-4 md:space-y-20 md:pt-6">
+    <div class="container space-y-14 [&>*]:reveal pt-4 md:space-y-20 md:pt-6">
       <section class="grid gap-8 overflow-hidden rounded-3xl bg-secondary p-6 md:p-10 lg:grid-cols-[1.1fr_1fr] lg:p-14">
         <div class="stagger flex flex-col items-start justify-center">
           <h1 class="text-balance text-4xl font-semibold leading-[1.05] sm:text-5xl lg:text-6xl">
@@ -37,6 +37,8 @@ import { FREE_SHIPPING } from "@/stores/cart";
                 </div>
               }
             </dl>
+          } @else if (facets.isPending()) {
+            <div class="skeleton mt-10 h-12 w-72 max-w-full" aria-hidden="true"></div>
           }
         </div>
 
@@ -45,6 +47,7 @@ import { FREE_SHIPPING } from "@/stores/cart";
             <a
               [routerLink]="['/products', p.id]"
               class="group relative rounded-2xl"
+              [attr.data-photo]="p.id"
               [class]="$index % 2 ? 'lg:translate-y-6' : 'lg:-translate-y-2'"
             >
               <app-product-art
@@ -94,6 +97,15 @@ import { FREE_SHIPPING } from "@/stores/cart";
             }
           </div>
         </section>
+      } @else if (categories.isPending()) {
+        <div aria-hidden="true">
+          <div class="skeleton h-8 w-52"></div>
+          <div class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 md:gap-4">
+            @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
+              <div class="skeleton h-[5.125rem] rounded-2xl"></div>
+            }
+          </div>
+        </div>
       }
 
       @for (shelf of shelves(); track shelf.title) {
@@ -107,9 +119,13 @@ import { FREE_SHIPPING } from "@/stores/cart";
               >View all <svg lucideChevronRight class="size-4"></svg
             ></a>
           </div>
-          <div class="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-5">
+          <div class="stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-5">
             @for (p of shelf.products; track p.id) {
               <app-product-card [product]="p" [category]="names().get(p.categoryId)" />
+            } @empty {
+              @for (i of shelf.places; track i) {
+                <app-product-card-skeleton />
+              }
             }
           </div>
         </section>
@@ -145,8 +161,8 @@ export class HomePage {
   protected readonly mayOpen = mayOpen;
   protected readonly formatMoney = formatMoney;
 
-  private readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));
-  private readonly facets = injectQuery(() => ({ queryKey: ["facets", {}], queryFn: () => getProductFacets({}) }));
+  protected readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));
+  protected readonly facets = injectQuery(() => ({ queryKey: ["facets", {}], queryFn: () => getProductFacets({}) }));
   protected readonly newest = injectQuery(() => ({
     queryKey: ["products", "newest"],
     queryFn: () => browseProducts({ size: 8, sort: "createdAt,desc" }),
@@ -164,9 +180,19 @@ export class HomePage {
   });
   protected readonly shelves = computed(() =>
     [
-      { title: "On sale", query: { onSale: true }, products: this.onSale.data()?.content ?? [] },
-      { title: "New in the shop", query: { sort: "createdAt,desc" }, products: this.fresh() },
-    ].filter((shelf) => shelf.products.length),
+      {
+        title: "On sale",
+        query: { onSale: true },
+        products: this.onSale.data()?.content ?? [],
+        places: this.onSale.isPending() ? [1, 2, 3, 4] : [],
+      },
+      {
+        title: "New in the shop",
+        query: { sort: "createdAt,desc" },
+        products: this.fresh(),
+        places: this.newest.isPending() ? [1, 2, 3, 4, 5, 6, 7, 8] : [],
+      },
+    ].filter((shelf) => shelf.products.length || shelf.places.length),
   );
   protected readonly numbers = computed(() => {
     const facets = this.facets.data();

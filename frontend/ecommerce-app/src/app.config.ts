@@ -1,6 +1,7 @@
 import { type ApplicationConfig, provideBrowserGlobalErrorListeners } from "@angular/core";
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from "@angular/router";
+import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withViewTransitions } from "@angular/router";
 import { QueryClient, provideTanStackQuery } from "@tanstack/angular-query";
+import { onPageChange } from "@/lib/page-change";
 import { routes } from "./app.routes";
 
 export const appConfig: ApplicationConfig = {
@@ -10,6 +11,7 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withInMemoryScrolling({ scrollPositionRestoration: "enabled" }),
+      withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: onPageChange }),
     ),
     provideTanStackQuery(
       () =>

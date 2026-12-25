@@ -13,10 +13,10 @@ import {
   LucideTruck,
   LucideZoomIn,
 } from "@lucide/angular";
-import { injectQuery, keepPreviousData } from "@tanstack/angular-query";
+import { QueryClient, injectQuery, keepPreviousData } from "@tanstack/angular-query";
 import { browseProducts, getProduct, listCategories } from "@/api/products";
 import { getProductExtras } from "@/api/reviews";
-import type { Product } from "@/api/types";
+import type { Product, SpringPage } from "@/api/types";
 import { Dialog } from "@/components/dialog";
 import { ProductArt } from "@/components/product-art";
 import { ProductCard } from "@/components/product-card";
@@ -89,16 +89,17 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
                   class="w-16 rounded-xl p-0.5 ring-1 ring-transparent transition-shadow aria-pressed:ring-2 aria-pressed:ring-primary md:w-full"
                   [attr.aria-label]="'Picture ' + ($index + 1)"
                   [attr.aria-pressed]="shown() === $index"
-                  (click)="shown.set($index)"
+                  (click)="show($index)"
                 >
                   <app-product-art [seed]="picture.seed" [category]="p.categoryId" [imageUrl]="picture.url" />
                 </button>
               }
             </div>
-            <div class="group relative min-w-0 flex-1">
-              @for (picture of [pictures()[shown()]]; track picture) {
+            <div class="group relative min-w-0 flex-1" [attr.data-photo]="p.id">
+              @for (picture of [pictures()[shown()]]; track picture.url ?? picture.seed) {
                 <app-product-art
-                  class="animate-in fade-in-0 duration-300 !rounded-2xl"
+                  class="fade-in-0 duration-300 !rounded-2xl"
+                  [class.animate-in]="turned()"
                   role="img"
                   [attr.aria-label]="p.name"
                   [seed]="picture.seed"
@@ -178,6 +179,14 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
             </p>
 
             <div class="mt-6 space-y-5 border-t pt-6 empty:hidden">
+              @if (extras.isPending() && p.attributes?.family) {
+                @if (colourOf(p)) {
+                  <div class="skeleton h-[4.25rem] w-48" aria-hidden="true"></div>
+                }
+                @if (editionOf(p)) {
+                  <div class="skeleton h-[5.875rem]" aria-hidden="true"></div>
+                }
+              }
               @if (colours().length) {
                 <div role="group" aria-label="Colour">
                   <p class="flex justify-between text-sm">
@@ -338,10 +347,10 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
           </section>
         </div>
 
-        <app-product-reviews class="mt-16 scroll-mt-24" [product]="p" />
+        <app-product-reviews class="reveal mt-16 scroll-mt-24" [product]="p" />
 
         @if (related().length) {
-          <section class="mt-16" aria-labelledby="related">
+          <section class="reveal mt-16" aria-labelledby="related">
             <div class="flex items-end justify-between gap-4">
               <h2 id="related" class="text-2xl font-semibold">You may also like</h2>
               <a
@@ -352,7 +361,7 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
               ></a>
             </div>
             <div
-              class="-mx-6 mt-6 flex snap-x scroll-px-6 gap-4 overflow-x-auto px-6 pb-2 md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0"
+              class="relative -mx-6 mt-6 flex snap-x scroll-px-6 gap-4 overflow-x-auto px-6 pb-2 md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0"
             >
               @for (r of related(); track r.id) {
                 <app-product-card class="w-[70%] shrink-0 snap-start sm:w-[40%] md:w-auto" [product]="r" [category]="category()" />
@@ -407,16 +416,26 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
         <a routerLink="/products" class="btn btn-primary mt-6">See all products</a>
       </div>
     } @else {
-      <div class="container py-5" aria-busy="true">
+      <div class="container pb-32 pt-5 md:pb-12" aria-busy="true">
         <div class="skeleton h-4 w-48"></div>
-        <div class="mt-4 grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:gap-10">
-          <div class="skeleton aspect-square rounded-2xl"></div>
-          <div class="space-y-4">
-            <div class="skeleton h-4 w-24"></div>
-            <div class="skeleton h-10 w-3/4"></div>
-            <div class="skeleton h-20 w-full"></div>
+        <div class="mt-4 grid items-start gap-6 lg:grid-cols-[1.2fr_1fr] lg:gap-10">
+          <div class="flex min-w-0 flex-col-reverse gap-3 md:flex-row">
+            <div class="flex gap-2.5 md:w-[4.5rem] md:shrink-0 md:flex-col">
+              @for (i of [1, 2, 3, 4]; track i) {
+                <div class="skeleton aspect-square w-16 rounded-xl md:w-full"></div>
+              }
+            </div>
+            <div class="skeleton aspect-square min-w-0 rounded-2xl md:flex-1"></div>
+          </div>
+          <div>
             <div class="skeleton h-10 w-32"></div>
-            <div class="skeleton h-12 w-full rounded-full"></div>
+            <div class="skeleton mt-2 h-9 w-3/4 md:h-10"></div>
+            <div class="skeleton mt-3 h-5 w-1/2"></div>
+            <div class="skeleton mt-4 h-20"></div>
+            <div class="skeleton mt-5 h-9 w-32"></div>
+            <div class="skeleton mt-12 h-12 rounded-full"></div>
+            <div class="skeleton mt-2.5 h-12 rounded-full"></div>
+            <div class="skeleton mt-6 h-36 rounded-2xl"></div>
           </div>
         </div>
       </div>
@@ -425,6 +444,7 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
 })
 export class ProductDetailPage {
   private readonly router = inject(Router);
+  private readonly client = inject(QueryClient);
   protected readonly shopping = injectShopping();
 
   readonly id = input.required<string>();
@@ -439,11 +459,12 @@ export class ProductDetailPage {
   protected readonly colourOf = colourOf;
   protected readonly editionOf = editionOf;
 
-  // The page stays up while another colour or edition loads.
+  // A list that was shown before knows the product already, so its page is there at once.
+  // Without one, the page stays up while another colour or edition loads.
   protected readonly product = injectQuery(() => ({
     queryKey: ["product", this.id()],
     queryFn: () => getProduct(this.id()),
-    placeholderData: keepPreviousData,
+    placeholderData: (before?: Product) => this.listed(this.id()) ?? before,
   }));
   protected readonly extras = injectQuery(() => ({
     queryKey: ["product-extras", this.id()],
@@ -463,6 +484,11 @@ export class ProductDetailPage {
 
   protected readonly qty = linkedSignal({ source: this.id, computation: () => 1 });
   protected readonly shown = linkedSignal({ source: this.id, computation: () => 0 });
+  /** Another picture fades in. The first one does not: it grows out of the list. */
+  protected readonly turned = linkedSignal<string, boolean>({
+    source: this.id,
+    computation: (_, before) => before !== undefined,
+  });
   protected readonly zoomed = signal(false);
   protected readonly adding = signal(false);
 
@@ -523,9 +549,21 @@ export class ProductDetailPage {
     return [...variants.filter((v) => trait(v) === mine), ...variants.filter((v) => trait(v) !== mine)];
   }
 
+  private listed(id: string): Product | undefined {
+    return [["products"], ["related"]]
+      .flatMap((queryKey) => this.client.getQueriesData<SpringPage<Product>>({ queryKey }))
+      .flatMap(([, page]) => page?.content ?? [])
+      .find((p) => p.id === id);
+  }
+
+  protected show(picture: number) {
+    this.turned.set(true);
+    this.shown.set(picture);
+  }
+
   protected turn(by: number) {
     const { length } = this.pictures();
-    this.shown.update((i) => (i + by + length) % length);
+    this.show((this.shown() + by + length) % length);
   }
 
   protected toReviews() {
