@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -216,7 +217,7 @@ class ProductGeneratedClientHttpTest {
                       java.net.URI.create(
                           "http://localhost:"
                               + serverContext.getWebServer().getPort()
-                              + "/api/v1/products/desk-1"))
+                              + "/api/v1/products/seller/desk-1"))
                   .header(HttpHeaders.AUTHORIZATION, "Bearer " + SELLER_TOKEN)
                   .header(HttpHeaders.CONTENT_TYPE, "application/json")
                   .PUT(java.net.http.HttpRequest.BodyPublishers.ofString(payload))
@@ -246,7 +247,7 @@ class ProductGeneratedClientHttpTest {
             any(com.project.product_service.generated.model.ProductRequest.class), eq(false)))
         .thenReturn(product("multiline", new BigDecimal("10.00")));
 
-    productsApi.createProduct(multiline);
+    productsApi.createProductAsSeller(multiline);
 
     var captured =
         org.mockito.ArgumentCaptor.forClass(
@@ -262,7 +263,8 @@ class ProductGeneratedClientHttpTest {
             .price(new BigDecimal("10.00"))
             .stockQuantity(1);
     ApiException invalid =
-        catchThrowableOfType(() -> productsApi.createProduct(whitespaceOnly), ApiException.class);
+        catchThrowableOfType(
+            () -> productsApi.createProductAsSeller(whitespaceOnly), ApiException.class);
     assertThat(invalid.getCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
     assertThat(invalid.getResponseBody()).contains("must not be blank");
 
@@ -274,7 +276,8 @@ class ProductGeneratedClientHttpTest {
             .price(new BigDecimal("10.00"))
             .stockQuantity(1);
     ApiException invalidControl =
-        catchThrowableOfType(() -> productsApi.createProduct(controlOnly), ApiException.class);
+        catchThrowableOfType(
+            () -> productsApi.createProductAsSeller(controlOnly), ApiException.class);
     assertThat(invalidControl.getCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
     assertThat(invalidControl.getResponseBody()).contains("must not be blank");
   }
@@ -371,31 +374,68 @@ class ProductGeneratedClientHttpTest {
     assertThat(anonymous.getResponseHeaders().firstValue(HttpHeaders.WWW_AUTHENTICATE).orElse(null))
         .contains("Bearer");
 
-    when(productService.getProductsBySeller(eq(OTHER_SELLER_ID), any()))
-        .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
-    ApiException foreignSeller =
-        catchThrowableOfType(
+    var request =
+        new com.project.product_service.generated.testclient.model.ProductRequest()
+            .sku("SKU-1")
+            .name("Desk")
+            .categoryId("furniture")
+            .price(BigDecimal.TEN)
+            .stockQuantity(1);
+    var stock =
+        new com.project.product_service.generated.testclient.model.StockUpdateRequest()
+            .stockQuantity(1);
+    var pending =
+        com.project.product_service.generated.testclient.model.ProductApprovalStatus.PENDING;
+    List<ThrowingCallable> adminCalls =
+        List.of(
             () -> productsApi.getProductsBySeller(OTHER_SELLER_ID, 0, 20, null),
-            ApiException.class);
-    assertThat(foreignSeller.getCode()).isEqualTo(HttpStatus.FORBIDDEN.value());
+            () -> productsApi.listByApprovalStatus(pending, 0, 20, null),
+            () -> productsApi.createProductAsAdmin(request),
+            () -> productsApi.updateProductAsAdmin("desk-1", request),
+            () -> productsApi.deleteProductAsAdmin("desk-1"),
+            () -> productsApi.toggleProductActiveAsAdmin("desk-1", true),
+            () -> productsApi.updateStockAsAdmin("desk-1", stock));
+    for (ThrowingCallable call : adminCalls) {
+      assertThat(catchThrowableOfType(call, ApiException.class).getCode())
+          .isEqualTo(HttpStatus.FORBIDDEN.value());
+    }
+    org.mockito.Mockito.verifyNoInteractions(productService);
+
+    when(productService.getProductsBySeller(eq(SELLER_ID), any()))
+        .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+    productsApi.getMyProducts(0, 20, null);
+    productsApi.updateProductAsSeller("desk-1", request);
+    productsApi.deleteProductAsSeller("desk-1");
+    productsApi.toggleProductActiveAsSeller("desk-1", true);
+    productsApi.updateStockAsSeller("desk-1", stock);
+    verify(productService).getProductsBySeller(eq(SELLER_ID), any());
+    verify(productService).updateProduct(eq("desk-1"), any(), eq(false));
+    verify(productService).deleteProduct("desk-1", SELLER_ID, false);
+    verify(productService).setProductActiveStatus("desk-1", true, SELLER_ID, false);
+    verify(productService).updateStock("desk-1", 1, SELLER_ID, false);
   }
 
   @Test
   void generatedInterfacesRegisterEveryOwnedRouteOnlyOnce() {
     Map<String, Set<RequestMethod>> expected =
         Map.ofEntries(
-            Map.entry("/api/v1/products", Set.of(RequestMethod.GET, RequestMethod.POST)),
+            Map.entry("/api/v1/products", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/search", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/category/{categoryId}", Set.of(RequestMethod.GET)),
-            Map.entry(
-                "/api/v1/products/{id}",
-                Set.of(RequestMethod.GET, RequestMethod.PUT, RequestMethod.DELETE)),
-            Map.entry("/api/v1/products/seller/{sellerId}", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/{id}", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/admin/sellers/{sellerId}", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/filter", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/filter/attribute", Set.of(RequestMethod.GET)),
-            Map.entry("/api/v1/products/seller", Set.of(RequestMethod.GET)),
-            Map.entry("/api/v1/products/{id}/stock", Set.of(RequestMethod.PATCH)),
-            Map.entry("/api/v1/products/{id}/active", Set.of(RequestMethod.PUT)),
+            Map.entry("/api/v1/products/seller", Set.of(RequestMethod.GET, RequestMethod.POST)),
+            Map.entry("/api/v1/products/admin", Set.of(RequestMethod.POST)),
+            Map.entry(
+                "/api/v1/products/admin/{id}", Set.of(RequestMethod.PUT, RequestMethod.DELETE)),
+            Map.entry("/api/v1/products/admin/{id}/stock", Set.of(RequestMethod.PATCH)),
+            Map.entry("/api/v1/products/admin/{id}/active", Set.of(RequestMethod.PUT)),
+            Map.entry(
+                "/api/v1/products/seller/{id}", Set.of(RequestMethod.PUT, RequestMethod.DELETE)),
+            Map.entry("/api/v1/products/seller/{id}/stock", Set.of(RequestMethod.PATCH)),
+            Map.entry("/api/v1/products/seller/{id}/active", Set.of(RequestMethod.PUT)),
             Map.entry("/api/v1/products/{id}/approve", Set.of(RequestMethod.PUT)),
             Map.entry("/api/v1/products/{id}/reject", Set.of(RequestMethod.PUT)),
             Map.entry("/api/v1/products/admin/by-status", Set.of(RequestMethod.GET)),

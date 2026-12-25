@@ -2233,62 +2233,6 @@ paths:
     - url: http://localhost:8080
       description: API gateway endpoint
   /api/v1/inventory:
-    get:
-      operationId: inventory_listInventory
-      x-spring-paginated: true
-      summary: List inventory
-      tags:
-      - 'inventory: Inventory'
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          $ref: '#/components/responses/inventory_ForbiddenError'
-        '200':
-          description: Inventory page returned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/inventory_PageInventoryResponse'
-      description: 'Requires a validated JWT. Authorization: inventory:read permission, ADMIN role, or SELLER role. Only admins see the stock of other sellers.'
-      parameters:
-      - name: page
-        in: query
-        required: false
-        description: Zero-based page index.
-        schema:
-          type: integer
-          format: int32
-          minimum: 0
-          default: 0
-      - name: size
-        in: query
-        required: false
-        description: Maximum number of results per page.
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-          default: 20
-      - name: sort
-        in: query
-        required: false
-        description: Sort property and direction; Spring defaults to createdAt,desc.
-        style: form
-        explode: true
-        schema:
-          type: array
-          items:
-            type: string
-          default:
-          - createdAt,desc
-      security:
-      - inventory_bearerAuth: []
     post:
       operationId: inventory_createInventory
       summary: Create inventory
@@ -2328,10 +2272,72 @@ paths:
       description: Direct service endpoint
     - url: http://localhost:8080
       description: API gateway endpoint
-  /api/v1/inventory/low-stock:
+  /api/v1/inventory/admin:
     get:
-      operationId: inventory_listLowStockInventory
-      summary: List low-stock inventory
+      operationId: inventory_listInventoryAsAdmin
+      x-spring-paginated: true
+      summary: List inventory as an admin
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Inventory page returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_PageInventoryResponse'
+      description: The stock of all products. ADMIN role only.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Zero-based page index.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Maximum number of results per page.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 20
+      - name: sort
+        in: query
+        required: false
+        description: Sort property and direction; Spring defaults to createdAt,desc.
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+          default:
+          - createdAt,desc
+      security:
+      - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/admin/low-stock:
+    get:
+      operationId: inventory_listLowStockInventoryAsAdmin
+      summary: List low-stock inventory as an admin
       tags:
       - 'inventory: Inventory'
       responses:
@@ -2350,7 +2356,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/inventory_InventoryResponseList'
-      description: 'Requires a validated JWT. Authorization: ADMIN role or SELLER role. Only admins see the stock of other sellers.'
+      description: All products with little stock. ADMIN role only.
       security:
       - inventory_bearerAuth: []
     servers:
@@ -2358,7 +2364,7 @@ paths:
       description: Direct service endpoint
     - url: http://localhost:8080
       description: API gateway endpoint
-  /api/v1/inventory/sku/{sku}:
+  /api/v1/inventory/admin/sku/{sku}:
     get:
       operationId: inventory_getInventoryBySku
       summary: Get inventory by SKU
@@ -2382,7 +2388,7 @@ paths:
                 $ref: '#/components/schemas/inventory_InventoryResponse'
         '404':
           $ref: '#/components/responses/inventory_NotFoundError'
-      description: 'Requires a validated JWT. Authorization: any authenticated principal.'
+      description: The stock behind a SKU. ADMIN role only.
       parameters:
       - name: sku
         in: path
@@ -2397,10 +2403,10 @@ paths:
       description: Direct service endpoint
     - url: http://localhost:8080
       description: API gateway endpoint
-  /api/v1/inventory/{id}:
+  /api/v1/inventory/admin/{id}:
     get:
-      operationId: inventory_getInventoryByProduct
-      summary: Get inventory by product
+      operationId: inventory_getInventoryByProductAsAdmin
+      summary: Get inventory by product as an admin
       tags:
       - 'inventory: Inventory'
       responses:
@@ -2421,7 +2427,7 @@ paths:
                 $ref: '#/components/schemas/inventory_InventoryResponse'
         '404':
           $ref: '#/components/responses/inventory_NotFoundError'
-      description: 'Requires a validated JWT. Authorization: any authenticated principal.'
+      description: The stock of any product. ADMIN role only.
       parameters:
       - name: id
         in: path
@@ -2432,8 +2438,8 @@ paths:
       security:
       - inventory_bearerAuth: []
     put:
-      operationId: inventory_updateInventory
-      summary: Update inventory
+      operationId: inventory_updateInventoryAsAdmin
+      summary: Update inventory as an admin
       tags:
       - 'inventory: Inventory'
       responses:
@@ -2456,7 +2462,7 @@ paths:
           $ref: '#/components/responses/inventory_ValidationError'
         '404':
           $ref: '#/components/responses/inventory_NotFoundError'
-      description: 'Requires a validated JWT. Authorization: inventory:write permission. Sellers can change only their own products.'
+      description: Change any inventory record. ADMIN role only.
       requestBody:
         required: true
         content:
@@ -2472,6 +2478,282 @@ paths:
           type: string
       security:
       - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/admin/{productId}/add-stock:
+    post:
+      operationId: inventory_addStockAsAdmin
+      summary: Add stock as an admin
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Stock quantity increased
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_InventoryResponse'
+        '400':
+          $ref: '#/components/responses/inventory_ValidationError'
+        '404':
+          $ref: '#/components/responses/inventory_NotFoundError'
+      description: Add stock to any product. ADMIN role only.
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      - name: quantity
+        in: query
+        required: true
+        description: Positive number of units to add.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+      security:
+      - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/seller:
+    get:
+      operationId: inventory_listInventoryAsSeller
+      x-spring-paginated: true
+      summary: List inventory as its seller
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Inventory page returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_PageInventoryResponse'
+      description: The stock of the signed-in seller's own products. SELLER role only.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Zero-based page index.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Maximum number of results per page.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 20
+      - name: sort
+        in: query
+        required: false
+        description: Sort property and direction; Spring defaults to createdAt,desc.
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+          default:
+          - createdAt,desc
+      security:
+      - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/seller/low-stock:
+    get:
+      operationId: inventory_listLowStockInventoryAsSeller
+      summary: List low-stock inventory as its seller
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Low-stock inventory returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_InventoryResponseList'
+      description: Own products with little stock. SELLER role only.
+      security:
+      - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/seller/{id}:
+    get:
+      operationId: inventory_getInventoryByProductAsSeller
+      summary: Get inventory by product as its seller
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Inventory returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_InventoryResponse'
+        '404':
+          $ref: '#/components/responses/inventory_NotFoundError'
+      description: The stock of an own product. SELLER role only.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      security:
+      - inventory_bearerAuth: []
+    put:
+      operationId: inventory_updateInventoryAsSeller
+      summary: Update inventory as its seller
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Inventory updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_InventoryResponse'
+        '400':
+          $ref: '#/components/responses/inventory_ValidationError'
+        '404':
+          $ref: '#/components/responses/inventory_NotFoundError'
+      description: Change the inventory record of an own product. SELLER role only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/inventory_InventoryRequest'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Inventory record identifier.
+        schema:
+          type: string
+      security:
+      - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/seller/{productId}/add-stock:
+    post:
+      operationId: inventory_addStockAsSeller
+      summary: Add stock as its seller
+      tags:
+      - 'inventory: Inventory'
+      responses:
+        '401':
+          description: Bearer authentication is required
+          headers:
+            WWW-Authenticate:
+              description: Bearer authentication challenge
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/inventory_ForbiddenError'
+        '200':
+          description: Stock quantity increased
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/inventory_InventoryResponse'
+        '400':
+          $ref: '#/components/responses/inventory_ValidationError'
+        '404':
+          $ref: '#/components/responses/inventory_NotFoundError'
+      description: Add stock to an own product. SELLER role only.
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        description: Product identifier.
+        schema:
+          type: string
+      - name: quantity
+        in: query
+        required: true
+        description: Positive number of units to add.
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+      security:
+      - inventory_bearerAuth: []
+    servers:
+    - url: http://localhost:8083
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
+  /api/v1/inventory/{id}:
     delete:
       operationId: inventory_deleteInventory
       summary: Delete inventory
@@ -2499,55 +2781,6 @@ paths:
         description: Inventory record identifier.
         schema:
           type: string
-      security:
-      - inventory_bearerAuth: []
-    servers:
-    - url: http://localhost:8083
-      description: Direct service endpoint
-    - url: http://localhost:8080
-      description: API gateway endpoint
-  /api/v1/inventory/{productId}/add-stock:
-    post:
-      operationId: inventory_addStock
-      summary: Add stock
-      tags:
-      - 'inventory: Inventory'
-      responses:
-        '401':
-          description: Bearer authentication is required
-          headers:
-            WWW-Authenticate:
-              description: Bearer authentication challenge
-              schema:
-                type: string
-        '403':
-          $ref: '#/components/responses/inventory_ForbiddenError'
-        '200':
-          description: Stock quantity increased
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/inventory_InventoryResponse'
-        '400':
-          $ref: '#/components/responses/inventory_ValidationError'
-        '404':
-          $ref: '#/components/responses/inventory_NotFoundError'
-      description: 'Requires a validated JWT. Authorization: inventory:write permission. Sellers can change only their own products.'
-      parameters:
-      - name: productId
-        in: path
-        required: true
-        description: Product identifier.
-        schema:
-          type: string
-      - name: quantity
-        in: query
-        required: true
-        description: Positive number of units to add.
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
       security:
       - inventory_bearerAuth: []
     servers:
@@ -4090,11 +4323,17 @@ paths:
                 $ref: '#/components/schemas/product_PageProductResponse'
       summary: getAllActiveProducts
       description: getAllActiveProducts.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin:
     post:
       tags:
       - 'product: Products'
-      summary: Create a product
-      operationId: product_createProduct
+      summary: Create a product as an admin
+      operationId: product_createProductAsAdmin
       requestBody:
         content:
           application/json:
@@ -4128,7 +4367,7 @@ paths:
                 $ref: '#/components/schemas/product_ErrorResponse'
       security:
       - product_bearerAuth: []
-      description: Create a product.
+      description: Create a product for the shop. It is approved at once. ADMIN role only.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -4350,6 +4589,71 @@ paths:
       description: Local product-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  /api/v1/products/admin/sellers/{sellerId}:
+    get:
+      tags:
+      - 'product: Products'
+      summary: Get one seller's private catalog
+      operationId: product_getProductsBySeller
+      x-spring-paginated: true
+      parameters:
+      - name: sellerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+        description: Zero-based page index; defaults to 0.
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+        description: Page size; defaults to 20, or 50 for moderation listing.
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: Sort criteria in property,direction form; repeat for multiple keys.
+      responses:
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '200':
+          description: Private catalog for the specified seller; administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_PageProductResponse'
+      security:
+      - product_bearerAuth: []
+      description: All products of one seller, also those that are not public. ADMIN role only.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
   /api/v1/products/admin/wishlists/{userId}:
     get:
       tags:
@@ -4387,6 +4691,205 @@ paths:
       - product_bearerAuth: []
       summary: List the saved products of a customer
       description: Administrator-only view of the products a customer saved, latest first.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin/{id}:
+    put:
+      tags:
+      - 'product: Products'
+      summary: Update a product as an admin
+      operationId: product_updateProductAsAdmin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_ProductRequest'
+        required: true
+      responses:
+        '200':
+          description: Request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '400':
+          description: Request validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Change any product. ADMIN role only.
+    delete:
+      tags:
+      - 'product: Products'
+      summary: Delete a product as an admin
+      operationId: product_deleteProductAsAdmin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Resource deleted.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Delete any product. ADMIN role only.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin/{id}/active:
+    put:
+      tags:
+      - 'product: Products'
+      summary: Change public product visibility as an admin
+      operationId: product_toggleProductActiveAsAdmin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: active
+        in: query
+        required: true
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Show or hide any product. ADMIN role only.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/admin/{id}/stock:
+    patch:
+      tags:
+      - 'product: Products'
+      summary: Update product stock as an admin
+      operationId: product_updateStockAsAdmin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_StockUpdateRequest'
+        required: true
+      responses:
+        '200':
+          description: Request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '400':
+          description: Request validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Set the stock of any product. ADMIN role only.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -5038,71 +5541,244 @@ paths:
       security:
       - product_bearerAuth: []
       description: Get the current seller's catalog.
-    servers:
-    - url: http://localhost:8082
-      description: Local product-service direct access
-    - url: http://localhost:8080
-      description: Local API gateway
-  /api/v1/products/seller/{sellerId}:
-    get:
+    post:
       tags:
       - 'product: Products'
-      summary: Get one seller's private catalog
-      operationId: product_getProductsBySeller
-      x-spring-paginated: true
-      parameters:
-      - name: sellerId
-        in: path
+      summary: Create a product as its seller
+      operationId: product_createProductAsSeller
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_ProductRequest'
         required: true
-        schema:
-          type: string
-          format: uuid
-      - name: page
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          minimum: 0
-        description: Zero-based page index; defaults to 0.
-      - name: size
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-        description: Page size; defaults to 20, or 50 for moderation listing.
-      - name: sort
-        in: query
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-        description: Sort criteria in property,direction form; repeat for multiple keys.
       responses:
-        '403':
-          description: Required role, permission, or resource ownership is missing.
+        '201':
+          description: Resource created.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
+                $ref: '#/components/schemas/product_ProductResponse'
         '401':
           description: Authentication required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/product_ErrorResponse'
-        '200':
-          description: Private catalog for the specified seller, visible only to that seller or an administrator.
+        '403':
+          description: Required role, permission, or resource ownership is missing.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/product_PageProductResponse'
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '400':
+          description: Request validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
       security:
       - product_bearerAuth: []
-      description: Get one seller's private catalog.
+      description: Create a product of the signed-in seller. An admin has to approve it. SELLER role only.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/seller/{id}:
+    put:
+      tags:
+      - 'product: Products'
+      summary: Update a product as its seller
+      operationId: product_updateProductAsSeller
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_ProductRequest'
+        required: true
+      responses:
+        '200':
+          description: Request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '400':
+          description: Request validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Change an own product. An admin has to approve it again. SELLER role only.
+    delete:
+      tags:
+      - 'product: Products'
+      summary: Delete a product as its seller
+      operationId: product_deleteProductAsSeller
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Resource deleted.
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Delete an own product. SELLER role only.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/seller/{id}/active:
+    put:
+      tags:
+      - 'product: Products'
+      summary: Change public product visibility as its seller
+      operationId: product_toggleProductActiveAsSeller
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: active
+        in: query
+        required: true
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Show or hide an own product. SELLER role only.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/v1/products/seller/{id}/stock:
+    patch:
+      tags:
+      - 'product: Products'
+      summary: Update product stock as its seller
+      operationId: product_updateStockAsSeller
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/product_StockUpdateRequest'
+        required: true
+      responses:
+        '200':
+          description: Request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ProductResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: Required role, permission, or resource ownership is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '404':
+          description: Product not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '400':
+          description: Request validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+      description: Set the stock of an own product. SELLER role only.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -5221,142 +5897,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/product_ProductResponse'
       description: Get a public product. Its seller and admins also see it while it is inactive or not approved.
-    put:
-      tags:
-      - 'product: Products'
-      summary: Update a product
-      operationId: product_updateProduct
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/product_ProductRequest'
-        required: true
-      responses:
-        '200':
-          description: Request completed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ProductResponse'
-        '401':
-          description: Authentication required.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '403':
-          description: Required role, permission, or resource ownership is missing.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '404':
-          description: Product not found.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '400':
-          description: Request validation failed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-      security:
-      - product_bearerAuth: []
-      description: Update a product.
-    delete:
-      tags:
-      - 'product: Products'
-      summary: Delete a product
-      operationId: product_deleteProduct
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '204':
-          description: Resource deleted.
-        '401':
-          description: Authentication required.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '403':
-          description: Required role, permission, or resource ownership is missing.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '404':
-          description: Product not found.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-      security:
-      - product_bearerAuth: []
-      description: Delete a product.
-    servers:
-    - url: http://localhost:8082
-      description: Local product-service direct access
-    - url: http://localhost:8080
-      description: Local API gateway
-  /api/v1/products/{id}/active:
-    put:
-      tags:
-      - 'product: Products'
-      summary: Change public product visibility
-      operationId: product_toggleProductActive
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: active
-        in: query
-        required: true
-        schema:
-          type: boolean
-      responses:
-        '200':
-          description: Request completed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ProductResponse'
-        '401':
-          description: Authentication required.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '403':
-          description: Required role, permission, or resource ownership is missing.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '404':
-          description: Product not found.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-      security:
-      - product_bearerAuth: []
-      description: Change public product visibility.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access
@@ -5452,63 +5992,6 @@ paths:
       security:
       - product_bearerAuth: []
       description: Reject a product.
-    servers:
-    - url: http://localhost:8082
-      description: Local product-service direct access
-    - url: http://localhost:8080
-      description: Local API gateway
-  /api/v1/products/{id}/stock:
-    patch:
-      tags:
-      - 'product: Products'
-      summary: Update product stock
-      operationId: product_updateStock
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/product_StockUpdateRequest'
-        required: true
-      responses:
-        '200':
-          description: Request completed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ProductResponse'
-        '401':
-          description: Authentication required.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '403':
-          description: Required role, permission, or resource ownership is missing.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '404':
-          description: Product not found.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-        '400':
-          description: Request validation failed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/product_ErrorResponse'
-      security:
-      - product_bearerAuth: []
-      description: Update product stock.
     servers:
     - url: http://localhost:8082
       description: Local product-service direct access

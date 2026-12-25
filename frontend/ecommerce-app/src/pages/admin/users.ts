@@ -6,8 +6,7 @@ import { listAdminUsers } from "@/api/admin";
 import type { CustomerTotals, UserProfile } from "@/api/types";
 import { AdminHeader } from "@/components/admin-header";
 import { CustomerMenu } from "@/components/customer-menu";
-import { type Column, DataTable, TableRow } from "@/components/data-table";
-import { PageSpinner } from "@/components/spinner";
+import { type Column, DataTable, TableRow, TableSkeleton } from "@/components/data-table";
 import { StatCard } from "@/components/stat-card";
 import { downloadCsv } from "@/lib/csv";
 import { SEGMENTS, type Segment, injectSubscribers, injectTotals, lookOf, placeOf, segmentsOf } from "@/lib/customers";
@@ -30,10 +29,10 @@ interface Customer {
     LucideDownload,
     LucideMail,
     LucideX,
-    PageSpinner,
     RouterLink,
     StatCard,
     TableRow,
+    TableSkeleton,
   ],
   template: `
     <app-admin-header title="Customers">
@@ -43,7 +42,7 @@ interface Customer {
     </app-admin-header>
 
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-table-skeleton [cards]="4" />
     } @else if (result.isError()) {
       <div class="card p-10 text-center text-sm">
         <p>The customers did not load.</p>
@@ -51,7 +50,7 @@ interface Customer {
       </div>
     } @else {
       @let n = numbers();
-      <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div class="stagger grid grid-cols-2 gap-3 xl:grid-cols-4 [@media(min-width:768px)_and_(max-height:639px)]:order-last [@media(min-width:768px)_and_(max-height:639px)]:mt-4">
         <app-stat-card label="Total customers" [value]="result.data()!.totalElements" [hint]="count()['New'] + ' new in 30 days'" />
         <app-stat-card label="Returning rate" [value]="n.returning" hint="of buyers ordered again" />
         <app-stat-card label="Avg. lifetime value" [value]="n.lifetime" hint="spent per buyer" />
@@ -112,11 +111,9 @@ interface Customer {
           </td>
           <td class="w-12"><app-customer-menu [user]="c.user" /></td>
         </ng-template>
-      </app-data-table>
-
-      @if (picked().size) {
-        <div class="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-6 lg:pl-60">
+        @if (picked().size) {
           <div
+            bulk
             class="pointer-events-auto flex items-center gap-2 rounded-full bg-[#0C0F19] py-2 pl-4 pr-2 text-sm text-white shadow-2xl ring-1 ring-white/10 duration-300 animate-in fade-in slide-in-from-bottom-8"
           >
             <span class="mr-1 whitespace-nowrap font-medium" role="status">{{ picked().size }} selected</span>
@@ -128,8 +125,8 @@ interface Customer {
               <svg lucideX class="size-4"></svg>
             </button>
           </div>
-        </div>
-      }
+        }
+      </app-data-table>
     }
   `,
 })

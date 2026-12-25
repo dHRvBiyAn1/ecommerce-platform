@@ -39,11 +39,11 @@ function serve() {
     ),
     http.get("*/v1/products/p-1", () => HttpResponse.json(desk)),
     http.get("*/v1/products/p-1/extras", () => HttpResponse.json({ variants: [], soldLast30Days: 0 })),
-    http.get("*/v1/inventory/p-1", () =>
+    http.get("*/v1/inventory/seller/p-1", () =>
       HttpResponse.json({ quantity: 7, reservedQuantity: 2, availableQuantity: 5, lowStockThreshold: 1 }),
     ),
-    http.put("*/v1/products/p-1", save),
-    http.post("*/v1/products", save),
+    http.put("*/v1/products/seller/p-1", save),
+    http.post("*/v1/products/seller", save),
   );
   return sent;
 }

@@ -144,7 +144,7 @@ public class ProductController implements ProductsApi {
   }
 
   @Override
-  @PreAuthorize("hasRole('ADMIN') or #sellerId.toString() == authentication.name")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<PageProductResponse> getProductsBySeller(
       UUID sellerId, @PageableDefault(size = 20) Pageable pageable) {
     return ResponseEntity.ok(
@@ -176,46 +176,81 @@ public class ProductController implements ProductsApi {
   }
 
   @Override
-  @PreAuthorize("hasAuthority('" + Permissions.PRODUCTS_CREATE + "')")
-  public ResponseEntity<ProductResponse> createProduct(ProductRequest productRequest) {
+  @PreAuthorize("hasRole('ADMIN') and hasAuthority('" + Permissions.PRODUCTS_CREATE + "')")
+  public ResponseEntity<ProductResponse> createProductAsAdmin(ProductRequest productRequest) {
     productRequest.setSellerId(CurrentUser.requireId());
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(productService.createProduct(productRequest, CurrentUser.isAdmin()));
+        .body(productService.createProduct(productRequest, true));
   }
 
   @Override
-  @PreAuthorize("hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
-  public ResponseEntity<ProductResponse> updateProduct(String id, ProductRequest productRequest) {
+  @PreAuthorize("hasRole('SELLER') and hasAuthority('" + Permissions.PRODUCTS_CREATE + "')")
+  public ResponseEntity<ProductResponse> createProductAsSeller(ProductRequest productRequest) {
     productRequest.setSellerId(CurrentUser.requireId());
-    return ResponseEntity.ok(
-        productService.updateProduct(id, productRequest, CurrentUser.isAdmin()));
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(productService.createProduct(productRequest, false));
   }
 
   @Override
-  @PreAuthorize("hasAuthority('" + Permissions.PRODUCTS_DELETE + "')")
-  public ResponseEntity<Void> deleteProduct(String id) {
-    productService.deleteProduct(id, CurrentUser.requireId(), CurrentUser.isAdmin());
+  @PreAuthorize("hasRole('ADMIN') and hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
+  public ResponseEntity<ProductResponse> updateProductAsAdmin(
+      String id, ProductRequest productRequest) {
+    productRequest.setSellerId(CurrentUser.requireId());
+    return ResponseEntity.ok(productService.updateProduct(id, productRequest, true));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('SELLER') and hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
+  public ResponseEntity<ProductResponse> updateProductAsSeller(
+      String id, ProductRequest productRequest) {
+    productRequest.setSellerId(CurrentUser.requireId());
+    return ResponseEntity.ok(productService.updateProduct(id, productRequest, false));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN') and hasAuthority('" + Permissions.PRODUCTS_DELETE + "')")
+  public ResponseEntity<Void> deleteProductAsAdmin(String id) {
+    productService.deleteProduct(id, CurrentUser.requireId(), true);
     return ResponseEntity.noContent().build();
   }
 
   @Override
-  @PreAuthorize("hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
-  public ResponseEntity<ProductResponse> updateStock(
-      String id, StockUpdateRequest stockUpdateRequest) {
-    return ResponseEntity.ok(
-        productService.updateStock(
-            id,
-            stockUpdateRequest.getStockQuantity(),
-            CurrentUser.requireId(),
-            CurrentUser.isAdmin()));
+  @PreAuthorize("hasRole('SELLER') and hasAuthority('" + Permissions.PRODUCTS_DELETE + "')")
+  public ResponseEntity<Void> deleteProductAsSeller(String id) {
+    productService.deleteProduct(id, CurrentUser.requireId(), false);
+    return ResponseEntity.noContent().build();
   }
 
   @Override
-  @PreAuthorize("hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
-  public ResponseEntity<ProductResponse> toggleProductActive(String id, Boolean active) {
+  @PreAuthorize("hasRole('ADMIN') and hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
+  public ResponseEntity<ProductResponse> updateStockAsAdmin(
+      String id, StockUpdateRequest stockUpdateRequest) {
     return ResponseEntity.ok(
-        productService.setProductActiveStatus(
-            id, active, CurrentUser.requireId(), CurrentUser.isAdmin()));
+        productService.updateStock(
+            id, stockUpdateRequest.getStockQuantity(), CurrentUser.requireId(), true));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('SELLER') and hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
+  public ResponseEntity<ProductResponse> updateStockAsSeller(
+      String id, StockUpdateRequest stockUpdateRequest) {
+    return ResponseEntity.ok(
+        productService.updateStock(
+            id, stockUpdateRequest.getStockQuantity(), CurrentUser.requireId(), false));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN') and hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
+  public ResponseEntity<ProductResponse> toggleProductActiveAsAdmin(String id, Boolean active) {
+    return ResponseEntity.ok(
+        productService.setProductActiveStatus(id, active, CurrentUser.requireId(), true));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('SELLER') and hasAuthority('" + Permissions.PRODUCTS_UPDATE + "')")
+  public ResponseEntity<ProductResponse> toggleProductActiveAsSeller(String id, Boolean active) {
+    return ResponseEntity.ok(
+        productService.setProductActiveStatus(id, active, CurrentUser.requireId(), false));
   }
 
   @Override
