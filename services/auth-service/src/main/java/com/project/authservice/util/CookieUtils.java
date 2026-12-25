@@ -3,10 +3,15 @@ package com.project.authservice.util;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 public final class CookieUtils {
 
   public static final String REFRESH_TOKEN_COOKIE_NAME = "refresh_token";
+
+  /** Holds Google's own id of the account, never the email address. */
+  public static final String GOOGLE_ACCOUNT_COOKIE_NAME = "google_account";
 
   private CookieUtils() {}
 
@@ -40,6 +45,13 @@ public final class CookieUtils {
         return;
       }
     }
+  }
+
+  /** The refresh token of the browser that sent the request being handled now, or null. */
+  public static String currentRefreshToken() {
+    return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes current
+        ? getCookieValue(current.getRequest(), REFRESH_TOKEN_COOKIE_NAME)
+        : null;
   }
 
   public static String getCookieValue(HttpServletRequest request, String name) {

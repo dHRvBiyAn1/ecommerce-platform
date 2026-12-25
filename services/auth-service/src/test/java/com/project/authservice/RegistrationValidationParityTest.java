@@ -29,7 +29,8 @@ class RegistrationValidationParityTest {
     return new com.project.authservice.generated.model.RegistrationRequest()
         .email(email)
         .password(password)
-        .displayName("Customer");
+        .displayName("Customer")
+        .phone("9876543210");
   }
 
   private Set<String> messages(Object value) {

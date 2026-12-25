@@ -31,7 +31,9 @@ import org.springframework.stereotype.Service;
  *   <li>{@code sub}: user id (UUID string)
  *   <li>{@code email}
  *   <li>{@code roles}: list of {@code ROLE_*} strings
- *   <li>{@code permissions}: list of fine-grained authorities
+ *   <li>{@code permissions}: list of fine-grained authorities. Empty while the account still needs
+ *       a mobile number, so that no service lets it order or sell
+ *   <li>{@code phone_missing}: only then, for the website
  *   <li>{@code iss}: {@code auth-service}
  *   <li>{@code kid} header: id of the key used to sign
  * </ul>
@@ -56,8 +58,10 @@ public class JwtService {
 
   public String generateToken(User user) {
     Set<String> roles = user.getRoles().stream().map(Role::getName).collect(Collectors.toSet());
+    boolean lacksPhone = user.lacksPhone();
     Set<String> permissions =
         user.getRoles().stream()
+            .filter(r -> !lacksPhone)
             .flatMap(r -> r.getPermissions().stream())
             .map(Permission::getName)
             .collect(Collectors.toSet());
@@ -77,6 +81,7 @@ public class JwtService {
         .claim("email", user.getEmail())
         .claim("roles", roles)
         .claim("permissions", permissions)
+        .claim("phone_missing", lacksPhone ? true : null)
         .signWith(key.getPrivateKey(), Jwts.SIG.RS256)
         .compact();
   }

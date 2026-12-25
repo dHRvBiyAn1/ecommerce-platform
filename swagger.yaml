@@ -630,6 +630,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/auth_ErrorResponse'
+        '409':
+          description: Another account uses this mobile number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
         '401':
           description: Authentication required.
           content:
@@ -960,6 +966,102 @@ paths:
       description: Local auth-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  /api/admin/users/{userId}/sessions:
+    get:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_listUserSessions
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The logins that still work, last used first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/auth_LoginSession'
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: List the logins of a user
+      description: Shows on which devices a user is signed in.
+    delete:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_endUserSessions
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Ended. Also when there was nothing to end.
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: End all logins of a user
+      description: Signs a user out on every device.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/admin/users/{userId}/sessions/{sessionId}:
+    delete:
+      tags:
+      - 'auth: Administration'
+      operationId: auth_endUserSession
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Ended. Also when there was nothing to end.
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: End one login of a user
+      description: Signs a user out on one device.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
   /api/auth/change-password:
     post:
       tags:
@@ -1102,7 +1204,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/auth_ErrorResponse'
         '409':
-          description: Email already exists.
+          description: Email or mobile number already in use.
           content:
             application/json:
               schema:
@@ -1303,6 +1405,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/auth_ErrorResponse'
+        '409':
+          description: Another account uses this mobile number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
         '401':
           description: 'Bearer-token filter rejection: revoked, non-user, or invalid-identity tokens return 401; the body may be empty, and revoked tokens may return plain text. MVC-level authentication failures use a JSON ErrorResponse.'
           content:
@@ -1429,6 +1537,82 @@ paths:
       description: Submits a seller application for the authenticated user.
       security:
       - auth_bearerAuth: []
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/user/sessions:
+    get:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_listMySessions
+      responses:
+        '200':
+          description: The logins that still work, last used first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/auth_LoginSession'
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: List my logins
+      description: Shows on which devices the caller is signed in. The one that asks is marked as current.
+    delete:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_endMyOtherSessions
+      responses:
+        '204':
+          description: Ended. Also when there was nothing to end.
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: End my other logins
+      description: Signs the caller out everywhere except on the device that asks.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/user/sessions/{sessionId}:
+    delete:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_endMySession
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Ended. Also when there was nothing to end.
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: End one of my logins
+      description: Signs the caller out on one device.
     servers:
     - url: http://localhost:8081
       description: Local auth-service direct access
@@ -6592,6 +6776,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/auth_JsonWebKey'
+    auth_LoginSession:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userAgent:
+          description: The browser, as it describes itself.
+          type: string
+        lastUsedAt:
+          type: string
+          format: local-date-time
+        current:
+          description: This is the login that asks.
+          type: boolean
     auth_OAuthError:
       type: object
       required:
@@ -6729,6 +6928,7 @@ components:
       - displayName
       - email
       - password
+      - phone
       type: object
       properties:
         email:
@@ -6751,6 +6951,12 @@ components:
           type: string
           x-not-null-message: Display name is required
           x-field-extra-annotation: '@jakarta.validation.constraints.Pattern(regexp = "[\\s\\S]*[^\\x00-\\x20][\\s\\S]*", message = "Display name is required")'
+        phone:
+          pattern: ^\+?[0-9 ()-]{6,20}$
+          description: Mobile number. One account per number.
+          type: string
+          x-not-null-message: Mobile number is required
+          x-pattern-message: Enter a valid mobile number
     auth_RejectApplicationRequest:
       required:
       - reason
@@ -7013,7 +7219,7 @@ components:
           type: string
         phone:
           pattern: ^(\+?[0-9 ()-]{6,20})?$
-          description: Empty text removes the number.
+          description: Stored as +91 and ten digits, or with another country code. Empty text removes the number. Only admins can do that.
           type: string
           x-pattern-message: Invalid phone number
         shippingAddress:

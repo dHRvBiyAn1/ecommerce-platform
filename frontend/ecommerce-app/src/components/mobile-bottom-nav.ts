@@ -1,13 +1,7 @@
 import { Component } from "@angular/core";
 import { RouterLink, RouterLinkActive } from "@angular/router";
-import {
-  LucideDynamicIcon,
-  LucideHeart,
-  LucideHouse,
-  LucideLayoutGrid,
-  LucideShoppingCart,
-  LucideUserRound,
-} from "@lucide/angular";
+import { LucideDynamicIcon } from "@lucide/angular";
+import { bottomMenu } from "@/lib/menus";
 import { cart } from "@/stores/cart";
 
 /** Bottom navigation of the shop on small screens. */
@@ -19,8 +13,8 @@ import { cart } from "@/stores/cart";
       aria-label="Primary"
       class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <ul class="grid grid-cols-5">
-        @for (item of items; track item.label) {
+      <ul class="grid auto-cols-fr grid-flow-col">
+        @for (item of items(); track item.label) {
           <li>
             <a
               [routerLink]="item.path"
@@ -55,11 +49,5 @@ import { cart } from "@/stores/cart";
 })
 export class MobileBottomNav {
   protected readonly cart = cart;
-  protected readonly items = [
-    { path: "/", label: "Home", icon: LucideHouse },
-    { path: "/products", label: "Shop", icon: LucideLayoutGrid },
-    { path: "/account/saved", label: "Saved", icon: LucideHeart },
-    { path: "/cart", label: "Cart", icon: LucideShoppingCart },
-    { path: "/account/orders", label: "Account", icon: LucideUserRound },
-  ];
+  protected readonly items = bottomMenu;
 }

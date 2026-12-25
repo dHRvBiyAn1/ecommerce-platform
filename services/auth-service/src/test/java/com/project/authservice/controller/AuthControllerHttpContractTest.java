@@ -89,7 +89,8 @@ class AuthControllerHttpContractTest {
                                 {
                                   "email": "customer@example.com",
                                   "password": "ValidPass123",
-                                  "displayName": "Customer One"
+                                  "displayName": "Customer One",
+                                  "phone": "+91 98765 43210"
                                 }
                                 """))
         .andExpect(status().isCreated())
@@ -118,7 +119,8 @@ class AuthControllerHttpContractTest {
                                 {
                                   "email": "customer@example.com",
                                   "password": "ValidPass123",
-                                  "displayName": "Customer One"
+                                  "displayName": "Customer One",
+                                  "phone": "+91 98765 43210"
                                 }
                                 """))
         .andExpect(status().isConflict())
@@ -142,7 +144,8 @@ class AuthControllerHttpContractTest {
                                 {
                                   "email": "   ",
                                   "password": "ValidPass123",
-                                  "displayName": "Customer One"
+                                  "displayName": "Customer One",
+                                  "phone": "+91 98765 43210"
                                 }
                                 """))
         .andExpect(status().isBadRequest())
@@ -160,7 +163,8 @@ class AuthControllerHttpContractTest {
                                 {
                                   "email": "not-an-email",
                                   "password": "ValidPass123",
-                                  "displayName": "Customer One"
+                                  "displayName": "Customer One",
+                                  "phone": "+91 98765 43210"
                                 }
                                 """))
         .andExpect(status().isBadRequest())
@@ -220,7 +224,8 @@ class AuthControllerHttpContractTest {
                                 {
                                   "email": "customer@example.com",
                                   "password": "ValidPass123",
-                                  "displayName": "Customer One"
+                                  "displayName": "Customer One",
+                                  "phone": "+91 98765 43210"
                                 }
                                 """))
         .andExpect(status().isInternalServerError())
@@ -367,7 +372,8 @@ class AuthControllerHttpContractTest {
                                 {
                                   "email": "customer@example.com",
                                   "password": "ValidPass123",
-                                  "displayName": "Customer One"
+                                  "displayName": "Customer One",
+                                  "phone": "+91 98765 43210"
                                 }
                                 """))
         .andExpect(status().isCreated())

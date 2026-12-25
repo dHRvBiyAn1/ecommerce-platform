@@ -25,6 +25,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -53,6 +54,7 @@ public class AuthService {
    */
   @Transactional
   public UserProfileDto register(RegistrationRequest request) {
+    String phone = MobileNumber.normalize(request.getPhone());
     if (userRepository.existsByEmail(request.getEmail())) {
       throw new UserAlreadyExistsException("Email already in use");
     }
@@ -64,9 +66,14 @@ public class AuthService {
     User user = new User();
     user.setEmail(request.getEmail());
     user.setDisplayName(request.getDisplayName());
+    user.setPhone(phone);
     user.setActive(true);
     user.getRoles().add(customerRole);
-    user = userRepository.save(user);
+    try {
+      user = userRepository.saveAndFlush(user);
+    } catch (DataIntegrityViolationException ex) {
+      throw MobileNumber.explain(ex);
+    }
 
     UserCredential credential = new UserCredential();
     credential.setUser(user);
@@ -156,11 +163,17 @@ public class AuthService {
       throw new TokenRefreshException("Refresh token expired");
     }
 
+    User user = stored.getUser();
+    if (!user.isActive()) {
+      refreshTokenRepository.endLoginsExcept(user.getId(), null);
+      throw new TokenRefreshException("Account disabled");
+    }
+
     // Rotate: revoke old, issue new with same family id
     stored.setRevoked(true);
     refreshTokenRepository.save(stored);
 
-    return createTokenPair(stored.getUser(), stored.getFamilyId(), userAgent, ipAddress);
+    return createTokenPair(user, stored.getFamilyId(), userAgent, ipAddress);
   }
 
   private TokenResponseWithRefresh createTokenPair(
@@ -175,7 +188,8 @@ public class AuthService {
     rt.setTokenHash(hash);
     rt.setExpiryDate(LocalDateTime.now().plus(refreshTokenDurationMs, ChronoUnit.MILLIS));
     rt.setFamilyId(familyId);
-    rt.setUserAgent(userAgent);
+    rt.setUserAgent(
+        userAgent == null ? null : userAgent.substring(0, Math.min(255, userAgent.length())));
     rt.setIpAddress(ipAddress);
     refreshTokenRepository.save(rt);
 
@@ -204,7 +218,8 @@ public class AuthService {
   }
 
   @Transactional
-  public void changePasswordByUserId(UUID userId, String oldPassword, String newPassword) {
+  public void changePasswordByUserId(
+      UUID userId, String oldPassword, String newPassword, String refreshToken) {
     User user =
         userRepository.findById(userId).orElseThrow(() -> new AuthException("User not found"));
     UserCredential cred =
@@ -216,6 +231,9 @@ public class AuthService {
     }
     cred.setPasswordHash(passwordEncoder.encode(newPassword));
     userCredentialRepository.save(cred);
+    // Whoever knew the old password must not stay signed in.
+    refreshTokenRepository.endLoginsExcept(
+        userId, LoginSessionService.familyOf(refreshTokenRepository, userId, refreshToken));
 
     userEventPublisher.publish(
         UserEvent.userEventBuilder()
@@ -232,6 +250,7 @@ public class AuthService {
     User user;
     if (userOpt.isPresent()) {
       user = userOpt.get();
+      if (!user.isActive()) throw new AuthException("Account disabled");
       if (userCredentialRepository.findByUserIdAndAuthProvider(user.getId(), provider).isEmpty()) {
         UserCredential c = new UserCredential();
         c.setUser(user);

@@ -1,8 +1,8 @@
 import { Component, inject } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
 import { me } from "@/api/auth";
-import { PageSpinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
+import { googleAccount } from "@/lib/google-account";
 import { auth } from "@/stores/auth";
 import { cart } from "@/stores/cart";
 
@@ -12,25 +12,35 @@ import { cart } from "@/stores/cart";
  */
 @Component({
   selector: "app-oauth2-redirect",
-  imports: [PageSpinner],
-  template: `<app-page-spinner label="Signing you in…" />`,
+  template: `
+    <div class="mx-auto max-w-sm space-y-5 px-6 py-24" role="status">
+      <p class="text-sm text-muted-foreground">Signing you in…</p>
+      <div class="skeleton h-9 w-2/3"></div>
+      <div class="skeleton h-10"></div>
+      <div class="skeleton h-10"></div>
+    </div>
+  `,
 })
 export class OAuth2RedirectPage {
   private readonly router = inject(Router);
 
   constructor() {
-    void this.signIn(new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? "").get("token"));
+    void this.signIn(new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? ""));
   }
 
-  private async signIn(token: string | null) {
+  private async signIn(result: URLSearchParams) {
+    const token = result.get("token");
     let goTo = "/login";
-    if (!token) {
+    if (result.get("error") === "account_disabled") {
+      toast.error("This account is disabled. Please contact us.");
+    } else if (!token) {
       toast.error("OAuth2 login failed — no token received.");
     } else {
       auth.setAccessToken(token);
       try {
         const [profile] = await Promise.all([me(), cart.merge()]);
         auth.setUser(profile);
+        if (result.get("provider") === "GOOGLE") googleAccount.remember(profile.email);
         toast.success(`Welcome, ${profile.displayName ?? profile.email}`);
         goTo = "/";
       } catch {
