@@ -90,7 +90,10 @@ import { saved } from "@/stores/saved";
 
             <ul class="stagger divide-y">
               @for (l of cart.lines(); track l.productId) {
-                <li class="flex gap-4 py-6 sm:gap-5">
+                <li
+                  class="flex gap-4 py-6 sm:gap-5"
+                  animate.leave="pointer-events-none animate-out fade-out-0 slide-out-to-left-4 fill-mode-forwards !delay-0"
+                >
                   <a [routerLink]="['/products', l.productId]" class="group shrink-0" [attr.aria-label]="l.name">
                     <app-product-art [seed]="l.sku || l.productId" [imageUrl]="l.imageUrl" class="w-24 sm:w-28" />
                   </a>

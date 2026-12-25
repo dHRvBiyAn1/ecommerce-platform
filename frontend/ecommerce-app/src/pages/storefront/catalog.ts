@@ -17,7 +17,7 @@ import { browseProducts, getProductFacets, listCategories } from "@/api/products
 import { CompareBar } from "@/components/compare-bar";
 import { Dialog } from "@/components/dialog";
 import { Pages } from "@/components/pages";
-import { ProductCard } from "@/components/product-card";
+import { ProductCard, ProductCardSkeleton } from "@/components/product-card";
 import { Stars } from "@/components/stars";
 import { persisted } from "@/lib/persisted";
 import { seo } from "@/lib/seo";
@@ -75,6 +75,7 @@ class FilterGroup {
     NgTemplateOutlet,
     Pages,
     ProductCard,
+    ProductCardSkeleton,
     RouterLink,
     Stars,
   ],
@@ -246,6 +247,15 @@ class FilterGroup {
       }
     </ng-template>
 
+    <ng-template #filtersLoading>
+      @for (height of ["h-60", "h-16", "h-40", "h-20", "h-20"]; track $index) {
+        <div class="border-t py-5" aria-hidden="true">
+          <div class="skeleton h-5 w-24"></div>
+          <div class="skeleton mt-3" [class]="height"></div>
+        </div>
+      }
+    </ng-template>
+
     <ng-template #choices let-name="name" let-options="options">
       <div class="space-y-2.5 text-sm">
         @for (o of options; track o.value) {
@@ -340,6 +350,8 @@ class FilterGroup {
             </h1>
             @if (current(); as c) {
               <p class="mt-1 hidden text-sm text-muted-foreground lg:block">{{ c.description }}</p>
+            } @else if (category().length === 1 && categories.isPending()) {
+              <div class="skeleton mt-1 hidden h-5 w-80 lg:block" aria-hidden="true"></div>
             }
           </div>
         </div>
@@ -378,7 +390,7 @@ class FilterGroup {
           <ng-container [ngTemplateOutlet]="chips" />
         </div>
         <div class="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-          {{ showing() }}
+          <span>{{ showing() }}</span>
           <ng-container [ngTemplateOutlet]="viewSwitch" />
         </div>
       </div>
@@ -393,14 +405,14 @@ class FilterGroup {
               <a routerLink="/products" class="text-xs text-muted-foreground underline underline-offset-2">Clear all</a>
             }
           </div>
-          <ng-container [ngTemplateOutlet]="filters" />
+          <ng-container [ngTemplateOutlet]="facets.isPending() ? filtersLoading : filters" />
         </aside>
 
         <dialog appDialog class="sheet" aria-label="Filters" [(open)]="filterOpen">
           <div class="sheet-header"><h2 class="sheet-title">Filters</h2></div>
           @if (filterOpen()) {
             <div class="sheet-body">
-              <ng-container [ngTemplateOutlet]="filters" />
+              <ng-container [ngTemplateOutlet]="facets.isPending() ? filtersLoading : filters" />
               <div class="sticky -bottom-6 -mx-6 -mb-6 flex gap-2 border-t bg-background p-4">
                 <a routerLink="/products" class="btn btn-outline flex-1" (click)="filterOpen.set(false)">Clear all</a>
                 <button type="button" class="btn btn-primary flex-1" (click)="filterOpen.set(false)">
@@ -482,14 +494,12 @@ class FilterGroup {
               </div>
             }
           } @else if (result.isPending()) {
-            <div class="grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-4 lg:grid-cols-3">
-              @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-                <div class="space-y-3">
-                  <div class="skeleton aspect-[11/10] w-full rounded-xl"></div>
-                  <div class="skeleton h-3 w-1/4"></div>
-                  <div class="skeleton h-4 w-2/3"></div>
-                  <div class="skeleton h-5 w-1/3"></div>
-                </div>
+            <div
+              class="grid gap-x-3 gap-y-7 sm:gap-x-4"
+              [class]="listView() ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-3'"
+            >
+              @for (i of [1, 2, 3, 4, 5, 6, 7, 8, 9]; track i) {
+                <app-product-card-skeleton [list]="listView()" />
               }
             </div>
           } @else {
@@ -508,7 +518,7 @@ class FilterGroup {
       </div>
 
       @if (current(); as c) {
-        <section class="mt-14 rounded-2xl bg-secondary p-6 lg:p-8">
+        <section class="reveal mt-14 rounded-2xl bg-secondary p-6 lg:p-8">
           <h2 class="font-semibold tracking-tight">How to choose {{ c.name.toLowerCase() }}</h2>
           <p class="mt-2 max-w-4xl text-sm leading-relaxed text-muted-foreground">
             Start with the material and the features you need, then set a price range. Pick up to four products with the
@@ -634,7 +644,7 @@ export class CatalogPage {
     { label: "Maximum price", value: this.high, shown: this.to },
   ];
 
-  private readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));
+  protected readonly categories = injectQuery(() => ({ queryKey: ["categories"], queryFn: listCategories }));
   protected readonly categoryNames = computed(() => new Map(this.categories.data()?.map((c) => [c.id, c.name])));
   /** The category, when the page shows exactly one. */
   protected readonly current = computed(() => {

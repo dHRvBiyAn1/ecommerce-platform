@@ -189,7 +189,17 @@ const ReviewSchema = z.object({
         <button type="button" class="underline underline-offset-4" (click)="reviews.refetch()">Try again</button>
       </p>
     } @else {
-      <div class="skeleton mt-6 h-64 rounded-2xl"></div>
+      <div aria-hidden="true">
+        <div class="skeleton mt-1.5 h-4 w-64"></div>
+        <div class="mt-6 grid items-start gap-6 lg:grid-cols-[17rem_1fr]">
+          <div class="skeleton h-80 rounded-2xl"></div>
+          <div class="space-y-3">
+            <div class="skeleton mb-4 h-8 w-2/3 rounded-full"></div>
+            <div class="skeleton h-44 rounded-2xl"></div>
+            <div class="skeleton h-44 rounded-2xl"></div>
+          </div>
+        </div>
+      </div>
     }
 
     <dialog appDialog class="dialog" aria-label="Write a review" [(open)]="writing">

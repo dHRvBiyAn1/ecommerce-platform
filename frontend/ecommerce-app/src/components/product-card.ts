@@ -20,7 +20,7 @@ const LOW_STOCK = 5;
   host: { class: "group flex min-w-0", "[class]": "list() ? 'gap-4 sm:gap-6' : 'flex-col gap-3'" },
   template: `
     @let p = product();
-    <div class="relative" [class]="list() ? 'w-32 shrink-0 sm:w-52' : ''">
+    <div class="relative" [attr.data-photo]="p.id" [class]="list() ? 'w-32 shrink-0 sm:w-52' : ''">
       <a [routerLink]="['/products', p.id]" tabindex="-1" aria-hidden="true">
         <app-product-art [seed]="p.sku || p.id" ratio="wide" [category]="p.categoryId" [imageUrl]="p.imageUrls?.[0]" />
       </a>
@@ -130,4 +130,25 @@ export class ProductCard {
     }
     this.adding.set(false);
   }
+}
+
+/** The shape of a product card while the products load. */
+@Component({
+  selector: "app-product-card-skeleton",
+  host: { class: "flex min-w-0", "aria-hidden": "true", "[class]": "list() ? 'gap-4 sm:gap-6' : 'flex-col gap-3'" },
+  template: `
+    <div class="skeleton aspect-[11/10] rounded-xl" [class]="list() ? 'w-32 shrink-0 sm:w-52' : ''"></div>
+    <div class="flex min-w-0 flex-1 flex-col">
+      <div class="skeleton h-3 w-1/4"></div>
+      <div class="skeleton mt-2.5 h-4 w-2/3"></div>
+      <div class="skeleton mt-2 h-3 w-1/2"></div>
+      <div class="mt-auto flex items-center justify-between pt-2.5">
+        <div class="skeleton h-5 w-1/3"></div>
+        <div class="skeleton size-8 rounded-full"></div>
+      </div>
+    </div>
+  `,
+})
+export class ProductCardSkeleton {
+  readonly list = input(false);
 }

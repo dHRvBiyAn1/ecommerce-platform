@@ -40,7 +40,7 @@ export const toast = {
     "aria-label": "Notifications",
     "aria-live": "polite",
     class:
-      "inset-auto right-4 top-4 m-0 w-[calc(100%-2rem)] flex-col gap-3.5 overflow-visible bg-transparent sm:right-8 sm:top-8 sm:w-[356px] [&:popover-open]:flex",
+      "inset-auto right-4 top-4 m-0 w-[calc(100%-2rem)] flex-col gap-3.5 overflow-visible bg-transparent transition-[display,overlay] duration-300 [transition-behavior:allow-discrete] sm:right-8 sm:top-8 sm:w-[356px] [&:popover-open]:flex",
     "(mouseenter)": "paused.set(true)",
     "(mouseleave)": "paused.set(false)",
   },
@@ -48,6 +48,7 @@ export const toast = {
     @for (t of toasts(); track t.id) {
       <div
         class="relative flex items-center gap-1.5 rounded-lg border p-4 text-[13px] shadow-lg duration-300 animate-in fade-in-0 slide-in-from-top-4"
+        animate.leave="pointer-events-none !duration-200 animate-out fade-out-0 slide-out-to-top-4 fill-mode-forwards"
         [class]="
           t.type === 'success'
             ? 'border-[hsl(145,92%,91%)] bg-[hsl(143,85%,96%)] text-[hsl(140,100%,27%)]'
