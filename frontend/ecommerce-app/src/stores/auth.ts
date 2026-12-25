@@ -32,6 +32,8 @@ export const auth = {
   setUser: (user: UserProfile | null) => patch({ user }),
   clear: () => patch({ accessToken: null, user: null }),
 
+  /** The same rule as User.needsPhone on the server. */
+  needsPhone: () => !auth.isAdmin() && (auth.hasRole("CUSTOMER") || auth.hasRole("SELLER")),
   /** The server gives such an account no permissions until it has a mobile number. */
   lacksPhone: () => auth.isAuthenticated() && Boolean(claims()?.phone_missing),
 

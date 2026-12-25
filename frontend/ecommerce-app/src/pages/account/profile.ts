@@ -21,7 +21,7 @@ const ProfileSchema = z.object({
   phone: z
     .string()
     .trim()
-    .refine((text) => isMobile(text) || (text === "" && auth.isAdmin()), "Enter a valid mobile number"),
+    .refine((text) => isMobile(text) || (text === "" && !auth.needsPhone()), "Enter a valid mobile number"),
   imageUrl: z.string().trim().url("Enter a valid image URL").or(z.literal("")),
 });
 
