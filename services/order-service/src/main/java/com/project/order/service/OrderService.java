@@ -31,7 +31,7 @@ public interface OrderService {
   /** Orders with a return, those that wait for an answer first. */
   Page<OrderResponse> getReturns(Pageable pageable);
 
-  /** Orders with items of this seller, and only these items. */
+  /** Paid orders with items of this seller, and only these items. No address once cancelled. */
   Page<SellerOrder> getSellerOrders(UUID sellerId, Pageable pageable);
 
   /** Units sold per product in the last days, today included. */

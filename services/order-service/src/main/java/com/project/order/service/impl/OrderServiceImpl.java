@@ -674,14 +674,20 @@ public class OrderServiceImpl implements OrderService {
     return orderRepository
         .findBySellerId(sellerId, pageable)
         .map(
-            order ->
-                orderMapper
-                    .toSellerOrder(order)
-                    .items(
-                        order.getItems().stream()
-                            .filter(item -> sellerId.equals(item.getSellerId()))
-                            .map(orderMapper::toResponse)
-                            .toList()));
+            order -> {
+              SellerOrder seen =
+                  orderMapper
+                      .toSellerOrder(order)
+                      .items(
+                          order.getItems().stream()
+                              .filter(item -> sellerId.equals(item.getSellerId()))
+                              .map(orderMapper::toResponse)
+                              .toList());
+              boolean ended =
+                  order.getStatus() == OrderStatus.CANCELLED
+                      || order.getStatus() == OrderStatus.REFUNDED;
+              return ended ? seen.shippingAddress(null) : seen;
+            });
   }
 
   @Override

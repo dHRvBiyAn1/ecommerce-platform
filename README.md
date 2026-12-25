@@ -374,7 +374,8 @@ establish a successful live smoke result.
   coupon, without the delivery cost. It does not change the stock.
   Each role has its own addresses: `/api/v1/orders` holds the caller's own orders,
   `/api/v1/orders/admin/**` is for admins and `/api/v1/orders/seller` shows a seller
-  their own items only. Items ordered before sellers were stored do not show there.
+  their own items of paid orders only. Items ordered before sellers were stored do not
+  show there.
 - Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the

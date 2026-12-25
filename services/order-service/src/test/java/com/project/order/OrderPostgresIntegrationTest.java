@@ -276,11 +276,15 @@ class OrderPostgresIntegrationTest {
               return product(id).sellerId(id.startsWith("mine") ? seller : other);
             });
     String shared = checkout("seller-1", "mine-1", "theirs-1", "mine-2").getId();
-    checkout("seller-2", "theirs-1");
-    checkout("seller-3", "mine-1");
+    String cancelled = checkout("seller-2", "theirs-1").getId();
+    String old = checkout("seller-3", "mine-1").getId();
+    checkout("seller-4", "mine-1", "theirs-1"); // never paid
+    for (String id : List.of(shared, cancelled, old)) {
+      service.onPaymentResult(id, "payment-" + id, PaymentStatus.COMPLETED);
+    }
+    service.cancelOrder(cancelled, userId, false);
     jdbc.update( // an order from before sellers were stored
-        "UPDATE order_items SET seller_id = NULL WHERE order_id <> ? AND product_id = 'mine-1'",
-        shared);
+        "UPDATE order_items SET seller_id = NULL WHERE order_id = ?", old);
 
     var seen = service.getSellerOrders(seller, PageRequest.of(0, 20));
 
@@ -297,6 +301,12 @@ class OrderPostgresIntegrationTest {
             });
     assertThat(service.getSellerOrders(other, PageRequest.of(0, 1)).getTotalElements())
         .isEqualTo(2);
+    for (String ended : List.of("CANCELLED", "REFUNDED")) {
+      jdbc.update("UPDATE orders SET status = ? WHERE id = ?", ended, cancelled);
+      assertThat(service.getSellerOrders(other, PageRequest.of(0, 20)).getContent())
+          .extracting(order -> order.getId(), order -> order.getShippingAddress() == null)
+          .containsExactlyInAnyOrder(tuple(shared, false), tuple(cancelled, true));
+    }
 
     long before = orders.count();
     refused(

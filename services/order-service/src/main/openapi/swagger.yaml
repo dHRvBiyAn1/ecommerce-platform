@@ -369,6 +369,7 @@ paths:
       summary: get seller orders
       description: Orders with items of the calling seller, latest first. They hold only these items
         and the delivery address. Orders from before sellers were stored are missing.
+        Unpaid orders are missing too, and cancelled or refunded orders come without the address.
   "/api/v1/orders/admin":
     get:
       tags:
