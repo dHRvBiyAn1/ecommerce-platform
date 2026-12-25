@@ -19,6 +19,7 @@ import { Dialog } from "@/components/dialog";
 import { Pages } from "@/components/pages";
 import { ProductCard, ProductCardSkeleton } from "@/components/product-card";
 import { Stars } from "@/components/stars";
+import { mayOpen } from "@/lib/menus";
 import { persisted } from "@/lib/persisted";
 import { seo } from "@/lib/seo";
 import { SWATCHES, formatMoney } from "@/lib/utils";
@@ -439,7 +440,7 @@ class FilterGroup {
               [class.opacity-60]="result.isPlaceholderData()"
             >
               @for (p of products(); track p.id) {
-                @if ($index === 4) {
+                @if ($index === 4 && mayOpen("/account/become-seller")) {
                   <a
                     routerLink="/account/become-seller"
                     class="group/tile flex items-center gap-4 rounded-2xl bg-[#0C0F19] p-5 text-white"
@@ -532,6 +533,7 @@ class FilterGroup {
   `,
 })
 export class CatalogPage {
+  protected readonly mayOpen = mayOpen;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);

@@ -79,6 +79,7 @@ it("shows one customer and keeps notes", async () => {
     }),
     http.get("*/v1/products/admin/reviews", () => HttpResponse.json({ total: 0, content: [] })),
     http.get("*/v1/products/admin/wishlists/ada", () => HttpResponse.json([])),
+    http.get("*/admin/users/ada/sessions", () => HttpResponse.json([])),
     http.get("*/admin/users/ada/notes", () => HttpResponse.json(notes)),
     http.post("*/admin/users/ada/notes", async ({ request }) => {
       const { text } = (await request.json()) as { text: string };

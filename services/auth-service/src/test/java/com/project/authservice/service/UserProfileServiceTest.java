@@ -64,7 +64,7 @@ class UserProfileServiceTest {
             null,
             true);
     when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-    when(userRepository.save(user)).thenReturn(user);
+    when(userRepository.saveAndFlush(user)).thenReturn(user);
     when(credentialRepository.findByUserIdAndAuthProvider(userId, AuthProvider.LOCAL))
         .thenReturn(Optional.of(new com.project.authservice.entity.UserCredential()));
     when(userMapper.toDto(user, true)).thenReturn(profile);
@@ -77,7 +77,7 @@ class UserProfileServiceTest {
     assertThat(user.getShippingAddress().getStreet()).isEqualTo("Shipping");
     assertThat(user.getBillingAddress().getStreet()).isEqualTo("Billing");
     assertThat(result).isSameAs(profile);
-    verify(userRepository).save(user);
+    verify(userRepository).saveAndFlush(user);
     verify(userMapper).toDto(user, true);
   }
 

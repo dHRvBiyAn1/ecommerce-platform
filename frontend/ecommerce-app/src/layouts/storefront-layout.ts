@@ -3,17 +3,14 @@ import { Component, ElementRef, computed, effect, inject, signal, viewChild } fr
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import {
   LucideArrowRight,
-  LucideBell,
   LucideCheck,
   LucideChevronDown,
+  LucideDynamicIcon,
   LucideHeart,
   LucideLogOut,
   LucideMenu,
-  LucidePackage,
   LucideSearch,
-  LucideSettings,
   LucideShoppingCart,
-  LucideStore,
   LucideUserRound,
   LucideZap,
 } from "@lucide/angular";
@@ -25,6 +22,7 @@ import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { SkipToContent } from "@/components/skip-to-content";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { toast } from "@/components/toaster";
+import { accountMenu, footerMenu, mayOpen, rules } from "@/lib/menus";
 import { injectSignOut } from "@/lib/sign-out";
 import { errorMessage, initials } from "@/lib/utils";
 import { auth } from "@/stores/auth";
@@ -47,17 +45,14 @@ interface NavLink {
     CdkMenuTrigger,
     Dialog,
     LucideArrowRight,
-    LucideBell,
     LucideCheck,
     LucideChevronDown,
+    LucideDynamicIcon,
     LucideHeart,
     LucideLogOut,
     LucideMenu,
-    LucidePackage,
     LucideSearch,
-    LucideSettings,
     LucideShoppingCart,
-    LucideStore,
     LucideUserRound,
     LucideZap,
     MobileBottomNav,
@@ -78,7 +73,9 @@ interface NavLink {
             <svg lucideZap class="size-3.5 fill-accent text-[#CAF235]"></svg> Free shipping on orders over ₹499
           </span>
           <span class="hidden w-40 justify-end gap-5 text-white/60 md:flex">
-            <a routerLink="/account/orders" class="hover:text-white">Track order</a>
+            @if (mayOpen("/account/orders")) {
+              <a routerLink="/account/orders" class="hover:text-white">Track order</a>
+            }
             <a routerLink="/help" class="hover:text-white">Help</a>
           </span>
         </div>
@@ -137,6 +134,9 @@ interface NavLink {
           </form>
 
           <div class="ml-auto flex items-center gap-0.5 md:ml-0">
+            @if (rules().area; as area) {
+              <a routerLink="/admin" class="btn btn-outline btn-sm mr-1 whitespace-nowrap">{{ area }}</a>
+            }
             <app-theme-toggle class="hidden md:block" />
             @if (auth.isAuthenticated()) {
               <button
@@ -154,32 +154,36 @@ interface NavLink {
             } @else {
               <a routerLink="/login" class="btn btn-ghost btn-icon" aria-label="Sign in"><svg lucideUserRound></svg></a>
             }
-            <a
-              routerLink="/account/saved"
-              class="btn btn-ghost btn-icon relative hidden md:inline-flex"
-              [attr.aria-label]="'Saved products, ' + saved.items().length"
-            >
-              <svg lucideHeart></svg>
-              @if (saved.items().length > 0) {
-                <span class="absolute right-2 top-2 size-2 rounded-full bg-red-500 ring-2 ring-background"></span>
-              }
-            </a>
-            <a
-              routerLink="/cart"
-              class="btn btn-ghost btn-icon relative bg-secondary"
-              [attr.aria-label]="'Cart, ' + cart.totalItems() + (cart.totalItems() === 1 ? ' item' : ' items')"
-            >
-              <svg lucideShoppingCart></svg>
-              <!-- Built anew for every count, so that it pops. -->
-              @for (count of [cart.totalItems()]; track count) {
-                @if (count > 0) {
-                  <span
-                    class="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 animate-pop place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-foreground"
-                    >{{ count }}</span
-                  >
+            @if (mayOpen("/account/saved")) {
+              <a
+                routerLink="/account/saved"
+                class="btn btn-ghost btn-icon relative hidden md:inline-flex"
+                [attr.aria-label]="'Saved products, ' + saved.items().length"
+              >
+                <svg lucideHeart></svg>
+                @if (saved.items().length > 0) {
+                  <span class="absolute right-2 top-2 size-2 rounded-full bg-red-500 ring-2 ring-background"></span>
                 }
-              }
-            </a>
+              </a>
+            }
+            @if (mayOpen("/cart")) {
+              <a
+                routerLink="/cart"
+                class="btn btn-ghost btn-icon relative bg-secondary"
+                [attr.aria-label]="'Cart, ' + cart.totalItems() + (cart.totalItems() === 1 ? ' item' : ' items')"
+              >
+                <svg lucideShoppingCart></svg>
+                <!-- Built anew for every count, so that it pops. -->
+                @for (count of [cart.totalItems()]; track count) {
+                  @if (count > 0) {
+                    <span
+                      class="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 animate-pop place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-foreground"
+                      >{{ count }}</span
+                    >
+                  }
+                }
+              </a>
+            }
           </div>
         </header>
       </div>
@@ -193,23 +197,9 @@ interface NavLink {
             <span class="truncate text-xs lowercase text-muted-foreground">{{ auth.user()?.email }}</span>
           </div>
           <div role="separator" class="-mx-1 my-1 h-px bg-border"></div>
-          <a cdkMenuItem class="menu-item" routerLink="/account/orders">
-            <svg lucidePackage class="h-4 w-4"></svg> My orders
-          </a>
-          <a cdkMenuItem class="menu-item" routerLink="/account/profile">
-            <svg lucideUserRound class="h-4 w-4"></svg> Profile
-          </a>
-          <a cdkMenuItem class="menu-item" routerLink="/account/notifications">
-            <svg lucideBell class="h-4 w-4"></svg> Notifications
-          </a>
-          <div role="separator" class="-mx-1 my-1 h-px bg-border"></div>
-          @if (auth.isSeller()) {
-            <a cdkMenuItem class="menu-item" routerLink="/admin">
-              <svg lucideSettings class="h-4 w-4"></svg> Seller / admin
-            </a>
-          } @else {
-            <a cdkMenuItem class="menu-item" routerLink="/account/become-seller">
-              <svg lucideStore class="h-4 w-4"></svg> Become a seller
+          @for (link of accountLinks(); track link.path) {
+            <a cdkMenuItem class="menu-item" [routerLink]="link.path">
+              <svg [lucideIcon]="link.icon" class="h-4 w-4"></svg> {{ link.label }}
             </a>
           }
           <div role="separator" class="-mx-1 my-1 h-px bg-border"></div>
@@ -350,6 +340,9 @@ export class StorefrontLayout {
   private readonly signOut = injectSignOut();
 
   protected readonly auth = auth;
+  protected readonly rules = rules;
+  protected readonly mayOpen = mayOpen;
+  protected readonly accountLinks = accountMenu;
   protected readonly cart = cart;
   protected readonly saved = saved;
   private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>("searchBox");
@@ -374,27 +367,12 @@ export class StorefrontLayout {
   ]);
   protected readonly footer = computed<{ title: string; links: NavLink[] }[]>(() => [
     { title: "Shop", links: [this.allProducts, ...this.nav()] },
-    {
-      title: "Support",
-      links: [
-        { label: "Help centre", path: "/help" },
-        { label: "Track order", path: "/account/orders" },
-        { label: "Shipping", path: "/shipping" },
-        { label: "Saved products", path: "/account/saved" },
-      ],
-    },
-    {
-      title: "Company",
-      links: [
-        { label: "About", path: "/about" },
-        { label: "Sell on Étoile", path: "/account/become-seller" },
-      ],
-    },
+    ...footerMenu(),
   ]);
 
   constructor() {
     effect(() => {
-      if (!auth.isAuthenticated()) return saved.clear();
+      if (!auth.isAuthenticated() || !mayOpen("/cart")) return saved.clear();
       void cart.fetch();
       void saved.fetch();
     });

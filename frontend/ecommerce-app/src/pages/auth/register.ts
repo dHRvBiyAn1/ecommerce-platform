@@ -8,6 +8,7 @@ import { login, me, register } from "@/api/auth";
 import { Field } from "@/components/field";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
+import { MobileSchema } from "@/lib/mobile";
 import { seo } from "@/lib/seo";
 import { errorMessage } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
@@ -17,6 +18,7 @@ import { cart } from "@/stores/cart";
 const Schema = z.object({
   displayName: z.string().min(2, "Min 2 characters").max(80),
   email: z.string().email("Enter a valid email"),
+  phone: MobileSchema,
   password: z
     .string()
     .min(10, "Min 10 characters")
@@ -56,6 +58,10 @@ const Schema = z.object({
             class="input"
             [formField]="form.fields.email"
           />
+        </app-field>
+
+        <app-field label="Mobile number" [error]="form.error(form.fields.phone)">
+          <input class="input" type="tel" autocomplete="tel" placeholder="+91 98765 43210" [formField]="form.fields.phone" />
         </app-field>
 
         <app-field label="Password">
@@ -113,7 +119,7 @@ export class RegisterPage {
   protected readonly show = signal(false);
   protected readonly form = zodForm(
     Schema,
-    { displayName: "", email: "", password: "" },
+    { displayName: "", email: "", phone: "", password: "" },
     { showErrorsOnBlur: true },
   );
   protected readonly checks = computed(() => {

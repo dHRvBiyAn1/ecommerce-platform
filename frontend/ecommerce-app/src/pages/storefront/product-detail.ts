@@ -23,6 +23,7 @@ import { ProductCard } from "@/components/product-card";
 import { ProductReviewsSection } from "@/components/product-reviews";
 import { Stars } from "@/components/stars";
 import { toast } from "@/components/toaster";
+import { mayOpen } from "@/lib/menus";
 import { seo } from "@/lib/seo";
 import { injectShopping } from "@/lib/shopping";
 import { SWATCHES, compact, earlierPrice, formatMoney } from "@/lib/utils";
@@ -229,55 +230,57 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
               }
             </div>
 
-            <div class="mt-6 flex items-center gap-2.5">
-              <div role="group" aria-label="Quantity" class="flex h-12 items-center rounded-full border border-input">
+            @if (mayOpen("/cart")) {
+              <div class="mt-6 flex items-center gap-2.5">
+                <div role="group" aria-label="Quantity" class="flex h-12 items-center rounded-full border border-input">
+                  <button
+                    type="button"
+                    class="grid size-11 place-items-center rounded-full disabled:opacity-30"
+                    aria-label="One less"
+                    [disabled]="qty() <= 1"
+                    (click)="qty.set(qty() - 1)"
+                  >
+                    <svg lucideMinus class="size-4"></svg>
+                  </button>
+                  <span class="min-w-[2ch] text-center text-sm font-medium tabular-nums" aria-live="polite">{{ qty() }}</span>
+                  <button
+                    type="button"
+                    class="grid size-11 place-items-center rounded-full disabled:opacity-30"
+                    aria-label="One more"
+                    [disabled]="qty() >= p.stockQuantity"
+                    (click)="qty.set(qty() + 1)"
+                  >
+                    <svg lucidePlus class="size-4"></svg>
+                  </button>
+                </div>
                 <button
                   type="button"
-                  class="grid size-11 place-items-center rounded-full disabled:opacity-30"
-                  aria-label="One less"
-                  [disabled]="qty() <= 1"
-                  (click)="qty.set(qty() - 1)"
+                  class="btn btn-primary btn-lg hidden flex-1 md:inline-flex"
+                  [disabled]="p.stockQuantity <= 0 || adding()"
+                  (click)="add(p)"
                 >
-                  <svg lucideMinus class="size-4"></svg>
+                  <svg lucideShoppingCart></svg>
+                  {{ p.stockQuantity > 0 ? "Add to cart — " + formatMoney(p.price * qty()) : "Sold out" }}
                 </button>
-                <span class="min-w-[2ch] text-center text-sm font-medium tabular-nums" aria-live="polite">{{ qty() }}</span>
                 <button
                   type="button"
-                  class="grid size-11 place-items-center rounded-full disabled:opacity-30"
-                  aria-label="One more"
-                  [disabled]="qty() >= p.stockQuantity"
-                  (click)="qty.set(qty() + 1)"
+                  class="btn btn-outline ml-auto size-12 p-0 md:ml-0"
+                  [attr.aria-label]="'Save ' + p.name"
+                  [attr.aria-pressed]="isSaved()"
+                  (click)="shopping.toggleSaved(p)"
                 >
-                  <svg lucidePlus class="size-4"></svg>
+                  <svg lucideHeart [class]="isSaved() ? 'animate-pop fill-red-500 text-red-500' : ''"></svg>
                 </button>
               </div>
               <button
                 type="button"
-                class="btn btn-primary btn-lg hidden flex-1 md:inline-flex"
+                class="btn btn-secondary btn-lg mt-2.5 w-full"
                 [disabled]="p.stockQuantity <= 0 || adding()"
-                (click)="add(p)"
+                (click)="buyNow(p)"
               >
-                <svg lucideShoppingCart></svg>
-                {{ p.stockQuantity > 0 ? "Add to cart — " + formatMoney(p.price * qty()) : "Sold out" }}
+                Buy now
               </button>
-              <button
-                type="button"
-                class="btn btn-outline ml-auto size-12 p-0 md:ml-0"
-                [attr.aria-label]="'Save ' + p.name"
-                [attr.aria-pressed]="isSaved()"
-                (click)="shopping.toggleSaved(p)"
-              >
-                <svg lucideHeart [class]="isSaved() ? 'animate-pop fill-red-500 text-red-500' : ''"></svg>
-              </button>
-            </div>
-            <button
-              type="button"
-              class="btn btn-secondary btn-lg mt-2.5 w-full"
-              [disabled]="p.stockQuantity <= 0 || adding()"
-              (click)="buyNow(p)"
-            >
-              Buy now
-            </button>
+            }
 
             <ul class="mt-6 divide-y rounded-2xl border text-sm">
               <li class="flex items-center gap-4 p-4">
@@ -367,22 +370,24 @@ function choices(products: Product[], nameOf: (p: Product) => string | undefined
           </section>
         }
 
-        <div class="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t bg-background/95 px-4 py-2.5 backdrop-blur md:hidden">
-          <div class="flex items-center gap-4">
-            <p class="leading-tight">
-              <span class="block text-[11px] text-muted-foreground">Total</span>
-              <span class="font-semibold tabular-nums">{{ formatMoney(p.price * qty()) }}</span>
-            </p>
-            <button
-              type="button"
-              class="btn btn-primary h-11 flex-1"
-              [disabled]="p.stockQuantity <= 0 || adding()"
-              (click)="add(p)"
-            >
-              <svg lucideShoppingCart></svg> {{ p.stockQuantity > 0 ? "Add to cart" : "Sold out" }}
-            </button>
+        @if (mayOpen("/cart")) {
+          <div class="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t bg-background/95 px-4 py-2.5 backdrop-blur md:hidden">
+            <div class="flex items-center gap-4">
+              <p class="leading-tight">
+                <span class="block text-[11px] text-muted-foreground">Total</span>
+                <span class="font-semibold tabular-nums">{{ formatMoney(p.price * qty()) }}</span>
+              </p>
+              <button
+                type="button"
+                class="btn btn-primary h-11 flex-1"
+                [disabled]="p.stockQuantity <= 0 || adding()"
+                (click)="add(p)"
+              >
+                <svg lucideShoppingCart></svg> {{ p.stockQuantity > 0 ? "Add to cart" : "Sold out" }}
+              </button>
+            </div>
           </div>
-        </div>
+        }
       </div>
 
       <dialog appDialog class="dialog max-w-3xl" [attr.aria-label]="'Pictures of ' + p.name" [(open)]="zoomed">
@@ -448,6 +453,7 @@ export class ProductDetailPage {
   protected readonly lowStock = LOW_STOCK;
   protected readonly freeShipping = FREE_SHIPPING;
   protected readonly shippingCost = SHIPPING_COST;
+  protected readonly mayOpen = mayOpen;
   protected readonly formatMoney = formatMoney;
   protected readonly compact = compact;
   protected readonly colourOf = colourOf;

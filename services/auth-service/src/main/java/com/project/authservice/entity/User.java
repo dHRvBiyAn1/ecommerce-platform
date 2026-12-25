@@ -1,10 +1,12 @@
 package com.project.authservice.entity;
 
+import com.project.common.constant.Roles;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -31,6 +33,17 @@ public class User {
     if (id == null) id = UUID.randomUUID();
   }
 
+  /** Customers and sellers need a mobile number. Admins do not. */
+  public boolean needsPhone() {
+    Set<String> names = roles.stream().map(Role::getName).collect(Collectors.toSet());
+    return !names.contains(Roles.ADMIN)
+        && (names.contains(Roles.CUSTOMER) || names.contains(Roles.SELLER));
+  }
+
+  public boolean lacksPhone() {
+    return phone == null && needsPhone();
+  }
+
   @Column(nullable = false, unique = true)
   private String email;
 
@@ -38,7 +51,7 @@ public class User {
 
   private String imageUrl;
 
-  @Column(length = 20)
+  @Column(length = 20, unique = true)
   private String phone;
 
   private boolean active = true;

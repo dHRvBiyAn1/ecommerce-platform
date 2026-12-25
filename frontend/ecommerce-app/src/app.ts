@@ -45,6 +45,14 @@ export class App {
       }
       hadToken = hasToken;
     });
+
+    // Also when a renewed token says that the mobile number is missing. The sign-in pages move on by themselves.
+    effect(() => {
+      const settled = !router.currentNavigation() && router.navigated;
+      if (auth.lacksPhone() && settled && !/^\/(login|register|oauth2|mobile-number)\b/.test(router.url)) {
+        void router.navigateByUrl(router.url, { onSameUrlNavigation: "reload", replaceUrl: true });
+      }
+    });
   }
 
   protected reload() {

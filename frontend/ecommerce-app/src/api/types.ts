@@ -75,6 +75,16 @@ export interface RegistrationRequest {
   email: string;
   password: string;
   displayName: string;
+  phone: string;
+}
+
+/** One device where somebody is signed in. */
+export interface LoginSession {
+  id: string;
+  userAgent?: string;
+  lastUsedAt: string;
+  /** This is the browser that asks. */
+  current: boolean;
 }
 
 // ---- Product ----
