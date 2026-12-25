@@ -573,6 +573,44 @@ class PaymentDurabilityTest {
   }
 
   @Test
+  void twoReturnsOfOneOrderAreBothRefundedOnceWhenTheProviderFailsFirst() {
+    Persistence persistence = new Persistence();
+    UUID userId = UUID.randomUUID();
+    persistence.persist(completedPayment(userId));
+    PaymentGateway gateway = gateway();
+    when(gateway.paidOnlyAtProvider()).thenReturn(true);
+    org.mockito.Mockito.doThrow(new PaymentException("balance too low"))
+        .doNothing()
+        .when(gateway)
+        .refund(any(), any(), any(), any());
+    PaymentServiceImpl service = service(persistence, gateway, order(userId));
+    BigDecimal first = new BigDecimal("30.00");
+    BigDecimal second = new BigDecimal("20.50");
+
+    assertThatThrownBy(() -> service.refundReturn("order-1", "lamp", first))
+        .hasMessageContaining("balance");
+    assertThatThrownBy(() -> service.refundReturn("order-1", "vase", second))
+        .hasMessageContaining("Another refund");
+    service.refundReturn("order-1", "lamp", first); // Kafka sends both again
+    service.refundReturn("order-1", "vase", second);
+    service.recoverCancelsAndRefunds();
+    service.recoverCancelsAndRefunds();
+    service.refundReturn("order-1", "vase", second);
+
+    Payment payment = persistence.payment("payment-1");
+    assertThat(payment.getRefundedAmount()).isEqualByComparingTo("50.50");
+    assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PARTIALLY_REFUNDED);
+    verify(gateway, org.mockito.Mockito.times(2))
+        .refund(any(), eq(first), any(), eq("return:order-1:lamp"));
+    verify(gateway).refund(any(), eq(second), any(), eq("return:order-1:vase"));
+    assertThat(persistence.outbox)
+        .extracting(PaymentOutboxEvent::getPayload)
+        .satisfiesExactly(
+            event -> assertThat(event).contains("\"refundAmount\":30.00"),
+            event -> assertThat(event).contains("\"refundAmount\":20.50"));
+  }
+
+  @Test
   void openPaymentsAreCheckedLaterEvenWhenOneCheckFails() {
     Persistence persistence = new Persistence();
     UUID userId = UUID.randomUUID();

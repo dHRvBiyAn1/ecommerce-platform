@@ -34,6 +34,10 @@ public class PaymentEvent extends BaseEvent {
   private UUID userId;
   private String userEmail;
   private BigDecimal amount;
+
+  /** Only for refunds: what this refund gave back. */
+  private BigDecimal refundAmount;
+
   private String currency;
   private String paymentMethod;
   private String failureReason;

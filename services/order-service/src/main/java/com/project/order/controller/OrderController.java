@@ -148,6 +148,28 @@ public class OrderController implements OrdersApi {
   }
 
   @Override
+  @PreAuthorize("hasAuthority('" + Permissions.ORDERS_CANCEL + "')")
+  public ResponseEntity<com.project.order.generated.model.ApiResponseOrderResponse> requestReturn(
+      String orderId, String productId, com.project.order.generated.model.ReturnRequest request) {
+    return ResponseEntity.ok(
+        envelope(
+            Responses.success(
+                orderService.requestReturn(
+                    orderId, productId, CurrentUser.requireId(), request.getReason()))));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.ORDERS_REFUND + "') and hasRole('ADMIN')")
+  public ResponseEntity<com.project.order.generated.model.ApiResponseOrderResponse> answerReturn(
+      String orderId, String productId, com.project.order.generated.model.ReturnAnswer answer) {
+    return ResponseEntity.ok(
+        envelope(
+            Responses.success(
+                orderService.answerReturn(
+                    orderId, productId, answer.getApproved(), answer.getReason()))));
+  }
+
+  @Override
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<com.project.order.generated.model.ApiResponsePageOrderResponse>
       getOrdersByStatus(

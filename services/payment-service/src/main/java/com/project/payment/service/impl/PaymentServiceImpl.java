@@ -44,6 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PaymentServiceImpl implements PaymentService {
 
   private static final int MAX_OPTIMISTIC_ATTEMPTS = 3;
+  private static final String RETURN_KEY = "return:";
 
   private final PaymentRepository paymentRepository;
   private final PaymentOperationRepository operationRepository;
@@ -430,7 +431,7 @@ public class PaymentServiceImpl implements PaymentService {
                 payment.setLastWebhookProvider(receipt.getProvider());
                 payment.setLastWebhookEventId(receipt.getEventId());
               }
-              addTransition(payment, outboxId, outboxId, type);
+              addTransition(payment, outboxId, outboxId, type, null);
             });
     Payment.StateTransition transition = requiredStateTransition(saved, outboxId);
     if (receipt.getTransitionSequence() == null) {
@@ -476,12 +477,34 @@ public class PaymentServiceImpl implements PaymentService {
     return paymentMapper.toResponse(executeRefund(paymentId, operation));
   }
 
+  @Override
+  public void refundReturn(String orderId, String productId, BigDecimal amount) {
+    Payment payment =
+        paymentRepository
+            .findByOrderId(orderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Payment for order", orderId));
+    String key = RETURN_KEY + orderId + ":" + productId;
+    PaymentOperation operation =
+        claimOperation("REFUND", payment.getUserId(), key, orderId, amount, "Item returned")
+            .operation();
+    // It was started before. If it is not done yet, recoverCancelsAndRefunds finishes it.
+    if (operation.getPaymentId() != null) return;
+    operation.setPaymentId(payment.getId());
+    executeRefund(payment.getId(), operationRepository.save(operation));
+  }
+
   private Payment executeRefund(String paymentId, PaymentOperation operation) {
     Payment claimed;
     try {
       claimed = claimRefund(paymentId, operation);
     } catch (RuntimeException exception) {
-      if ("CLAIMED".equals(operation.getStatus())) { // else the provider may have it already
+      // Nobody waits for the answer of a return, so it stays open while another refund runs.
+      boolean later =
+          operation.getIdempotencyKey().startsWith(RETURN_KEY)
+              && (!(exception instanceof PaymentException)
+                  || findPayment(paymentId).getActiveRefundOperationId() != null);
+      if ("CLAIMED".equals(operation.getStatus())
+          && !later) { // else the provider may have it already
         operation.setStatus("BLOCKED");
         operation.setCompletedAt(LocalDateTime.now());
         operationRepository.save(operation);
@@ -681,7 +704,8 @@ public class PaymentServiceImpl implements PaymentService {
                   payment,
                   operation.getId(),
                   stableId("operation", operation.getId(), type.name()),
-                  type);
+                  type,
+                  null);
             });
     Payment.StateTransition transition = requiredStateTransition(saved, operation.getId());
     operation.setEventType(transition.eventType());
@@ -709,7 +733,11 @@ public class PaymentServiceImpl implements PaymentService {
   }
 
   private void addTransition(
-      Payment payment, String sourceId, String outboxId, PaymentEvent.Type type) {
+      Payment payment,
+      String sourceId,
+      String outboxId,
+      PaymentEvent.Type type,
+      BigDecimal refundAmount) {
     if (payment.getStateTransitions() == null)
       payment.setStateTransitions(new java.util.ArrayList<>());
     payment
@@ -719,7 +747,7 @@ public class PaymentServiceImpl implements PaymentService {
                 sourceId,
                 type.name(),
                 outboxId,
-                payload(type, payment),
+                payload(type, payment, refundAmount),
                 payment.getStateTransitions().stream()
                         .mapToLong(Payment.StateTransition::transitionSequence)
                         .max()
@@ -765,13 +793,18 @@ public class PaymentServiceImpl implements PaymentService {
       PaymentOperation operation, PaymentEvent.Type type, Payment payment) {
     if (operation.getPayload() == null) {
       String operationId = operation.getId();
+      BigDecimal refundAmount = operation.getAmount();
       Payment saved =
           updatePaymentWithRetry(
               payment.getId(),
               current -> {
                 if (stateTransition(current, operationId) == null) {
                   addTransition(
-                      current, operationId, stableId("operation", operationId, type.name()), type);
+                      current,
+                      operationId,
+                      stableId("operation", operationId, type.name()),
+                      type,
+                      refundAmount);
                 }
               });
       Payment.StateTransition transition = requiredStateTransition(saved, operationId);
@@ -827,9 +860,9 @@ public class PaymentServiceImpl implements PaymentService {
     }
   }
 
-  private String payload(PaymentEvent.Type type, Payment payment) {
+  private String payload(PaymentEvent.Type type, Payment payment, BigDecimal refundAmount) {
     try {
-      return objectMapper.writeValueAsString(toEvent(type, payment));
+      return objectMapper.writeValueAsString(toEvent(type, payment, refundAmount));
     } catch (JacksonException exception) {
       throw new IllegalStateException("Unable to snapshot payment event", exception);
     }
@@ -901,7 +934,7 @@ public class PaymentServiceImpl implements PaymentService {
     return key != null && !key.isBlank();
   }
 
-  private PaymentEvent toEvent(PaymentEvent.Type type, Payment payment) {
+  private PaymentEvent toEvent(PaymentEvent.Type type, Payment payment, BigDecimal refundAmount) {
     return PaymentEvent.paymentEventBuilder()
         .type(type)
         .paymentId(payment.getId())
@@ -910,6 +943,7 @@ public class PaymentServiceImpl implements PaymentService {
         .userId(payment.getUserId())
         .userEmail(payment.getUserEmail())
         .amount(payment.getAmount())
+        .refundAmount(refundAmount)
         .currency(payment.getCurrency())
         .paymentMethod(payment.getPaymentMethod())
         .failureReason(payment.getFailureReason())

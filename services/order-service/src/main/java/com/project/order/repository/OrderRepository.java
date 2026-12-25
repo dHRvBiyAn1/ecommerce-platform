@@ -38,25 +38,26 @@ public interface OrderRepository extends JpaRepository<Order, String> {
           + "AND o.sagaState.workflow = CHECKOUT AND o.sagaState.stage = COMPLETED")
   List<String> findUnpaidOrderIds(LocalDateTime before);
 
-  /** Units sold per product and day. Unpaid, cancelled and refunded orders do not count. */
+  /** Units sold per product and day, without returns. Unpaid and cancelled orders do not count. */
   @Query(
       "SELECT i.productId AS productId, CAST(o.createdAt AS LocalDate) AS day, "
           + "SUM(i.quantity) AS units FROM Order o JOIN o.items i "
           + "WHERE o.createdAt >= :from AND o.status NOT IN (PENDING, CANCELLED, REFUNDED) "
+          + "AND (i.returnStatus IS NULL OR i.returnStatus <> APPROVED) "
           + "GROUP BY i.productId, CAST(o.createdAt AS LocalDate)")
   List<DailySales> sumSalesSince(LocalDateTime from);
 
-  /** Number and value of the paid orders per day. */
+  /** Number and value of the paid orders per day, less what was returned. */
   @Query(
       "SELECT CAST(o.createdAt AS LocalDate) AS day, COUNT(o) AS orders, "
-          + "SUM(o.totalAmount) AS revenue FROM Order o "
+          + "SUM(o.totalAmount - o.refundedAmount) AS revenue FROM Order o "
           + "WHERE o.createdAt >= :from AND o.status NOT IN (PENDING, CANCELLED, REFUNDED) "
           + "GROUP BY CAST(o.createdAt AS LocalDate)")
   List<DailyRevenueRow> sumRevenueSince(LocalDateTime from);
 
-  /** What each customer ordered and paid for so far. */
+  /** What each customer ordered and paid for so far, less what was returned. */
   @Query(
-      "SELECT o.userId AS userId, COUNT(o) AS orders, SUM(o.totalAmount) AS spent, "
+      "SELECT o.userId AS userId, COUNT(o) AS orders, SUM(o.totalAmount - o.refundedAmount) AS spent, "
           + "MAX(o.createdAt) AS lastOrderAt FROM Order o "
           + "WHERE o.status NOT IN (PENDING, CANCELLED, REFUNDED) GROUP BY o.userId")
   List<CustomerTotalsRow> sumByCustomer();

@@ -62,6 +62,7 @@ public class OrderServiceImpl implements OrderService {
   private static final int MAX_OPTIMISTIC_ATTEMPTS = 3;
   private static final Duration OPERATION_LEASE = Duration.ofSeconds(30);
   private static final Duration PAYMENT_WINDOW = Duration.ofMinutes(30);
+  private static final Duration RETURN_WINDOW = Duration.ofDays(7);
 
   private final OrderRepository orderRepository;
   private final ProductClient productClient;
@@ -189,6 +190,10 @@ public class OrderServiceImpl implements OrderService {
   }
 
   private void saveOutboxEvent(Order order, String eventType) {
+    saveOutboxEvent(order, eventType, null);
+  }
+
+  private void saveOutboxEvent(Order order, String eventType, OrderItem returned) {
     if (order.getOutboxEvents() == null) {
       order.setOutboxEvents(new ArrayList<>());
     }
@@ -199,7 +204,7 @@ public class OrderServiceImpl implements OrderService {
             .aggregateType("ORDER")
             .aggregateId(order.getId())
             .eventType(eventType)
-            .payload(snapshotPayload(order, eventType))
+            .payload(snapshotPayload(order, eventType, returned))
             .status("PENDING")
             .attempts(0)
             .nextAttemptAt(LocalDateTime.now())
@@ -522,7 +527,7 @@ public class OrderServiceImpl implements OrderService {
     return Duration.ofSeconds(Math.min(60, Math.max(1, attempts) * 5L));
   }
 
-  private String snapshotPayload(Order order, String eventType) {
+  private String snapshotPayload(Order order, String eventType, OrderItem returned) {
     List<OrderEvent.Item> items =
         order.getItems() == null
             ? List.of()
@@ -546,6 +551,8 @@ public class OrderServiceImpl implements OrderService {
             .totalAmount(order.getTotalAmount())
             .currency(order.getCurrency())
             .items(items)
+            .returnedProductId(returned == null ? null : returned.getProductId())
+            .refundAmount(returned == null ? null : returned.getRefundAmount())
             .build();
     try {
       return objectMapper.writeValueAsString(event);
@@ -559,6 +566,8 @@ public class OrderServiceImpl implements OrderService {
       case "CANCELLED" -> OrderEvent.Type.CANCELLED;
       case "PAYMENT_COMPLETED" -> OrderEvent.Type.PAYMENT_COMPLETED;
       case "PAYMENT_FAILED" -> OrderEvent.Type.PAYMENT_FAILED;
+      case "RETURN_APPROVED" -> OrderEvent.Type.RETURN_APPROVED;
+      case "RETURN_REJECTED" -> OrderEvent.Type.RETURN_REJECTED;
       case "STATUS_CHANGED" ->
           switch (status) {
             case CONFIRMED -> OrderEvent.Type.CONFIRMED;
@@ -748,6 +757,101 @@ public class OrderServiceImpl implements OrderService {
   }
 
   @Override
+  public OrderResponse requestReturn(String orderId, String productId, UUID userId, String reason) {
+    return orderMapper.toResponse(
+        updateOrderWithRetry(
+            orderId,
+            order -> {
+              if (!order.getUserId().equals(userId)) {
+                throw new ForbiddenOperationException("Not your order");
+              }
+              OrderItem item = item(order, productId);
+              if (order.getStatus() != OrderStatus.DELIVERED
+                  || order.getDeliveredAt() == null
+                  || order.getDeliveredAt().isBefore(LocalDateTime.now().minus(RETURN_WINDOW))) {
+                throw new OrderValidationException(
+                    "You can return items within 7 days after delivery");
+              }
+              if (order.getPaymentStatus() != PaymentStatus.COMPLETED
+                  && order.getPaymentStatus() != PaymentStatus.PARTIALLY_REFUNDED) {
+                throw new OrderValidationException("There is no payment to give back");
+              }
+              if (item.getReturnStatus() != null) {
+                throw new OrderValidationException("You already asked to return this item");
+              }
+              BigDecimal amount = refundAmount(order, item);
+              if (amount.compareTo(BigDecimal.ONE) < 0) { // the payment provider refuses less
+                throw new OrderValidationException(
+                    "You paid too little for this item to return it");
+              }
+              item.setReturnStatus(ReturnStatus.REQUESTED);
+              item.setReturnReason(reason);
+              item.setRefundAmount(amount);
+              order.setUpdatedAt(LocalDateTime.now());
+            }));
+  }
+
+  @Override
+  public OrderResponse answerReturn(
+      String orderId, String productId, boolean approved, String reason) {
+    if (!approved && (reason == null || reason.isBlank())) {
+      throw new OrderValidationException("Tell the customer why you refuse the return");
+    }
+    return orderMapper.toResponse(
+        updateOrderWithRetry(
+            orderId,
+            order -> {
+              OrderItem item = item(order, productId);
+              if (item.getReturnStatus() != ReturnStatus.REQUESTED) {
+                throw new OrderValidationException("No return waits for an answer");
+              }
+              item.setReturnStatus(approved ? ReturnStatus.APPROVED : ReturnStatus.REJECTED);
+              item.setReturnAnswer(reason);
+              if (approved) {
+                BigDecimal refunded = order.getRefundedAmount().add(item.getRefundAmount());
+                BigDecimal left = order.getTotalAmount().subtract(refunded);
+                if (left.signum() > 0 && left.compareTo(BigDecimal.ONE) < 0) {
+                  // The payment provider refuses this, and the customer would wait for nothing.
+                  throw new OrderValidationException(
+                      "A return must leave nothing or at least 1.00");
+                }
+                order.setRefundedAmount(refunded);
+              }
+              order.setUpdatedAt(LocalDateTime.now());
+              // The event makes payment-service give the money back.
+              saveOutboxEvent(order, approved ? "RETURN_APPROVED" : "RETURN_REJECTED", item);
+            }));
+  }
+
+  private static OrderItem item(Order order, String productId) {
+    return order.getItems().stream()
+        .filter(item -> item.getProductId().equals(productId))
+        .findFirst()
+        .orElseThrow(() -> new ResourceNotFoundException("Order item", productId));
+  }
+
+  /**
+   * The item's part of what was paid without delivery, so with tax and less the coupon. Rounding
+   * the running total makes all items together exactly that amount.
+   */
+  private static BigDecimal refundAmount(Order order, OrderItem returned) {
+    BigDecimal paid = order.getTotalAmount().subtract(order.getShippingCost()).max(BigDecimal.ZERO);
+    BigDecimal before = BigDecimal.ZERO;
+    for (OrderItem item : order.getItems()) {
+      if (item == returned) break;
+      before = before.add(item.getTotalPrice());
+    }
+    BigDecimal after = before.add(returned.getTotalPrice());
+    return share(paid, after, order.getSubtotal())
+        .subtract(share(paid, before, order.getSubtotal()));
+  }
+
+  private static BigDecimal share(BigDecimal paid, BigDecimal part, BigDecimal whole) {
+    if (whole.signum() == 0) return BigDecimal.ZERO;
+    return paid.multiply(part).divide(whole, 2, RoundingMode.HALF_UP);
+  }
+
+  @Override
   public void onPaymentResult(String orderId, String paymentId, PaymentStatus paymentStatus) {
     Order order = orderRepository.findById(orderId).orElse(null);
     if (order == null) {
@@ -826,10 +930,7 @@ public class OrderServiceImpl implements OrderService {
             order.setPaymentId(paymentId);
             order.setPaymentStatus(paymentStatus);
             order.setUpdatedAt(LocalDateTime.now());
-            // The customer already knows that the order is cancelled.
-            if (order.getStatus() != OrderStatus.CANCELLED) {
-              saveOutboxEvent(order, "STATUS_CHANGED");
-            }
+            // No event: payment-service tells the customer, and the order status did not change.
           });
     }
   }

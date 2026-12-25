@@ -369,6 +369,9 @@ establish a successful live smoke result.
   India time) from a database trigger. The shop prints it at `/invoice/{orderId}`.
   The shop details on it are examples in `src/pages/account/invoice.ts`; it is not
   a valid tax invoice.
+  A customer can ask to return whole items for 7 days after delivery, and an admin
+  accepts or refuses. Accepting refunds the item with its tax, less its part of the
+  coupon, without the delivery cost. It does not change the stock.
 - Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the

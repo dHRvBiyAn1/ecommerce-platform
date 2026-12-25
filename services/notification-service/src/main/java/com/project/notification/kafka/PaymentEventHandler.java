@@ -39,7 +39,7 @@ public class PaymentEventHandler {
               "Your refund is being processed. Amount: "
                   + event.getCurrency()
                   + " "
-                  + event.getAmount(),
+                  + (event.getRefundAmount() == null ? event.getAmount() : event.getRefundAmount()),
               event.getEventId());
       default -> {
         /* ignore INITIATED/PROCESSING */

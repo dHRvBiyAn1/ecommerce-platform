@@ -28,7 +28,9 @@ public class OrderEvent extends BaseEvent {
     REFUNDED,
     PAYMENT_PENDING,
     PAYMENT_COMPLETED,
-    PAYMENT_FAILED
+    PAYMENT_FAILED,
+    RETURN_APPROVED,
+    RETURN_REJECTED
   }
 
   private Type type;
@@ -39,6 +41,11 @@ public class OrderEvent extends BaseEvent {
   private BigDecimal totalAmount;
   private String currency;
   private List<Item> items;
+
+  /** Only for returns: which product, and what the customer gets back for it. */
+  private String returnedProductId;
+
+  private BigDecimal refundAmount;
 
   @Data
   @NoArgsConstructor

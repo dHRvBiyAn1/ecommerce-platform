@@ -28,6 +28,7 @@ class OrderEventHandlerTest {
     "SHIPPED,ORDER,Shipped: ORD-1",
     "DELIVERED,ORDER,Delivered: ORD-1",
     "CANCELLED,ORDER,Cancelled: ORD-1",
+    "RETURN_REJECTED,ORDER,Return not accepted for ORD-1",
     "REFUNDED,PAYMENT,Refund issued for ORD-1"
   })
   void recordsCustomerVisibleLifecycleEventsWithTheirDeduplicationKey(
@@ -67,6 +68,7 @@ class OrderEventHandlerTest {
     handler.handle(new OrderEvent());
     handler.handle(event(OrderEvent.Type.PROCESSING));
     handler.handle(event(OrderEvent.Type.PAYMENT_PENDING));
+    handler.handle(event(OrderEvent.Type.RETURN_APPROVED)); // the refund has its own message
     verifyNoInteractions(notifications);
   }
 

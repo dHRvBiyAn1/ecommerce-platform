@@ -18,15 +18,14 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   PROCESSING: "SHIPPED",
   SHIPPED: "DELIVERED",
 };
-const FILTERS = {
-  All: null,
+const FILTERS: Record<string, OrderStatus[]> = {
   Unpaid: ["PENDING"],
   "To send": ["CONFIRMED", "PROCESSING"],
   Shipped: ["SHIPPED"],
   Delivered: ["DELIVERED"],
   Cancelled: ["CANCELLED", "REFUNDED"],
 };
-type Filter = keyof typeof FILTERS;
+const wantsReturn = (o: Order) => o.items.some((i) => i.returnStatus === "REQUESTED");
 
 @Component({
   selector: "app-admin-orders",
@@ -128,9 +127,10 @@ export class AdminOrdersPage {
     queryFn: () => listAllOrders(200),
   }));
   protected readonly orders = computed(() => this.result.data()?.content ?? []);
-  protected readonly filters = Object.keys(FILTERS) as Filter[];
-  protected readonly filter = signal<Filter>("All");
-  protected only(filter: Filter) {
+  protected readonly filters = ["All", ...Object.keys(FILTERS), "Returns"];
+  protected readonly filter = signal("All");
+  protected only(filter: string) {
+    if (filter === "Returns") return this.orders().filter(wantsReturn);
     return this.orders().filter((o) => FILTERS[filter]?.includes(o.status) ?? true);
   }
 

@@ -35,6 +35,9 @@ public interface PaymentService {
       String paymentReference,
       PaymentWebhookRequest webhook);
 
+  /** Refunds a returned product once, however often it is called. */
+  void refundReturn(String orderId, String productId, BigDecimal amount);
+
   PaymentResponse refundPayment(
       String paymentId, String reason, BigDecimal amount, String idempotencyKey);
 
