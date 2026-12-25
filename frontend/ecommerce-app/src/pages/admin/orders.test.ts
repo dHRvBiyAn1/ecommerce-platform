@@ -158,6 +158,6 @@ it("shows a seller the own items and the address, and nothing to change", async 
 
   expect(await screen.findByText("1 × Lamp")).toBeInTheDocument();
   expect(screen.getAllByText("Asha Rao, 42 Linking Road, Mumbai, 400050")).not.toHaveLength(0);
-  expect(screen.getByText("Shipped")).toBeInTheDocument();
+  expect(screen.getAllByText("Shipped")).not.toHaveLength(0);
   expect(screen.queryByRole("combobox")).toBeNull();
 });

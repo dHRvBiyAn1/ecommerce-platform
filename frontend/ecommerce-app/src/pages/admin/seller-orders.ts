@@ -34,6 +34,7 @@ import { formatDate, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
           <td class="align-top">
             <span class="whitespace-nowrap font-medium">{{ o.orderNumber.replace("ORD-", "#") }}</span>
             <span class="block whitespace-nowrap text-xs text-muted-foreground">{{ formatDate(o.createdAt) }}</span>
+            <span class="badge mt-1 md:!hidden" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
             <address class="mt-2 text-xs not-italic text-muted-foreground md:hidden">{{ address(o) }}</address>
           </td>
           <td class="align-top">
@@ -55,7 +56,7 @@ import { formatDate, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
           <td class="align-top max-md:hidden">
             <address class="max-w-xs not-italic text-muted-foreground">{{ address(o) }}</address>
           </td>
-          <td class="align-top">
+          <td class="align-top max-md:hidden">
             <span class="badge" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
           </td>
         </ng-template>
@@ -75,7 +76,7 @@ export class SellerOrdersPage {
     { label: "Order", value: (o) => o.createdAt },
     { label: "Your items" },
     { label: "Deliver to", value: (o) => o.shippingAddress?.fullName, wide: true },
-    { label: "Status", value: (o) => o.status },
+    { label: "Status", value: (o) => o.status, wide: true },
   ];
 
   // shortcut: the latest 200 orders, page on the server when a seller has more

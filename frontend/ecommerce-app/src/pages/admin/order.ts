@@ -36,7 +36,8 @@ import { formatDate, formatDay, formatMoney, statusBadge, statusLabel } from "@/
         <span badge class="flex flex-wrap gap-1.5">
           <span class="badge" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
           @if (returnBadge(o); as r) {
-            <span class="badge" [class]="r.badge">{{ r.label }}</span>
+            <!-- No room on a phone. The item itself shows it too. -->
+            <span class="badge max-sm:hidden" [class]="r.badge">{{ r.label }}</span>
           }
         </span>
       }
