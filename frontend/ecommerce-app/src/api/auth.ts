@@ -1,6 +1,7 @@
 import client from "@/api/client";
 import type {
   ApiResponse,
+  LoginSession,
   RegistrationRequest,
   TokenResponse,
   UserProfile,
@@ -52,4 +53,21 @@ export async function updateProfile(
     patch,
   );
   return data.data;
+}
+
+/** An admin gives the id of a user. Everybody else gets their own logins. */
+const sessionsOf = (userId?: string) => (userId ? `/admin/users/${userId}/sessions` : "/user/sessions");
+
+export async function listSessions(userId?: string): Promise<LoginSession[]> {
+  const { data } = await client.get<LoginSession[]>(sessionsOf(userId));
+  return data;
+}
+
+export async function endSession(id: string, userId?: string): Promise<void> {
+  await client.delete(`${sessionsOf(userId)}/${id}`);
+}
+
+/** Ends all logins of a user, or all of your own except this one. */
+export async function endSessions(userId?: string): Promise<void> {
+  await client.delete(sessionsOf(userId));
 }

@@ -26,8 +26,23 @@ const allowed =
 
 const forbidden = (paths: string[]): Routes => paths.map((path) => ({ path, component: UnauthorizedPage }));
 
+/** Sends people without a mobile number to the page that asks for it, whatever they open. */
+const lacksPhone: CanMatchFn = () => {
+  if (!auth.lacksPhone()) return false;
+  const router = inject(Router);
+  const from = router.currentNavigation()?.extractedUrl.toString();
+  return new RedirectCommand(router.parseUrl("/mobile-number"), { replaceUrl: true, state: { from } });
+};
+
 export const routes: Routes = [
   { path: "oauth2/redirect", component: OAuth2RedirectPage },
+  {
+    path: "mobile-number",
+    canMatch: [signedIn],
+    component: AuthLayout,
+    children: [{ path: "", loadComponent: () => import("@/pages/auth/mobile-number").then((m) => m.MobileNumberPage) }],
+  },
+  { path: "**", canMatch: [lacksPhone], children: [] },
   // Outside the shop's layout, so that only the invoice is printed.
   {
     path: "invoice/:id",

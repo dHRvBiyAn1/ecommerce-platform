@@ -108,6 +108,8 @@ class GeneratedClientContractTest {
 
   @MockitoBean private UserProfileService userProfileService;
 
+  @MockitoBean private com.project.authservice.service.LoginSessionService loginSessionService;
+
   @MockitoBean private SellerApplicationService sellerApplicationService;
 
   @MockitoBean private KeyManager keyManager;
@@ -700,6 +702,13 @@ class GeneratedClientContractTest {
             Map.entry(
                 "/api/admin/users/{userId}/notes", Set.of(RequestMethod.GET, RequestMethod.POST)),
             Map.entry("/api/admin/users/{userId}/notes/{noteId}", Set.of(RequestMethod.DELETE)),
+            Map.entry("/api/user/sessions", Set.of(RequestMethod.GET, RequestMethod.DELETE)),
+            Map.entry("/api/user/sessions/{sessionId}", Set.of(RequestMethod.DELETE)),
+            Map.entry(
+                "/api/admin/users/{userId}/sessions",
+                Set.of(RequestMethod.GET, RequestMethod.DELETE)),
+            Map.entry(
+                "/api/admin/users/{userId}/sessions/{sessionId}", Set.of(RequestMethod.DELETE)),
             Map.entry("/api/admin/users/{userId}/active", Set.of(RequestMethod.PUT)),
             Map.entry("/api/admin/users/{userId}/roles", Set.of(RequestMethod.PUT)));
     var registered =

@@ -45,6 +45,9 @@ ports, stack operations, and release-evidence checks.
   [authentication contract](../../docs/authentication.md).
 - Profiles use `GET` and `PUT /api/user/profile`; password changes require an
   authenticated user. Normal REST responses use the shared API envelope.
+- Registration needs a mobile number, one account per number. Users see and end
+  their logins under `/api/user/sessions`, admins those of a user under
+  `/api/admin/users/{userId}/sessions`.
 - Google and GitHub sign-in are enabled only when both credentials for that
   provider are configured. `GET /api/auth/providers` advertises the configured
   options.

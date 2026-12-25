@@ -56,6 +56,9 @@ public class SellerApplicationService {
    */
   @Transactional
   public SellerApplicationResponse apply(UUID userId, SellerApplicationRequest req) {
+    if (userRepository.findById(userId).filter(User::lacksPhone).isPresent()) {
+      throw new ValidationException("Add your mobile number first");
+    }
     SellerApplication app = repository.findByUserId(userId).orElse(null);
     if (app != null) {
       if (app.getStatus() == SellerApplicationStatus.PENDING) {

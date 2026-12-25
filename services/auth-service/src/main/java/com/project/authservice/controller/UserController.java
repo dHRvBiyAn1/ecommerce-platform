@@ -3,13 +3,17 @@ package com.project.authservice.controller;
 import com.project.authservice.generated.api.UserProfileApi;
 import com.project.authservice.generated.model.ApiResponseSellerApplicationResponse;
 import com.project.authservice.generated.model.ApiResponseUserProfileDto;
+import com.project.authservice.generated.model.LoginSession;
 import com.project.authservice.generated.model.SellerApplicationRequest;
 import com.project.authservice.generated.model.UserUpdateRequest;
 import com.project.authservice.mapper.AuthApiMapper;
 import com.project.authservice.security.AuthenticatedUserValidator;
+import com.project.authservice.service.LoginSessionService;
 import com.project.authservice.service.SellerApplicationService;
 import com.project.authservice.service.UserProfileService;
+import com.project.authservice.util.CookieUtils;
 import com.project.common.web.Responses;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -24,6 +28,7 @@ public class UserController implements UserProfileApi {
 
   private final UserProfileService userProfileService;
   private final SellerApplicationService sellerApplicationService;
+  private final LoginSessionService loginSessionService;
   private final AuthenticatedUserValidator authenticatedUserValidator;
   private final AuthApiMapper apiMapper;
 
@@ -44,7 +49,7 @@ public class UserController implements UserProfileApi {
     UUID userId =
         authenticatedUserValidator.requireUserId(
             SecurityContextHolder.getContext().getAuthentication());
-    var profile = userProfileService.updateProfile(userId, userUpdateRequest);
+    var profile = userProfileService.updateOwnProfile(userId, userUpdateRequest);
     return ResponseEntity.ok(apiMapper.toApiUserProfile(Responses.success(profile)));
   }
 
@@ -72,5 +77,31 @@ public class UserController implements UserProfileApi {
     var response = sellerApplicationService.apply(userId, sellerApplicationRequest);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(apiMapper.toApiSellerApplication(Responses.created(response)));
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<List<LoginSession>> listMySessions() {
+    return ResponseEntity.ok(
+        loginSessionService.list(currentUserId(), CookieUtils.currentRefreshToken()));
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<Void> endMyOtherSessions() {
+    loginSessionService.endOthers(currentUserId(), CookieUtils.currentRefreshToken());
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<Void> endMySession(UUID sessionId) {
+    loginSessionService.end(currentUserId(), sessionId);
+    return ResponseEntity.noContent().build();
+  }
+
+  private UUID currentUserId() {
+    return authenticatedUserValidator.requireUserId(
+        SecurityContextHolder.getContext().getAuthentication());
   }
 }

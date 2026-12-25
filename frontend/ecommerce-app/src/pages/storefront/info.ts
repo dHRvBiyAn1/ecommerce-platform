@@ -72,6 +72,7 @@ export const INFO: Record<string, Info> = {
     intro: "Only what the shop needs to work.",
     parts: [
       ["Sign-in cookie", "Keeps you signed in. It is set when you sign in and removed when you sign out."],
+      ["Google account", "After you sign in with Google, a cookie keeps Google's number for your account for 180 days, so that we can offer you the same account again."],
       ["Storage in your browser", "Your cart, your sign-in, light or dark mode, and whether you view the shop as a grid or a list."],
       ["Razorpay", "Razorpay may set its own cookies when you pay."],
       ["Advertising", "We use no advertising or tracking cookies."],

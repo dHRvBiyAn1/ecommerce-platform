@@ -21,7 +21,21 @@ and [ClientCredentialsService](../services/auth-service/src/main/java/com/projec
 - Refresh tokens are random opaque values; only SHA-256 hashes are stored.
   Rotation reuses a family ID and detection of a revoked token revokes that
   family. Logout blacklists a supplied access token and revokes the refresh
-  token.
+  token. Expired rows are deleted once a day.
+- One family is one login. Users list and end their own logins under
+  `/api/user/sessions`, admins those of a user under
+  `/api/admin/users/{userId}/sessions`. Changing the password ends all other
+  logins, blocking a user ends all of them. A blocked user can neither renew a
+  login nor sign in with Google. An access token that was already issued works
+  until it runs out: up to 15 minutes, or 1 hour with the dev profile.
+- Customers and sellers need a mobile number, admins do not. It is stored in one
+  form (`+91` and ten digits, or another country code) and is unique. Registration
+  requires it. For an account without one, the access token has no `permissions`
+  and carries `phone_missing: true` until the user saves a number with
+  `PUT /api/user/profile` and renews the token. Only an admin can clear a number.
+- After a Google login, the HttpOnly cookie `google_account` keeps Google's own
+  account id (`sub`) for 180 days. `/oauth2/authorization/google` sends it as
+  `login_hint`; with `?prompt=select_account` Google shows its account list.
 - User JWTs are RS256 signed. Claims include UUID `sub`, `email`, `roles` already
   prefixed with `ROLE_`, and fine-grained `permissions`; the header contains
   `kid`. `GET /.well-known/jwks.json` publishes current and configured previous
