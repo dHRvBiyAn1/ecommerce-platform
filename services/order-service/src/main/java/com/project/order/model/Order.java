@@ -70,6 +70,10 @@ public class Order {
   private BigDecimal shippingCost;
   private BigDecimal discountAmount;
   private BigDecimal totalAmount;
+
+  /** What the customer got back for approved returns. */
+  @Builder.Default private BigDecimal refundedAmount = BigDecimal.ZERO;
+
   private String currency;
 
   @JdbcTypeCode(SqlTypes.JSON)

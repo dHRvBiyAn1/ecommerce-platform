@@ -32,7 +32,7 @@ const MOST_DAYS = 365;
       <section class="card mt-4 p-5" aria-label="Revenue">
         <h2 class="mb-3 font-semibold">Revenue</h2>
         <app-revenue-chart [days]="now()" />
-        <p class="mt-4 text-xs text-muted-foreground">Paid orders with tax and delivery. Cancelled and refunded orders do not count.</p>
+        <p class="mt-4 text-xs text-muted-foreground">Paid orders with tax and delivery. Cancelled orders and returned items do not count.</p>
       </section>
       <section class="card mt-4 p-5" aria-label="Best sellers">
         <h2 class="font-semibold">Best sellers</h2>

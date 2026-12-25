@@ -322,7 +322,7 @@ class OrderGeneratedClientHttpTest {
                     Map.Entry::getKey,
                     java.util.stream.Collectors.groupingBy(
                         Map.Entry::getValue, java.util.stream.Collectors.counting())));
-    assertThat(registered).hasSize(9);
+    assertThat(registered).hasSize(10);
     registered
         .values()
         .forEach(methods -> methods.values().forEach(count -> assertThat(count).isEqualTo(1L)));

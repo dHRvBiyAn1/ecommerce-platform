@@ -10,6 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.project.common.exception.ForbiddenOperationException;
+import com.project.common.exception.ResourceNotFoundException;
 import com.project.order.application.mapper.OrderMapperImpl;
 import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
@@ -209,6 +211,92 @@ class OrderPostgresIntegrationTest {
               assertThat(customer.getLastOrderAt().toLocalDate())
                   .isEqualTo(revenue.get(2).getDay());
             });
+  }
+
+  @Test
+  void returnsGiveBackThePaidPriceOfEachItemOnce() {
+    // 3 x 10.00 + 5.40 tax + delivery - 1.00 coupon: 34.40 for the items, 11.47 or 11.46 each
+    String id = checkout("return-1", "product-a", "product-b", "product-c").getId();
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+    jdbc.update("UPDATE orders SET discount_amount = 1, total_amount = total_amount - 1");
+    refused(() -> service.requestReturn(id, "product-a", userId, "Too big"), "7 days"); // not sent
+    jdbc.update("UPDATE orders SET status = 'DELIVERED', delivered_at = now() - INTERVAL '8 days'");
+    refused(() -> service.requestReturn(id, "product-a", userId, "Too big"), "7 days"); // too late
+    jdbc.update("UPDATE orders SET delivered_at = now() AT TIME ZONE 'UTC' - INTERVAL '6 days'");
+    assertThatThrownBy(() -> service.requestReturn(id, "product-a", UUID.randomUUID(), "Mine"))
+        .isInstanceOf(ForbiddenOperationException.class);
+    refused(() -> service.answerReturn(id, "product-a", true, null), "No return waits");
+
+    BigDecimal sum = BigDecimal.ZERO;
+    for (String product : List.of("product-a", "product-b", "product-c")) {
+      service.requestReturn(id, product, userId, "Too big");
+    }
+    refused(() -> service.requestReturn(id, "product-a", userId, "Again"), "already asked");
+    for (var item : service.getOrder(id).getItems()) sum = sum.add(item.getRefundAmount());
+    assertThat(sum).isEqualByComparingTo("34.40");
+
+    refused(() -> service.answerReturn(id, "product-b", false, " "), "why");
+    service.answerReturn(id, "product-b", false, "It was worn");
+    service.answerReturn(id, "product-a", true, null);
+    refused(() -> service.answerReturn(id, "product-a", true, null), "No return waits");
+
+    Order saved = orders.findById(id).orElseThrow();
+    assertThat(saved.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+    assertThat(saved.getRefundedAmount()).isEqualByComparingTo("11.47");
+    assertThat(saved.getItems())
+        .extracting(item -> item.getReturnStatus().name(), item -> item.getReturnAnswer())
+        .containsExactly(
+            tuple("APPROVED", null), tuple("REJECTED", "It was worn"), tuple("REQUESTED", null));
+    assertThat(saved.getOutboxEvents())
+        .extracting(OutboxEvent::getEventType)
+        .containsExactly("CREATED", "PAYMENT_COMPLETED", "RETURN_REJECTED", "RETURN_APPROVED");
+    assertThat(saved.getOutboxEvents().get(3).getPayload())
+        .contains(
+            "\"type\":\"RETURN_APPROVED\"",
+            "\"returnedProductId\":\"product-a\"",
+            "\"refundAmount\":11.47");
+
+    // The reports leave out what came back.
+    assertThat(service.getProductSales(1))
+        .extracting("productId")
+        .containsExactly("product-b", "product-c");
+    BigDecimal kept = saved.getTotalAmount().subtract(new BigDecimal("11.47"));
+    assertThat(service.getRevenue(1).get(0).getRevenue()).isEqualByComparingTo(kept);
+    assertThat(service.getCustomerTotals().get(0).getSpent()).isEqualByComparingTo(kept);
+  }
+
+  @Test
+  void returnsThatCannotBeRefundedAreRefusedAtOnce() {
+    String id = checkout("return-2", "product-a", "product-b").getId();
+    jdbc.update("UPDATE orders SET status = 'DELIVERED', delivered_at = NULL");
+    refused(() -> service.requestReturn(id, "product-a", userId, "Too big"), "7 days");
+    jdbc.update("UPDATE orders SET delivered_at = now() AT TIME ZONE 'UTC'");
+    refused(() -> service.requestReturn(id, "product-a", userId, "Too big"), "no payment");
+    jdbc.update("UPDATE orders SET payment_status = 'PARTIALLY_REFUNDED', shipping_cost = 0");
+    assertThatThrownBy(() -> service.requestReturn(id, "product-x", userId, "Too big"))
+        .isInstanceOf(ResourceNotFoundException.class);
+
+    // A coupon took nearly everything off: each item cost 0.80.
+    jdbc.update("UPDATE orders SET total_amount = 1.60");
+    refused(() -> service.requestReturn(id, "product-a", userId, "Too big"), "too little");
+    jdbc.update("UPDATE orders SET subtotal = 0");
+    refused(() -> service.requestReturn(id, "product-a", userId, "Too big"), "too little");
+
+    // The provider would refuse a refund that leaves 0.50.
+    jdbc.update("UPDATE orders SET subtotal = 20, total_amount = 23.60");
+    service.requestReturn(id, "product-a", userId, "Too big");
+    jdbc.update("UPDATE orders SET total_amount = 12.30");
+    refused(() -> service.answerReturn(id, "product-a", false, null), "why");
+    refused(() -> service.answerReturn(id, "product-a", true, null), "at least 1.00");
+    jdbc.update("UPDATE orders SET total_amount = 11.80"); // nothing left is fine
+    service.answerReturn(id, "product-a", true, null);
+
+    assertThat(orders.findById(id).orElseThrow().getRefundedAmount()).isEqualByComparingTo("11.80");
+  }
+
+  private static void refused(
+      org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String why) {
+    assertThatThrownBy(call).isInstanceOf(OrderValidationException.class).hasMessageContaining(why);
   }
 
   @Test

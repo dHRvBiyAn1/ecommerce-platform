@@ -180,6 +180,119 @@ paths:
       description: Creates an order for the authenticated customer. The optional idempotency
         key is scoped to that customer; reuse it only to replay the same logical create
         request.
+  "/api/v1/orders/{orderId}/returns/{productId}":
+    post:
+      tags:
+      - Orders
+      operationId: request_return
+      summary: Ask to return an item
+      description: Customers can ask within 7 days after delivery, once for each product of their own order.
+      parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReturnRequest"
+        required: true
+      responses:
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Operation forbidden
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Order or item not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseOrderResponse"
+      security:
+      - bearerAuth: []
+    put:
+      tags:
+      - Orders
+      operationId: answer_return
+      summary: Accept or refuse a return
+      description: Administrator only. Accepting refunds the item with its tax, without the delivery cost.
+      parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReturnAnswer"
+        required: true
+      responses:
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Operation forbidden
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Order or item not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseOrderResponse"
+      security:
+      - bearerAuth: []
   "/api/v1/orders/{orderId}/cancel":
     post:
       tags:
@@ -588,6 +701,29 @@ components:
       - DELIVERED
       - CANCELLED
       - REFUNDED
+    ReturnRequest:
+      required:
+      - reason
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          x-field-extra-annotation: '@jakarta.validation.constraints.Pattern(regexp = "[\\s\\S]*[^\\x00-\\x20][\\s\\S]*", message = "Tell us why you return it")'
+          x-not-null-message: Tell us why you return it
+          x-size-message: The reason must not exceed 500 characters
+    ReturnAnswer:
+      required:
+      - approved
+      type: object
+      properties:
+        approved:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 500
+          description: Needed when the return is refused. The customer can read it.
+          x-size-message: The reason must not exceed 500 characters
     OrderStatusUpdateRequest:
       required:
       - status
@@ -839,6 +975,24 @@ components:
           type: number
           nullable: true
           x-jackson-json-include-policy: ALWAYS
+        returnStatus:
+          type: string
+          nullable: true
+          description: Missing as long as nobody asked for a return.
+          enum:
+          - REQUESTED
+          - APPROVED
+          - REJECTED
+        returnReason:
+          type: string
+          nullable: true
+        returnAnswer:
+          type: string
+          nullable: true
+        refundAmount:
+          type: number
+          nullable: true
+          description: What the customer gets back when the return is accepted.
     OrderResponse:
       type: object
       properties:

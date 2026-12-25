@@ -42,7 +42,7 @@ public class PurchaseService {
         }
         case CANCELLED, REFUNDED -> mongo.remove(line, Purchase.class);
         default -> {
-          // Not paid yet.
+          // Not paid yet, or a return: a returned product can still be reviewed.
         }
       }
     }

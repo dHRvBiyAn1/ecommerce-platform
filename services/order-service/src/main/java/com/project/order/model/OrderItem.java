@@ -1,6 +1,8 @@
 package com.project.order.model;
 
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import java.math.BigDecimal;
 import lombok.*;
 
@@ -20,4 +22,12 @@ public class OrderItem {
   private BigDecimal unitPrice;
   private BigDecimal discountAmount;
   private BigDecimal totalPrice;
+
+  /** Null as long as nobody asked for a return. */
+  @Enumerated(EnumType.STRING)
+  private ReturnStatus returnStatus;
+
+  private String returnReason;
+  private String returnAnswer;
+  private BigDecimal refundAmount;
 }

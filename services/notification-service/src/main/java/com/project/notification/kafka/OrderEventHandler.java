@@ -79,6 +79,15 @@ public class OrderEventHandler {
               "Cancelled: " + orderNumber,
               "Your order has been cancelled.",
               event.getEventId());
+      case RETURN_REJECTED ->
+          notificationService.record(
+              event.getUserId(),
+              event.getUserEmail(),
+              "EMAIL",
+              "ORDER",
+              "Return not accepted for " + orderNumber,
+              "We could not accept your return. Open the order in the shop to see why.",
+              event.getEventId());
       case REFUNDED ->
           notificationService.record(
               event.getUserId(),

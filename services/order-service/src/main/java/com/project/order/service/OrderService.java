@@ -39,6 +39,12 @@ public interface OrderService {
 
   OrderResponse cancelOrder(String orderId, UUID userId, boolean isAdmin);
 
+  /** The customer asks to return one product of a delivered order. */
+  OrderResponse requestReturn(String orderId, String productId, UUID userId, String reason);
+
+  /** An administrator accepts a return, which refunds it, or refuses it with a reason. */
+  OrderResponse answerReturn(String orderId, String productId, boolean approved, String reason);
+
   /** Called by the payment-events consumer when payment status changes. */
   void onPaymentResult(
       String orderId, String paymentId, com.project.order.model.PaymentStatus paymentStatus);

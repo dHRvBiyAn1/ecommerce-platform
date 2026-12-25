@@ -6,6 +6,7 @@ import com.project.order.model.Order;
 import com.project.order.model.OrderItem;
 import com.project.order.model.OrderStatus;
 import com.project.order.model.PaymentStatus;
+import com.project.order.model.ReturnStatus;
 import com.project.order.model.ShippingAddress;
 import org.mapstruct.Mapper;
 
@@ -25,6 +26,14 @@ public interface OrderMapper {
 
   default OrderResponse.StatusEnum toApiStatus(OrderStatus status) {
     return status == null ? null : OrderResponse.StatusEnum.valueOf(status.name());
+  }
+
+  default com.project.order.generated.model.OrderItemResponse.ReturnStatusEnum toApiReturnStatus(
+      ReturnStatus status) {
+    return status == null
+        ? null
+        : com.project.order.generated.model.OrderItemResponse.ReturnStatusEnum.valueOf(
+            status.name());
   }
 
   default OrderResponse.PaymentStatusEnum toApiPaymentStatus(PaymentStatus status) {

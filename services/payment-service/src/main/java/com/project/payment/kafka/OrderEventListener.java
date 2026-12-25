@@ -23,6 +23,9 @@ public class OrderEventListener {
     if (event.getType() == OrderEvent.Type.CANCELLED) {
       // An error must leave this method, so that Kafka sends the event again.
       paymentService.cancelPaymentByOrderId(event.getOrderId());
+    } else if (event.getType() == OrderEvent.Type.RETURN_APPROVED) {
+      paymentService.refundReturn(
+          event.getOrderId(), event.getReturnedProductId(), event.getRefundAmount());
     }
   }
 }

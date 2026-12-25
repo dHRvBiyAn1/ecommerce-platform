@@ -35,6 +35,7 @@ export const auth = {
     const want = role.startsWith("ROLE_") ? role : `ROLE_${role}`;
     return Boolean(claims()?.roles?.includes(want));
   },
+  owns: (userId: string) => claims()?.sub === userId,
   isAdmin: () => auth.hasRole("ADMIN"),
   isSeller: () => auth.hasRole("SELLER") || auth.isAdmin(),
   isAuthenticated(): boolean {

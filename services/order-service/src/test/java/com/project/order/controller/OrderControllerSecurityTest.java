@@ -122,6 +122,44 @@ class OrderControllerSecurityTest {
   }
 
   @Test
+  void customersAskForReturnsAndOnlyAdminsAnswerThem() throws Exception {
+    String url = "/api/v1/orders/order-1/returns/product-1";
+    when(orderService.requestReturn("order-1", "product-1", OWNER, "Too big"))
+        .thenReturn(response("order-1", OWNER, OrderStatus.DELIVERED));
+
+    for (String reason : java.util.List.of("Too big", " ")) {
+      mockMvc
+          .perform(
+              post(url)
+                  .with(customer(OWNER, Permissions.ORDERS_CANCEL))
+                  .contentType("application/json")
+                  .content("{\"reason\":\"" + reason + "\"}"))
+          .andExpect(reason.isBlank() ? status().isBadRequest() : status().isOk());
+    }
+    mockMvc
+        .perform(
+            put(url)
+                .with(customer(OWNER, Permissions.ORDERS_REFUND))
+                .contentType("application/json")
+                .content("{\"approved\":true}"))
+        .andExpect(status().isForbidden());
+    verify(orderService, times(0)).answerReturn(any(), any(), eq(true), any());
+    mockMvc
+        .perform(
+            put(url)
+                .with(
+                    jwt()
+                        .jwt(token -> token.subject(OTHER.toString()).claim("token_type", "user"))
+                        .authorities(
+                            new SimpleGrantedAuthority(Permissions.ORDERS_REFUND),
+                            new SimpleGrantedAuthority("ROLE_ADMIN")))
+                .contentType("application/json")
+                .content("{\"approved\":true}"))
+        .andExpect(status().isOk());
+    verify(orderService).answerReturn("order-1", "product-1", true, null);
+  }
+
+  @Test
   void adminWithUpdatePermissionCanTransitionOrderStatus() throws Exception {
     when(orderService.updateOrderStatus(eq("order-1"), any(OrderStatusUpdateRequest.class)))
         .thenReturn(response("order-1", OWNER, OrderStatus.SHIPPED));

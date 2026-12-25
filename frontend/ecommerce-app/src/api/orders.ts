@@ -66,3 +66,18 @@ export async function updateOrderStatus(id: string, status: OrderStatus): Promis
   });
   return data.data;
 }
+
+export async function requestReturn(id: string, productId: string, reason: string): Promise<Order> {
+  const { data } = await client.post<ApiResponse<Order>>(`/v1/orders/${id}/returns/${productId}`, { reason });
+  return data.data;
+}
+
+/** Admin: accepting a return refunds it. The customer can read why it was refused. */
+export async function answerReturn(
+  id: string,
+  productId: string,
+  answer: { approved: boolean; reason?: string },
+): Promise<Order> {
+  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/${id}/returns/${productId}`, answer);
+  return data.data;
+}

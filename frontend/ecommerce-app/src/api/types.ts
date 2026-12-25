@@ -223,6 +223,10 @@ export interface OrderItem {
   unitPrice: number;
   discountAmount?: number;
   totalPrice: number;
+  returnStatus?: "REQUESTED" | "APPROVED" | "REJECTED" | null;
+  returnReason?: string | null;
+  returnAnswer?: string | null;
+  refundAmount?: number | null;
 }
 
 export interface Address {

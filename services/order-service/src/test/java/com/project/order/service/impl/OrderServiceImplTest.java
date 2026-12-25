@@ -468,7 +468,7 @@ class OrderServiceImplTest {
   }
 
   @Test
-  void refundRecordsThePaymentOutcomeAndEmitsAStatusEvent() {
+  void refundRecordsThePaymentOutcomeWithoutAnnouncingTheOldStatusAgain() {
     Order order = pendingOrder();
     when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
     when(orderRepository.save(any(Order.class)))
@@ -478,10 +478,7 @@ class OrderServiceImplTest {
 
     assertThat(order.getPaymentId()).isEqualTo("payment-1");
     assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
-    assertThat(order.getOutboxEvents())
-        .singleElement()
-        .extracting(event -> event.getEventType())
-        .isEqualTo("STATUS_CHANGED");
+    assertThat(order.getOutboxEvents()).isNull();
   }
 
   @Test
