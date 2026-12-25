@@ -126,6 +126,32 @@ public class PaymentController implements PaymentsApi {
     return accessible(paymentService.verifyPayment(paymentId, request));
   }
 
+  // ---- Payments of any customer, for administrators ----
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.PAYMENTS_READ + "') and hasRole('ADMIN')")
+  public ResponseEntity<com.project.payment.generated.model.ApiResponsePayment> getAnyPaymentById(
+      String paymentId) {
+    return ResponseEntity.ok(
+        paymentEnvelope(Responses.success(paymentService.getPayment(paymentId))));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.PAYMENTS_READ + "') and hasRole('ADMIN')")
+  public ResponseEntity<com.project.payment.generated.model.ApiResponsePayment>
+      getAnyPaymentByReference(String reference) {
+    return ResponseEntity.ok(
+        paymentEnvelope(Responses.success(paymentService.getPaymentByReference(reference))));
+  }
+
+  @Override
+  @PreAuthorize("hasAuthority('" + Permissions.PAYMENTS_READ + "') and hasRole('ADMIN')")
+  public ResponseEntity<com.project.payment.generated.model.ApiResponsePayment>
+      getAnyPaymentByOrderId(String orderId) {
+    return ResponseEntity.ok(
+        paymentEnvelope(Responses.success(paymentService.getPaymentByOrderId(orderId))));
+  }
+
   // ---- Permission-scoped processing and refunds ----
 
   @Override
@@ -206,7 +232,7 @@ public class PaymentController implements PaymentsApi {
 
   private ResponseEntity<com.project.payment.generated.model.ApiResponsePayment> accessible(
       PaymentResponse payment) {
-    accessValidator.validateAccess(payment, CurrentUser.requireId(), CurrentUser.isAdmin());
+    accessValidator.validateAccess(payment, CurrentUser.requireId());
     return ResponseEntity.ok(paymentEnvelope(Responses.success(payment)));
   }
 

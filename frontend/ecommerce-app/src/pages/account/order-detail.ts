@@ -1,18 +1,19 @@
 import { Component, input } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { LucideChevronLeft } from "@lucide/angular";
+import { LucideChevronLeft, LucideFileText } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { getOrder } from "@/api/orders";
 import { CancelOrder } from "@/components/cancel-order";
+import { OrderFacts } from "@/components/order-facts";
 import { OrderProgress } from "@/components/order-progress";
 import { OrderReceipt } from "@/components/order-receipt";
-import { PageSpinner } from "@/components/spinner";
+import { OrderSkeleton } from "@/components/order-skeleton";
 import { seo } from "@/lib/seo";
 import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
 
 @Component({
   selector: "app-order-detail",
-  imports: [CancelOrder, LucideChevronLeft, OrderProgress, OrderReceipt, PageSpinner, RouterLink],
+  imports: [CancelOrder, LucideChevronLeft, LucideFileText, OrderFacts, OrderProgress, OrderReceipt, OrderSkeleton, RouterLink],
   template: `
     <a routerLink="/account/orders" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
       <svg lucideChevronLeft class="size-4"></svg> Orders
@@ -26,7 +27,12 @@ import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
           </h1>
           <p class="mt-1 text-sm text-muted-foreground">{{ formatDate(o.createdAt) }}</p>
         </div>
-        <app-cancel-order [order]="o" />
+        <div class="flex gap-2">
+          <app-cancel-order [order]="o" />
+          @if (o.invoiceNumber) {
+            <a [routerLink]="['/invoice', o.id]" class="btn btn-outline btn-sm"><svg lucideFileText></svg> Invoice</a>
+          }
+        </div>
       </div>
 
       <div class="stagger mt-6 space-y-5">
@@ -42,43 +48,17 @@ import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
         </section>
         <div class="grid gap-5 xl:grid-cols-[1fr_18rem]">
           <app-order-receipt [order]="o" />
-          <div class="card h-fit divide-y px-6 text-sm">
-            @if (o.shippingAddress; as to) {
-              <section class="py-5">
-                <h2 class="font-medium tracking-normal">Delivery address</h2>
-                <address class="mt-2 not-italic text-muted-foreground">
-                  {{ to.fullName }}<br />{{ to.street }}<br />{{ to.city }}, {{ to.state }} {{ to.zipCode }}<br />{{ to.country }}<br />{{
-                    to.phone
-                  }}
-                </address>
-              </section>
-            }
-            <section class="py-5">
-              <h2 class="font-medium tracking-normal">Payment</h2>
-              <p class="mt-2 text-muted-foreground">
-                {{ o.paymentStatus ? statusLabel(o.paymentStatus) : "Unknown" }}{{ o.paidAt ? " · " + formatDate(o.paidAt) : "" }}
-              </p>
-              @if (o.invoiceNumber) {
-                <a [routerLink]="['/invoice', o.id]" class="underline underline-offset-4">Invoice {{ o.invoiceNumber }}</a>
-              }
-              @if (o.couponCode) {
-                <p class="text-muted-foreground">Coupon {{ o.couponCode }}</p>
-              }
-            </section>
-            @if (o.notes) {
-              <section class="py-5">
-                <h2 class="font-medium tracking-normal">Your note</h2>
-                <p class="mt-2 whitespace-pre-line text-muted-foreground">{{ o.notes }}</p>
-              </section>
-            }
+          <app-order-facts [order]="o">
             <p class="py-5"><a routerLink="/help" class="underline underline-offset-4">Need help?</a></p>
-          </div>
+          </app-order-facts>
         </div>
       </div>
     } @else if (order.isError()) {
       <p class="card mt-6 p-10 text-center text-muted-foreground" role="alert">We could not find this order.</p>
     } @else {
-      <app-page-spinner />
+      <div class="skeleton mt-3 h-9 w-72 max-w-full"></div>
+      <div class="skeleton mb-6 mt-2 h-4 w-40"></div>
+      <app-order-skeleton />
     }
   `,
 })

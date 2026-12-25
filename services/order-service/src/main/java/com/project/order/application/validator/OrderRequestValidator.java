@@ -7,12 +7,20 @@ import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.ShippingAddressRequest;
 import com.project.order.model.OrderStatus;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
 public class OrderRequestValidator {
+
+  private static final List<OrderStatus> PAID_STEPS =
+      List.of(
+          OrderStatus.CONFIRMED,
+          OrderStatus.PROCESSING,
+          OrderStatus.SHIPPED,
+          OrderStatus.DELIVERED);
 
   public void validateCreate(OrderRequest request, UUID userId) {
     if (request == null || userId == null) {
@@ -41,15 +49,10 @@ public class OrderRequestValidator {
     }
   }
 
+  /** A paid order can skip steps, but it never goes back. */
   public void validateStatusTransition(OrderStatus current, OrderStatus next) {
-    boolean allowed =
-        switch (current) {
-          case CONFIRMED -> next == OrderStatus.PROCESSING;
-          case PROCESSING -> next == OrderStatus.SHIPPED;
-          case SHIPPED -> next == OrderStatus.DELIVERED;
-          default -> false;
-        };
-    if (!allowed) {
+    int from = PAID_STEPS.indexOf(current);
+    if (from < 0 || PAID_STEPS.indexOf(next) <= from) {
       throw new OrderValidationException("Cannot transition order from " + current + " to " + next);
     }
   }

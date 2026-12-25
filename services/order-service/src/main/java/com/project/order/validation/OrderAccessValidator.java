@@ -17,7 +17,7 @@ public class OrderAccessValidator {
       }
       return;
     }
-    if (!CurrentUser.isAdmin() && !orderOwnerId.equals(CurrentUser.requireId())) {
+    if (!orderOwnerId.equals(CurrentUser.requireId())) {
       throw new ForbiddenOperationException("You cannot access this order");
     }
   }

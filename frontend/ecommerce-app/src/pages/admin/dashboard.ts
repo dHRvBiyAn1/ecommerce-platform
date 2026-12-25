@@ -54,7 +54,7 @@ const DAYS = 30;
             @for (o of orders.data()?.content; track o.id) {
               <li class="flex items-center gap-3 py-3">
                 <div class="min-w-0 flex-1">
-                  <a [routerLink]="['/account/orders', o.id]" class="font-medium hover:underline">{{ o.orderNumber.replace("ORD-", "#") }}</a>
+                  <a [routerLink]="['/admin/orders', o.id]" class="font-medium hover:underline">{{ o.orderNumber.replace("ORD-", "#") }}</a>
                   <p class="truncate text-xs text-muted-foreground">{{ o.userEmail }} · {{ ago(o.createdAt) }}</p>
                 </div>
                 <span class="badge" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>

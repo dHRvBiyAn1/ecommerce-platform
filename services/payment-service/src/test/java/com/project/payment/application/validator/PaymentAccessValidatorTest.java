@@ -16,25 +16,14 @@ class PaymentAccessValidatorTest {
   void ownerCanAccessPayment() {
     UUID ownerId = UUID.randomUUID();
 
-    assertThatCode(() -> validator.validateAccess(paymentOwnedBy(ownerId), ownerId, false))
-        .doesNotThrowAnyException();
-  }
-
-  @Test
-  void administratorCanAccessAnotherUsersPayment() {
-    assertThatCode(
-            () ->
-                validator.validateAccess(
-                    paymentOwnedBy(UUID.randomUUID()), UUID.randomUUID(), true))
+    assertThatCode(() -> validator.validateAccess(paymentOwnedBy(ownerId), ownerId))
         .doesNotThrowAnyException();
   }
 
   @Test
   void anotherCustomerCannotAccessPayment() {
     assertThatThrownBy(
-            () ->
-                validator.validateAccess(
-                    paymentOwnedBy(UUID.randomUUID()), UUID.randomUUID(), false))
+            () -> validator.validateAccess(paymentOwnedBy(UUID.randomUUID()), UUID.randomUUID()))
         .isInstanceOf(ForbiddenOperationException.class)
         .hasMessage("You do not have permission to access this payment");
   }

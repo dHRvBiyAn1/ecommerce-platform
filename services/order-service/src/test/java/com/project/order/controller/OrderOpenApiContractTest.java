@@ -67,9 +67,11 @@ class OrderOpenApiContractTest {
         .andExpect(jsonPath("$.paths['/api/v1/orders'].post.responses['403']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/orders/{orderId}'].get.responses['404']").exists())
         .andExpect(
-            jsonPath("$.paths['/api/v1/orders/{orderId}/status'].put.responses['400']").exists())
+            jsonPath("$.paths['/api/v1/orders/admin/{orderId}/status'].put.responses['400']")
+                .exists())
         .andExpect(
-            jsonPath("$.paths['/api/v1/orders/{orderId}/status'].put.responses['403']").exists());
+            jsonPath("$.paths['/api/v1/orders/admin/{orderId}/status'].put.responses['403']")
+                .exists());
   }
 
   @SpringBootConfiguration

@@ -22,6 +22,19 @@ public interface OrderRepository extends JpaRepository<Order, String> {
 
   Page<Order> findByStatus(OrderStatus status, Pageable pageable);
 
+  /** Paid orders only: a seller must not send, or see the address of, an unpaid one. */
+  @Query(
+      "SELECT o FROM Order o WHERE o.paidAt IS NOT NULL "
+          + "AND EXISTS (SELECT 1 FROM o.items i WHERE i.sellerId = :sellerId)")
+  Page<Order> findBySellerId(UUID sellerId, Pageable pageable);
+
+  /** Orders with a return, those that wait for an answer first. */
+  @Query(
+      "SELECT o FROM Order o WHERE EXISTS (SELECT 1 FROM o.items i WHERE i.returnStatus IS NOT NULL) "
+          + "ORDER BY CASE WHEN EXISTS (SELECT 1 FROM o.items i WHERE i.returnStatus = REQUESTED) "
+          + "THEN 0 ELSE 1 END, o.updatedAt DESC, o.id")
+  Page<Order> findWithReturns(Pageable pageable);
+
   @Query(
       "SELECT o FROM Order o WHERE EXISTS "
           + "(SELECT 1 FROM o.outboxEvents e WHERE e.status = :status)")

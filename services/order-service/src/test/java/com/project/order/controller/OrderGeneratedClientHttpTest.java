@@ -192,17 +192,58 @@ class OrderGeneratedClientHttpTest {
   }
 
   @Test
-  void onlyAdminsCanListTheOrdersOfAnotherCustomer() throws Exception {
+  void everybodyListsTheirOwnOrdersAndOnlyAdminsListThoseOfOthers() throws Exception {
     when(orderService.getUserOrders(any(), any())).thenReturn(Page.empty());
+    when(orderService.getAllOrders(any())).thenReturn(Page.empty());
+    OrdersApi adminApi = client(ADMIN, true);
 
-    client(ADMIN, true).getOrders(OTHER, null, null, null);
-    ownerApi.getOrders(OTHER, null, null, null);
+    adminApi.getOrders(null, null, null);
+    ownerApi.getOrders(null, null, null);
+    verify(orderService, never()).getAllOrders(any());
+    adminApi.getAllOrders(OTHER, null, null, null);
+    adminApi.getAllOrders(null, null, null, null);
+    assertThatThrownBy(() -> ownerApi.getAllOrders(OTHER, null, null, null))
+        .extracting("code")
+        .isEqualTo(403);
 
     var newestFirst =
         org.springframework.data.domain.PageRequest.of(
             0, 20, org.springframework.data.domain.Sort.by("createdAt").descending());
     verify(orderService).getUserOrders(OTHER, newestFirst);
     verify(orderService).getUserOrders(OWNER, newestFirst);
+    verify(orderService).getUserOrders(ADMIN, newestFirst);
+    verify(orderService).getAllOrders(newestFirst);
+  }
+
+  @Test
+  void sellersListOnlyTheirOwnPartOfOrdersAndCannotSortByTheTotal() throws Exception {
+    when(jwtDecoder.decode(OTHER_TOKEN)).thenReturn(jwt(OTHER_TOKEN, OTHER, "ROLE_SELLER"));
+    when(orderService.getSellerOrders(any(), any()))
+        .thenReturn(
+            new PageImpl<>(
+                List.of(new com.project.order.generated.model.SellerOrder().id("order-1"))));
+
+    HttpResponse<String> answer =
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(
+                        URI.create(
+                            "http://localhost:"
+                                + serverContext.getWebServer().getPort()
+                                + "/api/v1/orders/seller?sort=totalAmount,desc"))
+                    .header("Authorization", "Bearer " + OTHER_TOKEN)
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+    assertThat(answer.statusCode()).isEqualTo(200);
+    JsonNode order = objectMapper.readTree(answer.body()).path("data").path("content").path(0);
+    assertThat(order.path("id").asText()).isEqualTo("order-1");
+    for (String secret :
+        List.of("totalAmount", "subtotal", "userId", "userEmail", "billingAddress", "paymentId")) {
+      assertThat(order.has(secret)).as(secret).isFalse();
+    }
+    verify(orderService)
+        .getSellerOrders(OTHER, PageRequest.of(0, 20, Sort.by("createdAt").descending()));
   }
 
   @Test
@@ -215,7 +256,7 @@ class OrderGeneratedClientHttpTest {
 
     when(orderService.cancelOrder("order-2", ADMIN, true))
         .thenReturn(response("order-2", OWNER, com.project.order.model.OrderStatus.CANCELLED));
-    var adminCancelled = client(ADMIN, true).cancelOrder("order-2");
+    var adminCancelled = client(ADMIN, true).cancelAnyOrder("order-2");
     assertThat(adminCancelled.getData().getStatus().toString()).isEqualTo("CANCELLED");
     verify(orderService).cancelOrder("order-2", ADMIN, true);
   }
@@ -322,7 +363,7 @@ class OrderGeneratedClientHttpTest {
                     Map.Entry::getKey,
                     java.util.stream.Collectors.groupingBy(
                         Map.Entry::getValue, java.util.stream.Collectors.counting())));
-    assertThat(registered).hasSize(10);
+    assertThat(registered).hasSize(16);
     registered
         .values()
         .forEach(methods -> methods.values().forEach(count -> assertThat(count).isEqualTo(1L)));
@@ -340,16 +381,20 @@ class OrderGeneratedClientHttpTest {
   }
 
   private static Jwt jwt(String token, UUID subject, boolean admin) {
+    return jwt(token, subject, admin ? "ROLE_ADMIN" : "ROLE_CUSTOMER");
+  }
+
+  private static Jwt jwt(String token, UUID subject, String role) {
     Instant now = Instant.now();
     return Jwt.withTokenValue(token)
         .header("alg", "none")
         .subject(subject.toString())
         .issuedAt(now)
         .expiresAt(now.plusSeconds(60))
-        .claim("roles", admin ? List.of("ROLE_ADMIN") : List.of("ROLE_CUSTOMER"))
+        .claim("roles", List.of(role))
         .claim(
             "permissions",
-            admin
+            role.equals("ROLE_ADMIN")
                 ? List.of(
                     Permissions.ORDERS_UPDATE, Permissions.ORDERS_READ, Permissions.ORDERS_CANCEL)
                 : List.of(
@@ -369,7 +414,7 @@ class OrderGeneratedClientHttpTest {
                 URI.create(
                     "http://localhost:"
                         + serverContext.getWebServer().getPort()
-                        + "/api/v1/orders/status/"
+                        + "/api/v1/orders/admin/status/"
                         + status))
             .header("Authorization", "Bearer " + ADMIN_TOKEN)
             .GET()

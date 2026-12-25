@@ -278,6 +278,12 @@ export interface Order {
   cancelledAt?: string;
 }
 
+/** What a seller sees of an order: only their own items. */
+export type SellerOrder = Pick<
+  Order,
+  "id" | "orderNumber" | "status" | "items" | "currency" | "shippingAddress" | "createdAt" | "shippedAt" | "deliveredAt"
+>;
+
 export interface OrderRequest {
   items: { productId: string; quantity: number }[];
   couponCode?: string;

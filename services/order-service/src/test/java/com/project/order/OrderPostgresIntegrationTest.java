@@ -266,6 +266,84 @@ class OrderPostgresIntegrationTest {
   }
 
   @Test
+  void sellersSeeOnlyTheirOwnItemsAndNeverBuyThem() {
+    UUID seller = UUID.randomUUID();
+    UUID other = UUID.randomUUID();
+    when(products.getProduct(any()))
+        .thenAnswer(
+            call -> {
+              String id = call.getArgument(0);
+              return product(id).sellerId(id.startsWith("mine") ? seller : other);
+            });
+    String shared = checkout("seller-1", "mine-1", "theirs-1", "mine-2").getId();
+    String cancelled = checkout("seller-2", "theirs-1").getId();
+    String old = checkout("seller-3", "mine-1").getId();
+    checkout("seller-4", "mine-1", "theirs-1"); // never paid
+    for (String id : List.of(shared, cancelled, old)) {
+      service.onPaymentResult(id, "payment-" + id, PaymentStatus.COMPLETED);
+    }
+    service.cancelOrder(cancelled, userId, false);
+    jdbc.update( // an order from before sellers were stored
+        "UPDATE order_items SET seller_id = NULL WHERE order_id = ?", old);
+
+    var seen = service.getSellerOrders(seller, PageRequest.of(0, 20));
+
+    assertThat(seen.getTotalElements()).isEqualTo(1);
+    assertThat(seen.getContent())
+        .singleElement()
+        .satisfies(
+            order -> {
+              assertThat(order.getId()).isEqualTo(shared);
+              assertThat(order.getItems())
+                  .extracting("productId")
+                  .containsExactly("mine-1", "mine-2");
+              assertThat(order.getShippingAddress().getCity()).isEqualTo("Mumbai");
+            });
+    assertThat(service.getSellerOrders(other, PageRequest.of(0, 1)).getTotalElements())
+        .isEqualTo(2);
+    for (String ended : List.of("CANCELLED", "REFUNDED")) {
+      jdbc.update("UPDATE orders SET status = ? WHERE id = ?", ended, cancelled);
+      assertThat(service.getSellerOrders(other, PageRequest.of(0, 20)).getContent())
+          .extracting(order -> order.getId(), order -> order.getShippingAddress() == null)
+          .containsExactlyInAnyOrder(tuple(shared, false), tuple(cancelled, true));
+    }
+
+    long before = orders.count();
+    refused(
+        () -> service.createOrder(request("theirs-1", "mine-1"), seller, "s@example.com", null),
+        "your own product");
+    assertThat(orders.count()).isEqualTo(before);
+  }
+
+  @Test
+  void theReturnsListHasOpenReturnsFirstAndNoOtherOrders() {
+    String answered = delivered("list-1");
+    String open = delivered("list-2");
+    delivered("list-3");
+    service.requestReturn(open, "product-a", userId, "Too big");
+    service.requestReturn(answered, "product-a", userId, "Too big");
+    service.answerReturn(answered, "product-a", false, "It was worn");
+
+    var first = service.getReturns(PageRequest.of(0, 1));
+
+    assertThat(first.getTotalElements()).isEqualTo(2);
+    assertThat(first.getContent()).extracting("id").containsExactly(open);
+    assertThat(service.getReturns(PageRequest.of(1, 1)).getContent())
+        .extracting("id")
+        .containsExactly(answered);
+  }
+
+  private String delivered(String key) {
+    String id = checkout(key, "product-a").getId();
+    service.onPaymentResult(id, "payment-" + key, PaymentStatus.COMPLETED);
+    service.updateOrderStatus(
+        id,
+        new com.project.order.generated.model.OrderStatusUpdateRequest(
+            com.project.order.generated.model.OrderStatusUpdateRequest.StatusEnum.DELIVERED, null));
+    return id;
+  }
+
+  @Test
   void returnsThatCannotBeRefundedAreRefusedAtOnce() {
     String id = checkout("return-2", "product-a", "product-b").getId();
     jdbc.update("UPDATE orders SET status = 'DELIVERED', delivered_at = NULL");

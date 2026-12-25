@@ -4,6 +4,7 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import java.math.BigDecimal;
+import java.util.UUID;
 import lombok.*;
 
 @Embeddable
@@ -15,6 +16,10 @@ import lombok.*;
 public class OrderItem {
   private String lineId;
   private String productId;
+
+  /** Null for items that were ordered before sellers were stored. */
+  private UUID sellerId;
+
   private String sku;
   private String productName;
   private String imageUrl;

@@ -91,6 +91,7 @@ public class SampleDataInitializer implements CommandLineRunner {
           OrderItem.builder()
               .lineId(UUID.randomUUID().toString())
               .productId(p.id())
+              .sellerId(p.sellerId())
               .sku(p.sku())
               .productName(p.name())
               .imageUrl(null)

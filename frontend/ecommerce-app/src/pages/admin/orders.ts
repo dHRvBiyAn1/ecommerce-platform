@@ -2,22 +2,17 @@ import { Component, computed, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { LucideDownload } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
-import { listAllOrders, updateOrderStatus } from "@/api/orders";
+import { listAllOrders } from "@/api/orders";
 import type { Order, OrderStatus } from "@/api/types";
 import { AdminHeader } from "@/components/admin-header";
 import { type Column, DataTable, TableRow } from "@/components/data-table";
+import { OrderListSkeleton } from "@/components/order-skeleton";
+import { OrderStatusSelect } from "@/components/order-status";
 import { ProductArt } from "@/components/product-art";
-import { PageSpinner } from "@/components/spinner";
-import { injectChange } from "@/lib/change";
 import { downloadCsv } from "@/lib/csv";
+import { returnBadge } from "@/lib/returns";
 import { formatDate, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
 
-/** The only status changes order-service accepts from an admin. */
-const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
-  CONFIRMED: "PROCESSING",
-  PROCESSING: "SHIPPED",
-  SHIPPED: "DELIVERED",
-};
 const FILTERS: Record<string, OrderStatus[]> = {
   Unpaid: ["PENDING"],
   "To send": ["CONFIRMED", "PROCESSING"],
@@ -25,11 +20,10 @@ const FILTERS: Record<string, OrderStatus[]> = {
   Delivered: ["DELIVERED"],
   Cancelled: ["CANCELLED", "REFUNDED"],
 };
-const wantsReturn = (o: Order) => o.items.some((i) => i.returnStatus === "REQUESTED");
 
 @Component({
   selector: "app-admin-orders",
-  imports: [AdminHeader, DataTable, LucideDownload, PageSpinner, ProductArt, RouterLink, TableRow],
+  imports: [AdminHeader, DataTable, LucideDownload, OrderListSkeleton, OrderStatusSelect, ProductArt, RouterLink, TableRow],
   template: `
     <app-admin-header title="Orders">
       <button type="button" class="btn btn-outline btn-sm" [disabled]="!only(filter()).length" (click)="export()">
@@ -37,7 +31,7 @@ const wantsReturn = (o: Order) => o.items.some((i) => i.returnStatus === "REQUES
       </button>
     </app-admin-header>
     @if (result.isLoading()) {
-      <app-page-spinner />
+      <app-order-list-skeleton />
     } @else if (result.isError()) {
       <div class="card p-10 text-center text-sm">
         <p>The orders did not load.</p>
@@ -59,7 +53,7 @@ const wantsReturn = (o: Order) => o.items.some((i) => i.returnStatus === "REQUES
         </div>
         <ng-template [appRow]="only(filter())" let-o>
           <td>
-            <a [routerLink]="['/account/orders', o.id]" class="whitespace-nowrap font-medium hover:underline">{{ o.orderNumber.replace("ORD-", "#") }}</a>
+            <a [routerLink]="['/admin/orders', o.id]" class="whitespace-nowrap font-medium hover:underline">{{ o.orderNumber.replace("ORD-", "#") }}</a>
             <span class="block whitespace-nowrap text-xs text-muted-foreground">{{ formatDate(o.createdAt) }}</span>
             <span class="block font-medium tabular-nums md:hidden">{{ formatMoney(o.totalAmount, o.currency) }}</span>
           </td>
@@ -85,19 +79,12 @@ const wantsReturn = (o: Order) => o.items.some((i) => i.returnStatus === "REQUES
             }
           </td>
           <td>
-            @if (nextStatus[o.status]; as next) {
-              <select
-                class="select h-9 w-32"
-                [attr.aria-label]="'Status of ' + o.orderNumber"
-                [disabled]="update.isPending()"
-                (change)="setStatus(o, $any($event.target))"
-              >
-                <option [value]="o.status">{{ statusLabel(o.status) }}</option>
-                <option [value]="next">{{ statusLabel(next) }}</option>
-              </select>
-            } @else {
-              <span class="badge" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
-            }
+            <div class="flex flex-col items-start gap-1.5">
+              <app-order-status [order]="o" />
+              @if (returnBadge(o); as r) {
+                <span class="badge" [class]="r.badge">{{ r.label }}</span>
+              }
+            </div>
           </td>
         </ng-template>
       </app-data-table>
@@ -105,7 +92,7 @@ const wantsReturn = (o: Order) => o.items.some((i) => i.returnStatus === "REQUES
   `,
 })
 export class AdminOrdersPage {
-  protected readonly nextStatus = NEXT_STATUS;
+  protected readonly returnBadge = returnBadge;
   protected readonly formatDate = formatDate;
   protected readonly formatMoney = formatMoney;
   protected readonly statusBadge = statusBadge;
@@ -130,26 +117,13 @@ export class AdminOrdersPage {
   protected readonly filters = ["All", ...Object.keys(FILTERS), "Returns"];
   protected readonly filter = signal("All");
   protected only(filter: string) {
-    if (filter === "Returns") return this.orders().filter(wantsReturn);
+    if (filter === "Returns") return this.orders().filter(returnBadge);
     return this.orders().filter((o) => FILTERS[filter]?.includes(o.status) ?? true);
-  }
-
-  protected readonly update = injectChange({
-    send: ({ id, status }: { id: string; status: OrderStatus }) => updateOrderStatus(id, status),
-    done: () => "Status updated",
-    failed: "Update failed",
-    reload: [["admin"], ["order"]],
-  });
-
-  protected setStatus(order: Order, select: HTMLSelectElement) {
-    this.update.mutate({ id: order.id, status: select.value as OrderStatus });
-    // Show the old status until the server has accepted the new one.
-    select.value = order.status;
   }
 
   protected export() {
     downloadCsv("orders.csv", [
-      ["order", "placed (UTC)", "customer", "items", "total", "currency", "payment", "status"],
+      ["order", "placed (UTC)", "customer", "items", "total", "currency", "payment", "status", "return"],
       ...this.only(this.filter()).map((o) => [
         o.orderNumber,
         o.createdAt,
@@ -159,6 +133,7 @@ export class AdminOrdersPage {
         o.currency,
         o.paymentStatus ?? "",
         o.status,
+        returnBadge(o)?.label ?? "",
       ]),
     ]);
   }

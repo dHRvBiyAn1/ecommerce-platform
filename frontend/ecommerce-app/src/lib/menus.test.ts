@@ -157,14 +157,15 @@ it.each<[string, Record<Role, string>]>([
   ["/order-success/o-1", { guest: "/login", customer: "/order-success/o-1", seller: "/order-success/o-1", admin: "refused" }],
   ["/account", { guest: "/login", customer: "/account/orders", seller: "/account/orders", admin: "/account/profile" }],
   ["/account/orders", { guest: "/login", customer: "/account/orders", seller: "/account/orders", admin: "/admin/orders" }],
-  // The order list of an admin leads here.
-  ["/account/orders/o-1", { guest: "/login", customer: "/account/orders/o-1", seller: "/account/orders/o-1", admin: "/account/orders/o-1" }],
+  ["/account/orders/o-1", { guest: "/login", customer: "/account/orders/o-1", seller: "/account/orders/o-1", admin: "/admin/orders/o-1" }],
   ["/account/saved", { guest: "/login", customer: "/account/saved", seller: "/account/saved", admin: "refused" }],
   ["/account/become-seller", { guest: "/login", customer: "/account/become-seller", seller: "refused", admin: "refused" }],
   ["/account/notifications", { guest: "/login", customer: "/account/notifications", seller: "/account/notifications", admin: "/account/notifications" }],
   ["/admin", { guest: "/login", customer: "refused", seller: "/admin", admin: "/admin" }],
   ["/admin/products", { guest: "/login", customer: "refused", seller: "/admin/products", admin: "/admin/products" }],
-  ["/admin/orders", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/orders" }],
+  ["/admin/orders", { guest: "/login", customer: "refused", seller: "/admin/orders", admin: "/admin/orders" }],
+  ["/admin/orders/o-1", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/orders/o-1" }],
+  ["/admin/returns", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/returns" }],
   ["/admin/users/u-1", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/users/u-1" }],
 ])("opens %s only for the right roles", async (path, ends) => {
   for (const role of Object.keys(ends) as Role[]) {
@@ -191,10 +192,10 @@ it.each<[Role, string, RegExp, string | null]>([
 });
 
 it.each<[Role, string[]]>([
-  ["seller", ["Dashboard", "Products", "Inventory"]],
+  ["seller", ["Dashboard", "Orders", "Products", "Inventory"]],
   [
     "admin",
-    ["Dashboard", "Orders", "Products", "Customers", "Inventory", "Discounts", "Analytics", "Reviews", "Seller applications", "Product approvals"],
+    ["Dashboard", "Orders", "Returns", "Products", "Customers", "Inventory", "Discounts", "Analytics", "Reviews", "Seller applications", "Product approvals"],
   ],
 ])("gives a %s the right management menu, with a way back to the shop", async (role, labels) => {
   signIn(role);

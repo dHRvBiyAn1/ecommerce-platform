@@ -12,6 +12,7 @@ import {
   LucideStar,
   LucideStore,
   LucideTag,
+  LucideUndo2,
   LucideUserRound,
   LucideUserRoundCheck,
   type LucideIcon,
@@ -20,7 +21,7 @@ import { type Role, auth } from "@/stores/auth";
 
 /** Pages of the management area that only admins open. */
 export const ADMIN_PAGES = [
-  "/admin/orders",
+  "/admin/returns",
   "/admin/users",
   "/admin/discounts",
   "/admin/analytics",
@@ -52,7 +53,7 @@ const RULES: Record<Role, RoleRules> = {
   seller: {
     closed: ["/account/become-seller", ...ADMIN_PAGES],
     area: "My shop",
-    refused: "This page is not part of a seller account. You find your products and your stock in My shop.",
+    refused: "This page is not part of a seller account. You find your orders, products and stock in My shop.",
   },
   admin: {
     closed: ["/cart", "/checkout", "/order-success", "/account/orders", "/account/saved", "/account/become-seller"],
@@ -126,8 +127,9 @@ export const areaMenu = () =>
       title: "",
       items: [
         { path: "/admin", label: "Dashboard", icon: LucideLayoutGrid },
-        // Orders cover the products of all sellers, so only admins see them.
+        // A seller gets another page here, with only their own items.
         { path: "/admin/orders", label: "Orders", icon: LucidePackage },
+        { path: "/admin/returns", label: "Returns", icon: LucideUndo2 },
         { path: "/admin/products", label: "Products", icon: LucideTag },
         { path: "/admin/users", label: "Customers", icon: LucideUserRound },
         { path: "/admin/inventory", label: "Inventory", icon: LucideBoxes },

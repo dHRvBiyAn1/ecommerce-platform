@@ -41,6 +41,8 @@ public class SecurityConfig {
                     // Internal webhook — verified by HMAC inside the controller
                     .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook")
                     .permitAll()
+                    .requestMatchers("/api/v1/payments/admin/**")
+                    .hasRole("ADMIN")
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(
