@@ -1,6 +1,9 @@
 package com.project.order.service;
 
+import com.project.common.exception.BusinessException;
+import com.project.order.exception.OrderValidationException;
 import com.project.order.generated.model.PayoutOverview;
+import com.project.order.generated.model.PayoutRequest;
 import com.project.order.generated.model.SellerBalance;
 import com.project.order.generated.model.SellerEarnings;
 import com.project.order.generated.model.SellerPayout;
@@ -13,8 +16,10 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * What the shop owes its sellers. The view seller_open_items says what each item earns and when.
@@ -85,6 +90,57 @@ public class SellerPayoutService {
             sellerId);
     return new SellerEarnings(
         balance.getWaiting(), balance.getPayable(), balance.getPaid(), payouts);
+  }
+
+  /**
+   * Records money that an administrator already sent. The amount must be what is payable at the
+   * time the administrator looked, so what became payable since then waits for the next payout.
+   */
+  @Transactional
+  public SellerPayout pay(PayoutRequest request, UUID adminId) {
+    UUID sellerId = request.getSellerId();
+    OffsetDateTime until = request.getUntil();
+    if (until.isAfter(now())) {
+      throw new OrderValidationException("The time of a payout cannot be in the future");
+    }
+    // A second payout for this seller waits here, and then finds nothing left to pay.
+    jdbc.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", row -> {}, sellerId.toString());
+    // One statement, so that the amount and the items are from the same moment.
+    return jdbc
+        .query(
+            """
+            WITH due AS (
+                SELECT * FROM seller_open_items WHERE seller_id = ? AND payable_from <= %s
+            ), payout AS (
+                INSERT INTO seller_payouts
+                    (id, seller_id, amount, commission, items, reference, paid_by, paid_at)
+                SELECT gen_random_uuid(), seller_id, sum(earned), sum(commission), count(*), ?, ?,
+                       now() AT TIME ZONE 'UTC'
+                FROM due GROUP BY seller_id HAVING sum(earned) = ? AND sum(earned) > 0
+                RETURNING *
+            ), paid_items AS (
+                INSERT INTO seller_payout_items (line_id, payout_id)
+                SELECT due.line_id, payout.id FROM due, payout
+            )
+            SELECT * FROM payout
+            """
+                .formatted(UNTIL),
+            SellerPayoutService::payout,
+            sellerId,
+            until,
+            request.getReference().trim(),
+            adminId,
+            request.getAmount())
+        .stream()
+        .findFirst()
+        .orElseThrow(
+            () ->
+                new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "PAYOUT_CHANGED",
+                    "The amount has changed. Nothing was saved. Load the page again and check it"
+                        + " before you pay."));
   }
 
   /** Whole seconds, so that the time survives the way through the browser. */

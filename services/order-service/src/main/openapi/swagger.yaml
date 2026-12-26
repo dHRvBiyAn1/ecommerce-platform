@@ -14,6 +14,8 @@ servers:
 tags:
 - name: Orders
   description: Customer order lifecycle and administrative status management
+- name: Payouts
+  description: What the shop owes and paid to its sellers
 paths:
   "/api/v1/orders":
     get:
@@ -862,6 +864,107 @@ paths:
       - bearerAuth: []
       summary: get customer totals
       description: Administrator-only totals of the paid orders per customer.
+  "/api/v1/orders/admin/payouts":
+    get:
+      tags:
+      - Payouts
+      operationId: get_payouts
+      summary: List seller balances and payouts
+      description: Administrator only. What each seller waits for, can be paid and was paid, and the latest payouts.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponsePayoutOverview"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - Payouts
+      operationId: create_payout
+      summary: Record a payout
+      description: Administrator only. Records money that was already sent to a seller. It does not send any money.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PayoutRequest"
+        required: true
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseSellerPayout"
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '409':
+          description: The amount has changed. Nothing was saved.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  "/api/v1/orders/seller/payouts":
+    get:
+      tags:
+      - Payouts
+      operationId: get_seller_payouts
+      summary: Get my earnings and payouts
+      description: Seller only. The seller's own money.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiResponseSellerEarnings"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Seller access is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
 components:
   schemas:
     ApiResponseDailyRevenue:
@@ -923,6 +1026,90 @@ components:
           format: int64
         revenue:
           type: number
+    ApiResponsePayoutOverview:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          "$ref": "#/components/schemas/PayoutOverview"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseSellerPayout:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          "$ref": "#/components/schemas/SellerPayout"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseSellerEarnings:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          "$ref": "#/components/schemas/SellerEarnings"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    PayoutRequest:
+      type: object
+      required:
+      - sellerId
+      - until
+      - amount
+      - reference
+      properties:
+        sellerId:
+          type: string
+          format: uuid
+        until:
+          type: string
+          format: date-time
+          description: The time from the overview that showed the amount.
+        amount:
+          type: number
+          description: The payable amount from the overview. Refused when it is not right any more.
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^.*\\S.*$"
+          description: The bank's reference of the transfer.
     SellerPayout:
       type: object
       required:

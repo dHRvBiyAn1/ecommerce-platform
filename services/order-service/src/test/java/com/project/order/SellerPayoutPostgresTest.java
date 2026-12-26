@@ -1,20 +1,26 @@
 package com.project.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.project.common.exception.BusinessException;
 import com.project.order.application.mapper.OrderMapperImpl;
 import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
 import com.project.order.client.InventoryClient;
 import com.project.order.client.ProductClient;
+import com.project.order.exception.OrderValidationException;
 import com.project.order.generated.integration.product.model.ProductResponse;
 import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
+import com.project.order.generated.model.PayoutRequest;
 import com.project.order.generated.model.SellerBalance;
 import com.project.order.generated.model.SellerEarnings;
+import com.project.order.generated.model.SellerPayout;
 import com.project.order.generated.model.ShippingAddressRequest;
 import com.project.order.model.PaymentStatus;
 import com.project.order.repository.OrderRepository;
@@ -22,9 +28,12 @@ import com.project.order.service.SellerPayoutService;
 import com.project.order.service.impl.OrderServiceImpl;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +63,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Transactional(propagation = Propagation.NOT_SUPPORTED) // every save commits, as in production
 class SellerPayoutPostgresTest {
 
+  private static final BigDecimal NINE = new BigDecimal("9.00");
+
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
@@ -71,6 +82,7 @@ class SellerPayoutPostgresTest {
   private final ProductClient products = mock(ProductClient.class);
   private final UUID anna = UUID.randomUUID();
   private final UUID ben = UUID.randomUUID();
+  private final UUID admin = UUID.randomUUID();
   private OrderServiceImpl service;
 
   @BeforeEach
@@ -128,6 +140,72 @@ class SellerPayoutPostgresTest {
     delivered(9, "anna-2");
 
     assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "16.50", "0.00");
+  }
+
+  @Test
+  void aPayoutPaysExactlyWhatTheAdminSaw() {
+    delivered(9, "anna-1");
+    delivered(9, "ben-1");
+    OffsetDateTime seen = payouts.overview().getUntil();
+    String late = delivered(9, "anna-2");
+    jdbc.update( // becomes payable just after the admin looked
+        "UPDATE orders SET delivered_at = CAST(? AS timestamptz) AT TIME ZONE 'UTC'"
+            + " - INTERVAL '8 days' + INTERVAL '1 microsecond' WHERE id = ?",
+        seen,
+        late);
+
+    SellerPayout done = payouts.pay(new PayoutRequest(anna, seen, NINE, " UTR-1 "), admin);
+
+    assertThat(done.getItems()).isEqualTo(1);
+    assertThat(done.getCommission()).isEqualByComparingTo("1.00");
+    SellerEarnings now = payouts.earnings(anna);
+    assertThat(now.getPaid()).isEqualByComparingTo("9.00");
+    assertThat(now.getWaiting().add(now.getPayable())).isEqualByComparingTo("9.00");
+    assertThat(now.getPayouts()).containsExactly(done);
+    assertThat(done.getReference()).isEqualTo("UTR-1");
+    assertThat(done.getPaidAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
+    assertThat(money(payouts.earnings(ben))).containsExactly("0.00", "9.00", "0.00");
+  }
+
+  @Test
+  void nothingIsSavedWhenTheAmountChangedOrTheTimeIsInTheFuture() {
+    String order = delivered(9, "anna-1", "anna-2");
+    OffsetDateTime seen = payouts.overview().getUntil();
+    returnStatus(order, "anna-1", "APPROVED");
+
+    assertThatThrownBy(
+            () -> payouts.pay(new PayoutRequest(anna, seen, new BigDecimal("18"), "U"), admin))
+        .extracting("code")
+        .isEqualTo("PAYOUT_CHANGED");
+    assertThatThrownBy(() -> payouts.pay(new PayoutRequest(ben, seen, BigDecimal.ZERO, "U"), admin))
+        .extracting("code")
+        .isEqualTo("PAYOUT_CHANGED");
+    assertThatThrownBy(
+            () -> payouts.pay(new PayoutRequest(anna, seen.plusDays(9), NINE, "U"), admin))
+        .isInstanceOf(OrderValidationException.class);
+    assertThat(payouts.overview().getPayouts()).isEmpty();
+  }
+
+  @Test
+  void ofTwoPayoutsAtTheSameMomentOnlyOneIsSaved() throws Exception {
+    delivered(9, "anna-1");
+    var request = new PayoutRequest(anna, payouts.overview().getUntil(), NINE, "UTR-1");
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      var first = workers.submit(() -> tryToPay(request));
+      var second = workers.submit(() -> tryToPay(request));
+      assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
+    }
+    assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "0.00", "9.00");
+  }
+
+  private boolean tryToPay(PayoutRequest request) {
+    try {
+      payouts.pay(request, admin);
+      return true;
+    } catch (BusinessException refused) {
+      assertThat(refused.getCode()).isEqualTo("PAYOUT_CHANGED");
+      return false;
+    }
   }
 
   private String checkout(String... productIds) {
