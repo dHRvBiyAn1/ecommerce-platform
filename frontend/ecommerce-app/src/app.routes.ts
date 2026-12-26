@@ -137,6 +137,10 @@ export const routes: Routes = [
     children: [
       { path: "login", component: LoginPage },
       { path: "register", component: RegisterPage },
+      {
+        path: "forgot-password",
+        loadComponent: () => import("@/pages/auth/forgot-password").then((m) => m.ForgotPasswordPage),
+      },
     ],
   },
   {

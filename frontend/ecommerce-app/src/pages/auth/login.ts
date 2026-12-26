@@ -69,6 +69,7 @@ const Schema = z.object({
             </button>
           </div>
         </app-field>
+        <a routerLink="/forgot-password" class="inline-block text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">Forgot password?</a>
 
         <button type="submit" class="btn btn-primary btn-lg w-full" [disabled]="form.saving()">
           @if (form.saving()) {
