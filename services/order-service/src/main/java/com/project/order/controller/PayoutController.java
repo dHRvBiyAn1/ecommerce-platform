@@ -1,16 +1,19 @@
 package com.project.order.controller;
 
+import com.project.common.generated.model.ResponseEnvelope;
 import com.project.common.security.CurrentUser;
 import com.project.common.web.Responses;
 import com.project.order.generated.api.PayoutsApi;
 import com.project.order.generated.model.ApiResponsePayoutOverview;
 import com.project.order.generated.model.ApiResponseSellerEarnings;
 import com.project.order.generated.model.ApiResponseSellerPayout;
-import com.project.order.generated.model.PayoutRequest;
+import com.project.order.generated.model.PayoutReference;
+import com.project.order.generated.model.PayoutStart;
+import com.project.order.generated.model.SellerPayout;
 import com.project.order.service.SellerPayoutService;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,9 +39,26 @@ public class PayoutController implements PayoutsApi {
 
   @Override
   @PreAuthorize("hasRole('ADMIN')")
-  public ResponseEntity<ApiResponseSellerPayout> createPayout(PayoutRequest request) {
-    var response = Responses.created(payouts.pay(request, CurrentUser.requireId()));
-    return ResponseEntity.status(HttpStatus.CREATED)
+  public ResponseEntity<ApiResponseSellerPayout> startPayout(PayoutStart request) {
+    return payout(Responses.created(payouts.start(request.getSellerId(), CurrentUser.requireId())));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<ApiResponseSellerPayout> finishPayout(UUID id, PayoutReference request) {
+    return payout(Responses.success(payouts.finish(id, request.getReference())));
+  }
+
+  @Override
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<Void> cancelPayout(UUID id) {
+    payouts.cancel(id);
+    return ResponseEntity.noContent().build();
+  }
+
+  private static ResponseEntity<ApiResponseSellerPayout> payout(
+      ResponseEnvelope<SellerPayout> response) {
+    return ResponseEntity.status(response.getStatus())
         .body(
             new ApiResponseSellerPayout()
                 .status(response.getStatus())

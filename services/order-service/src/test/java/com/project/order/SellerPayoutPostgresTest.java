@@ -13,11 +13,9 @@ import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
 import com.project.order.client.InventoryClient;
 import com.project.order.client.ProductClient;
-import com.project.order.exception.OrderValidationException;
 import com.project.order.generated.integration.product.model.ProductResponse;
 import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
-import com.project.order.generated.model.PayoutRequest;
 import com.project.order.generated.model.SellerBalance;
 import com.project.order.generated.model.SellerEarnings;
 import com.project.order.generated.model.SellerPayout;
@@ -35,6 +33,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,8 +61,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import(SellerPayoutService.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED) // every save commits, as in production
 class SellerPayoutPostgresTest {
-
-  private static final BigDecimal NINE = new BigDecimal("9.00");
 
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
@@ -143,69 +140,82 @@ class SellerPayoutPostgresTest {
   }
 
   @Test
-  void aPayoutPaysExactlyWhatTheAdminSaw() {
-    delivered(9, "anna-1");
+  void aStartedPayoutKeepsItsAmountWhateverHappensMeanwhile() {
+    String order = delivered(20, "anna-1", "anna-2");
+    returnStatus(order, "anna-2", "REQUESTED");
     delivered(9, "ben-1");
-    OffsetDateTime seen = payouts.overview().getUntil();
-    String late = delivered(9, "anna-2");
-    jdbc.update( // becomes payable just after the admin looked
-        "UPDATE orders SET delivered_at = CAST(? AS timestamptz) AT TIME ZONE 'UTC'"
-            + " - INTERVAL '8 days' + INTERVAL '1 microsecond' WHERE id = ?",
-        seen,
-        late);
 
-    SellerPayout done = payouts.pay(new PayoutRequest(anna, seen, NINE, " UTR-1 "), admin);
+    SellerPayout started = payouts.start(anna, admin);
+    returnStatus(order, "anna-2", "REJECTED"); // payable at once, but not part of this payout
+    returnStatus(order, "anna-1", "APPROVED");
 
-    assertThat(done.getItems()).isEqualTo(1);
+    assertThat(started.getAmount()).isEqualByComparingTo("9.00");
+    assertThat(payouts.overview().getOpen()).containsExactly(started);
+    assertThat(payouts.overview().getPayouts()).isEmpty();
+    assertThat(payouts.earnings(anna).getPayouts()).isEmpty();
+    assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "18.00", "0.00");
+
+    SellerPayout done = payouts.finish(started.getId(), " UTR-1 ");
+    assertThat(done.getAmount()).isEqualByComparingTo("9.00");
     assertThat(done.getCommission()).isEqualByComparingTo("1.00");
-    SellerEarnings now = payouts.earnings(anna);
-    assertThat(now.getPaid()).isEqualByComparingTo("9.00");
-    assertThat(now.getWaiting().add(now.getPayable())).isEqualByComparingTo("9.00");
-    assertThat(now.getPayouts()).containsExactly(done);
+    assertThat(done.getItems()).isEqualTo(1);
     assertThat(done.getReference()).isEqualTo("UTR-1");
     assertThat(done.getPaidAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
+    assertThat(payouts.earnings(anna).getPayouts()).containsExactly(done);
+    assertThat(payouts.overview().getOpen()).isEmpty();
+    assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "9.00", "9.00");
     assertThat(money(payouts.earnings(ben))).containsExactly("0.00", "9.00", "0.00");
   }
 
   @Test
-  void nothingIsSavedWhenTheAmountChangedOrTheTimeIsInTheFuture() {
-    String order = delivered(9, "anna-1", "anna-2");
-    OffsetDateTime seen = payouts.overview().getUntil();
-    returnStatus(order, "anna-1", "APPROVED");
-
-    assertThatThrownBy(
-            () -> payouts.pay(new PayoutRequest(anna, seen, new BigDecimal("18"), "U"), admin))
-        .extracting("code")
-        .isEqualTo("PAYOUT_CHANGED");
-    assertThatThrownBy(() -> payouts.pay(new PayoutRequest(ben, seen, BigDecimal.ZERO, "U"), admin))
-        .extracting("code")
-        .isEqualTo("PAYOUT_CHANGED");
-    assertThatThrownBy(
-            () -> payouts.pay(new PayoutRequest(anna, seen.plusDays(9), NINE, "U"), admin))
-        .isInstanceOf(OrderValidationException.class);
-    assertThat(payouts.overview().getPayouts()).isEmpty();
-  }
-
-  @Test
-  void ofTwoPayoutsAtTheSameMomentOnlyOneIsSaved() throws Exception {
+  void aCancelledPayoutIsPayableAgainAndAFinishedOneStays() {
     delivered(9, "anna-1");
-    var request = new PayoutRequest(anna, payouts.overview().getUntil(), NINE, "UTR-1");
-    try (var workers = Executors.newFixedThreadPool(2)) {
-      var first = workers.submit(() -> tryToPay(request));
-      var second = workers.submit(() -> tryToPay(request));
-      assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
-    }
+    UUID cancelled = payouts.start(anna, admin).getId();
+    payouts.cancel(cancelled);
+    assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "9.00", "0.00");
+    refused(() -> payouts.finish(cancelled, "UTR-1"));
+
+    UUID id = payouts.start(anna, admin).getId();
+    SellerPayout done = payouts.finish(id, "UTR-1");
+    assertThat(payouts.finish(id, "UTR-1")).isEqualTo(done); // the first answer got lost
+    refused(() -> payouts.finish(id, "UTR-2"));
+    refused(() -> payouts.cancel(id));
     assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "0.00", "9.00");
   }
 
-  private boolean tryToPay(PayoutRequest request) {
+  @Test
+  void aSellerHasOneOpenPayoutAndNoneWithoutMoney() {
+    refused(() -> payouts.start(anna, admin));
+    delivered(9, "anna-1");
+    payouts.start(anna, admin);
+    delivered(9, "anna-2");
+    refused(() -> payouts.start(anna, admin));
+    assertThat(payouts.overview().getOpen()).hasSize(1);
+  }
+
+  @Test
+  void ofTwoStartsAtTheSameMomentOnlyOneWorks() throws Exception {
+    delivered(9, "anna-1");
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      var first = workers.submit(this::tryToStart);
+      var second = workers.submit(this::tryToStart);
+      assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
+    }
+    assertThat(payouts.overview().getOpen()).hasSize(1);
+  }
+
+  private boolean tryToStart() {
     try {
-      payouts.pay(request, admin);
+      payouts.start(anna, admin);
       return true;
     } catch (BusinessException refused) {
       assertThat(refused.getCode()).isEqualTo("PAYOUT_CHANGED");
       return false;
     }
+  }
+
+  private static void refused(ThrowingCallable action) {
+    assertThatThrownBy(action).extracting("code").isEqualTo("PAYOUT_CHANGED");
   }
 
   private String checkout(String... productIds) {

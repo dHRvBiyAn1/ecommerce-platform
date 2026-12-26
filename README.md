@@ -378,8 +378,9 @@ establish a successful live smoke result.
   their own items of paid orders only. Items ordered before sellers were stored do not
   show there.
   Sellers get the item price less the shop's share (10%, stored with each item),
-  payable 8 days after delivery. An admin sends the money at the bank and records it
-  at `/admin/payouts`; the shop sends no money itself. Taxes on it are not covered.
+  payable 8 days after delivery. At `/admin/payouts` an admin starts a payout, which
+  reserves the amount, sends the money at the bank and saves the reference, or cancels.
+  The shop sends no money itself. Taxes on it are not covered.
 - Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the

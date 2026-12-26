@@ -8,8 +8,10 @@ export interface Payout {
   /** What the shop kept of these items. */
   commission: number;
   items: number;
-  reference: string;
-  paidAt: string;
+  startedAt: string;
+  /** Empty while the payout is open. */
+  reference?: string;
+  paidAt?: string;
 }
 
 export interface SellerBalance {
@@ -20,17 +22,10 @@ export interface SellerBalance {
 }
 
 export interface PayoutOverview {
-  /** The balances are from this time. A payout sends it back. */
-  until: string;
   sellers: SellerBalance[];
+  /** Started, but not sent or not saved yet. */
+  open: Payout[];
   payouts: Payout[];
-}
-
-export interface PayoutRequest {
-  sellerId: string;
-  until: string;
-  amount: number;
-  reference: string;
 }
 
 export type SellerEarnings = Omit<SellerBalance, "sellerId"> & { payouts: Payout[] };
@@ -41,10 +36,21 @@ export async function getPayouts(): Promise<PayoutOverview> {
   return data.data;
 }
 
-/** Admin: records money that was already sent. It sends none. */
-export async function recordPayout(request: PayoutRequest): Promise<Payout> {
-  const { data } = await client.post<ApiResponse<Payout>>("/v1/orders/admin/payouts", request);
+/** Admin: reserves everything that is payable to a seller now. It sends no money. */
+export async function startPayout(sellerId: string): Promise<Payout> {
+  const { data } = await client.post<ApiResponse<Payout>>("/v1/orders/admin/payouts", { sellerId });
   return data.data;
+}
+
+/** Admin: the money was sent. */
+export async function finishPayout(id: string, reference: string): Promise<Payout> {
+  const { data } = await client.put<ApiResponse<Payout>>(`/v1/orders/admin/payouts/${id}`, { reference });
+  return data.data;
+}
+
+/** Admin: the money was not sent. */
+export async function cancelPayout(id: string): Promise<void> {
+  await client.delete(`/v1/orders/admin/payouts/${id}`);
 }
 
 /** Seller: the caller's own money. */

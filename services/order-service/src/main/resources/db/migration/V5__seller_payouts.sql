@@ -4,26 +4,29 @@ UPDATE order_items SET commission_rate = 0.10 WHERE seller_id IS NOT NULL;
 ALTER TABLE order_items ADD CONSTRAINT order_items_commission
     CHECK (seller_id IS NULL OR (commission_rate IS NOT NULL AND commission_rate BETWEEN 0 AND 1));
 
-/* Money that was sent to a seller. */
+/* Money for a seller. Open until the bank reference is saved: then paid_at is set too. */
 CREATE TABLE seller_payouts (
     id         UUID PRIMARY KEY,
     seller_id  UUID NOT NULL,
     amount     NUMERIC(19, 2) NOT NULL CHECK (amount > 0),
     commission NUMERIC(19, 2) NOT NULL,
     items      INT NOT NULL,
-    reference  VARCHAR(64) NOT NULL,
-    paid_by    UUID NOT NULL,
-    paid_at    TIMESTAMP NOT NULL
+    started_by UUID NOT NULL,
+    started_at TIMESTAMP NOT NULL,
+    reference  VARCHAR(64),
+    paid_at    TIMESTAMP,
+    CHECK ((reference IS NULL) = (paid_at IS NULL))
 );
+CREATE UNIQUE INDEX idx_seller_payouts_open ON seller_payouts (seller_id) WHERE paid_at IS NULL;
 CREATE INDEX idx_seller_payouts_seller ON seller_payouts (seller_id, paid_at DESC);
 
-/* The primary key makes sure that no item is paid twice. */
+/* The primary key makes sure that no item is paid twice. Cancelling an open payout frees its items. */
 CREATE TABLE seller_payout_items (
     line_id   VARCHAR(64) PRIMARY KEY,
-    payout_id UUID NOT NULL REFERENCES seller_payouts (id)
+    payout_id UUID NOT NULL REFERENCES seller_payouts (id) ON DELETE CASCADE
 );
 
-/* What was sold and not paid out yet. payable_from is empty while nobody can know it. */
+/* What was sold and is in no payout yet. payable_from is empty while nobody can know it. */
 CREATE VIEW seller_open_items AS
 SELECT i.line_id,
        i.seller_id,

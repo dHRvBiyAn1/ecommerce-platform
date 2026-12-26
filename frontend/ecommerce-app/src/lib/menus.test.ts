@@ -47,7 +47,7 @@ beforeEach(() => {
     http.get("*/unread-count", () => HttpResponse.json({ data: 0 })),
     http.get("*/providers", () => HttpResponse.json([])),
     http.get("*/api/v1/orders/*/payouts", () =>
-      HttpResponse.json({ data: { sellers: [], payouts: [], waiting: 0, payable: 0, paid: 0 } }),
+      HttpResponse.json({ data: { sellers: [], open: [], payouts: [], waiting: 0, payable: 0, paid: 0 } }),
     ),
     // Everything else the opened pages ask for does not matter here.
     http.get("*/api/*", () => HttpResponse.json({ ...page, data: page })),

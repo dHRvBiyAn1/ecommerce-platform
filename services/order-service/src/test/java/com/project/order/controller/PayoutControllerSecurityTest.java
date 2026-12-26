@@ -1,14 +1,15 @@
 package com.project.order.controller;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,11 +48,7 @@ class PayoutControllerSecurityTest {
   private static final UUID ADMIN = UUID.fromString("22222222-2222-2222-2222-222222222222");
   private static final String ADMIN_URL = "/api/v1/orders/admin/payouts";
   private static final String SELLER_URL = "/api/v1/orders/seller/payouts";
-  private static final String BODY =
-      """
-      {"sellerId":"%s","until":"2026-12-26T10:00:00Z","amount":9.00,"reference":"UTR-1"}
-      """
-          .formatted(SELLER);
+  private static final UUID PAYOUT = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
   @Autowired private MockMvc mockMvc;
   @MockitoBean private SellerPayoutService payouts;
@@ -61,7 +58,9 @@ class PayoutControllerSecurityTest {
   void onlyAdminsPayAndSellersSeeOnlyTheirOwnMoney() throws Exception {
     for (String role : List.of("ROLE_CUSTOMER", "ROLE_SELLER", "ROLE_SUPPORT")) {
       mockMvc.perform(get(ADMIN_URL).with(user(SELLER, role))).andExpect(status().isForbidden());
-      mockMvc.perform(pay(BODY).with(user(SELLER, role))).andExpect(status().isForbidden());
+      for (var change : List.of(start(), finish("UTR-1"), delete(ADMIN_URL + "/" + PAYOUT))) {
+        mockMvc.perform(change.with(user(SELLER, role))).andExpect(status().isForbidden());
+      }
     }
     for (String role : List.of("ROLE_CUSTOMER", "ROLE_ADMIN")) {
       mockMvc.perform(get(SELLER_URL).with(user(SELLER, role))).andExpect(status().isForbidden());
@@ -72,12 +71,18 @@ class PayoutControllerSecurityTest {
     verify(payouts).earnings(SELLER);
     mockMvc.perform(get(ADMIN_URL).with(user(ADMIN, "ROLE_ADMIN"))).andExpect(status().isOk());
     verify(payouts).overview();
-    mockMvc.perform(pay(BODY).with(user(ADMIN, "ROLE_ADMIN"))).andExpect(status().isCreated());
-    verify(payouts).pay(any(), eq(ADMIN));
+    mockMvc.perform(start().with(user(ADMIN, "ROLE_ADMIN"))).andExpect(status().isCreated());
+    verify(payouts).start(SELLER, ADMIN);
+    mockMvc.perform(finish("UTR-1").with(user(ADMIN, "ROLE_ADMIN"))).andExpect(status().isOk());
+    verify(payouts).finish(PAYOUT, "UTR-1");
+    mockMvc
+        .perform(delete(ADMIN_URL + "/" + PAYOUT).with(user(ADMIN, "ROLE_ADMIN")))
+        .andExpect(status().isNoContent());
+    verify(payouts).cancel(PAYOUT);
 
     for (String wrong : List.of("", "  ", "x".repeat(65))) {
       mockMvc
-          .perform(pay(BODY.replace("UTR-1", wrong)).with(user(ADMIN, "ROLE_ADMIN")))
+          .perform(finish(wrong).with(user(ADMIN, "ROLE_ADMIN")))
           .andExpect(status().isBadRequest());
     }
     verifyNoMoreInteractions(payouts);
@@ -85,19 +90,27 @@ class PayoutControllerSecurityTest {
 
   @Test
   void theAdminReadsWhyAPayoutWasRefused() throws Exception {
-    when(payouts.pay(any(), any()))
+    when(payouts.start(any(), any()))
         .thenThrow(
             new BusinessException(HttpStatus.CONFLICT, "PAYOUT_CHANGED", "Nothing was saved."));
 
     mockMvc
-        .perform(pay(BODY).with(user(ADMIN, "ROLE_ADMIN")))
+        .perform(start().with(user(ADMIN, "ROLE_ADMIN")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("PAYOUT_CHANGED"))
         .andExpect(jsonPath("$.message").value("Nothing was saved."));
   }
 
-  private static MockHttpServletRequestBuilder pay(String body) {
-    return post(ADMIN_URL).contentType(MediaType.APPLICATION_JSON).content(body);
+  private static MockHttpServletRequestBuilder start() {
+    return post(ADMIN_URL)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"sellerId\":\"%s\"}".formatted(SELLER));
+  }
+
+  private static MockHttpServletRequestBuilder finish(String reference) {
+    return put(ADMIN_URL + "/" + PAYOUT)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"reference\":\"%s\"}".formatted(reference));
   }
 
   private static RequestPostProcessor user(UUID id, String role) {

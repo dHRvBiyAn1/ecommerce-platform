@@ -3643,14 +3643,14 @@ paths:
     post:
       tags:
       - 'order: Payouts'
-      operationId: order_create_payout
-      summary: Record a payout
-      description: Administrator only. Records money that was already sent to a seller. It does not send any money.
+      operationId: order_start_payout
+      summary: Start a payout
+      description: Administrator only. Reserves everything that is payable to a seller now. It does not send any money.
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/order_PayoutRequest'
+              $ref: '#/components/schemas/order_PayoutStart'
         required: true
       responses:
         '201':
@@ -3678,7 +3678,101 @@ paths:
               schema:
                 $ref: '#/components/schemas/order_ErrorResponse'
         '409':
-          description: The amount has changed. Nothing was saved.
+          description: Nothing is payable, or a payout to this seller is already open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
+  /api/v1/orders/admin/payouts/{id}:
+    put:
+      tags:
+      - 'order: Payouts'
+      operationId: order_finish_payout
+      summary: Save the bank reference
+      description: Administrator only. The money of this payout was sent. Saving the same reference again changes nothing.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/order_PayoutReference'
+        required: true
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseSellerPayout'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '409':
+          description: The payout was already saved or cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    delete:
+      tags:
+      - 'order: Payouts'
+      operationId: order_cancel_payout
+      summary: Cancel an open payout
+      description: Administrator only. The money was not sent. The items are payable again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Cancelled
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '409':
+          description: The payout was already saved or cancelled.
           content:
             application/json:
               schema:
@@ -9369,46 +9463,42 @@ components:
     order_PayoutOverview:
       type: object
       required:
-      - until
       - sellers
+      - open
       - payouts
       properties:
-        until:
-          type: string
-          format: date-time
-          description: The balances count items that were payable at this time. Send it back when you pay.
         sellers:
           type: array
           items:
             $ref: '#/components/schemas/order_SellerBalance'
+        open:
+          type: array
+          description: Started, but without a bank reference yet. Their amounts are still in payable.
+          items:
+            $ref: '#/components/schemas/order_SellerPayout'
         payouts:
           type: array
           items:
             $ref: '#/components/schemas/order_SellerPayout'
-    order_PayoutRequest:
+    order_PayoutReference:
       type: object
       required:
-      - sellerId
-      - until
-      - amount
       - reference
       properties:
-        sellerId:
-          type: string
-          format: uuid
-        until:
-          type: string
-          format: date-time
-          description: The time from the overview that showed the amount.
-        amount:
-          type: number
-          description: The payable amount from the overview. Refused when it is not right any more.
         reference:
           type: string
           minLength: 1
           maxLength: 64
           pattern: ^.*\S.*$
           description: The bank's reference of the transfer.
+    order_PayoutStart:
+      type: object
+      required:
+      - sellerId
+      properties:
+        sellerId:
+          type: string
+          format: uuid
     order_ProductSales:
       type: object
       required:
@@ -9548,8 +9638,7 @@ components:
       - amount
       - commission
       - items
-      - reference
-      - paidAt
+      - startedAt
       properties:
         id:
           type: string
@@ -9568,9 +9657,13 @@ components:
         reference:
           type: string
           description: The bank's reference of the transfer.
+        startedAt:
+          type: string
+          format: date-time
         paidAt:
           type: string
           format: date-time
+          description: Empty while the payout is open.
     order_ShippingAddressRequest:
       required:
       - city
