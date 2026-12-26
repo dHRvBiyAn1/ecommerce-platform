@@ -5,11 +5,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.project.common.exception.BusinessException;
 import com.project.common.exception.GlobalExceptionHandler;
 import com.project.order.OrderServiceApplication;
 import com.project.order.config.SecurityConfig;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -77,6 +81,19 @@ class PayoutControllerSecurityTest {
           .andExpect(status().isBadRequest());
     }
     verifyNoMoreInteractions(payouts);
+  }
+
+  @Test
+  void theAdminReadsWhyAPayoutWasRefused() throws Exception {
+    when(payouts.pay(any(), any()))
+        .thenThrow(
+            new BusinessException(HttpStatus.CONFLICT, "PAYOUT_CHANGED", "Nothing was saved."));
+
+    mockMvc
+        .perform(pay(BODY).with(user(ADMIN, "ROLE_ADMIN")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PAYOUT_CHANGED"))
+        .andExpect(jsonPath("$.message").value("Nothing was saved."));
   }
 
   private static MockHttpServletRequestBuilder pay(String body) {

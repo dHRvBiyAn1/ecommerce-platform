@@ -46,6 +46,9 @@ beforeEach(() => {
     http.get("*/api/v1/products/p-0", () => HttpResponse.json(products[0])),
     http.get("*/unread-count", () => HttpResponse.json({ data: 0 })),
     http.get("*/providers", () => HttpResponse.json([])),
+    http.get("*/api/v1/orders/*/payouts", () =>
+      HttpResponse.json({ data: { sellers: [], payouts: [], waiting: 0, payable: 0, paid: 0 } }),
+    ),
     // Everything else the opened pages ask for does not matter here.
     http.get("*/api/*", () => HttpResponse.json({ ...page, data: page })),
   );
@@ -165,6 +168,7 @@ it.each<[string, Record<Role, string>]>([
   ["/admin/products", { guest: "/login", customer: "refused", seller: "/admin/products", admin: "/admin/products" }],
   ["/admin/orders", { guest: "/login", customer: "refused", seller: "/admin/orders", admin: "/admin/orders" }],
   ["/admin/orders/o-1", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/orders/o-1" }],
+  ["/admin/payouts", { guest: "/login", customer: "refused", seller: "/admin/payouts", admin: "/admin/payouts" }],
   ["/admin/returns", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/returns" }],
   ["/admin/users/u-1", { guest: "/login", customer: "refused", seller: "refused", admin: "/admin/users/u-1" }],
 ])("opens %s only for the right roles", async (path, ends) => {
@@ -192,10 +196,10 @@ it.each<[Role, string, RegExp, string | null]>([
 });
 
 it.each<[Role, string[]]>([
-  ["seller", ["Dashboard", "Orders", "Products", "Inventory"]],
+  ["seller", ["Dashboard", "Orders", "Payouts", "Products", "Inventory"]],
   [
     "admin",
-    ["Dashboard", "Orders", "Returns", "Products", "Customers", "Inventory", "Discounts", "Analytics", "Reviews", "Seller applications", "Product approvals"],
+    ["Dashboard", "Orders", "Returns", "Payouts", "Products", "Customers", "Inventory", "Discounts", "Analytics", "Reviews", "Seller applications", "Product approvals"],
   ],
 ])("gives a %s the right management menu, with a way back to the shop", async (role, labels) => {
   signIn(role);

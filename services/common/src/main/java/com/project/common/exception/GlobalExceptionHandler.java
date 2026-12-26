@@ -52,6 +52,7 @@ public class GlobalExceptionHandler {
       Set.of(
           VALIDATION_FAILED.value(),
           "ORDER_VALIDATION",
+          "PAYOUT_CHANGED",
           RESOURCE_NOT_FOUND.value(),
           NOT_FOUND.value(),
           DUPLICATE_RESOURCE.value(),

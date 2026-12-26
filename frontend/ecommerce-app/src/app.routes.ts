@@ -186,6 +186,15 @@ export const routes: Routes = [
         loadComponent: () => import("@/pages/admin/returns").then((m) => m.AdminReturnsPage),
       },
       {
+        path: "payouts",
+        canMatch: [auth.isAdmin],
+        loadComponent: () => import("@/pages/admin/payouts").then((m) => m.AdminPayoutsPage),
+      },
+      {
+        path: "payouts",
+        loadComponent: () => import("@/pages/admin/seller-payouts").then((m) => m.SellerPayoutsPage),
+      },
+      {
         path: "users",
         canMatch: [allowed("/admin/users")],
         loadComponent: () => import("@/pages/admin/users").then((m) => m.AdminUsersPage),
