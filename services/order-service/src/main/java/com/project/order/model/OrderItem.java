@@ -20,6 +20,9 @@ public class OrderItem {
   /** Null for items that were ordered before sellers were stored. */
   private UUID sellerId;
 
+  /** The shop's share of the price. Null for items without a seller. */
+  private BigDecimal commissionRate;
+
   private String sku;
   private String productName;
   private String imageUrl;
