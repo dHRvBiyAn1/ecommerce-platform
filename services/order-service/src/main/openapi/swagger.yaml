@@ -923,6 +923,92 @@ components:
           format: int64
         revenue:
           type: number
+    SellerPayout:
+      type: object
+      required:
+      - id
+      - sellerId
+      - amount
+      - commission
+      - items
+      - reference
+      - paidAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        sellerId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        commission:
+          type: number
+          description: What the shop kept of these items.
+        items:
+          type: integer
+          format: int32
+        reference:
+          type: string
+          description: The bank's reference of the transfer.
+        paidAt:
+          type: string
+          format: date-time
+    SellerBalance:
+      type: object
+      required:
+      - sellerId
+      - waiting
+      - payable
+      - paid
+      properties:
+        sellerId:
+          type: string
+          format: uuid
+        waiting:
+          type: number
+        payable:
+          type: number
+        paid:
+          type: number
+    PayoutOverview:
+      type: object
+      required:
+      - until
+      - sellers
+      - payouts
+      properties:
+        until:
+          type: string
+          format: date-time
+          description: The balances count items that were payable at this time. Send it back when you pay.
+        sellers:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SellerBalance"
+        payouts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SellerPayout"
+    SellerEarnings:
+      type: object
+      required:
+      - waiting
+      - payable
+      - paid
+      - payouts
+      properties:
+        waiting:
+          type: number
+          description: Paid by customers, but still on the way or in the return days.
+        payable:
+          type: number
+        paid:
+          type: number
+        payouts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SellerPayout"
     CustomerTotals:
       type: object
       required:

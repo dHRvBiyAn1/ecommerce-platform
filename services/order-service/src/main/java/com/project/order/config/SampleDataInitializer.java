@@ -1,6 +1,7 @@
 package com.project.order.config;
 
 import com.project.common.sampledata.SampleIds;
+import com.project.order.constant.OrderPricing;
 import com.project.order.model.BillingAddress;
 import com.project.order.model.Order;
 import com.project.order.model.OrderItem;
@@ -92,6 +93,7 @@ public class SampleDataInitializer implements CommandLineRunner {
               .lineId(UUID.randomUUID().toString())
               .productId(p.id())
               .sellerId(p.sellerId())
+              .commissionRate(OrderPricing.SELLER_COMMISSION_RATE)
               .sku(p.sku())
               .productName(p.name())
               .imageUrl(null)
