@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.stream.Stream;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.Encryptors;
@@ -42,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
  * A login with a second step: a code from an authenticator app. The row of the user is locked while
  * a code is checked, so two requests cannot use the same code.
  */
+@Slf4j
 @Service
 public class TwoStepLoginService {
   private static final String SHOP = "Étoile";
@@ -87,6 +89,9 @@ public class TwoStepLoginService {
   /** Makes a new secret for the app. It counts only after {@link #enable}. */
   @Transactional
   public TwoStepSetup setUp(UUID userId, String password) {
+    if (encryptor == null) {
+      throw new ValidationException("Two-step login is not set up on this server.");
+    }
     User user = users.findById(userId).orElseThrow(() -> new AuthException("User not found"));
     credentials
         .findByUserIdAndAuthProvider(userId, AuthProvider.LOCAL)
@@ -100,7 +105,7 @@ public class TwoStepLoginService {
     refuseWhenOn(login);
 
     byte[] secret = randomBytes(20);
-    login.setSecret(HexFormat.of().formatHex(encryptor().encrypt(secret)));
+    login.setSecret(HexFormat.of().formatHex(encryptor.encrypt(secret)));
     login.setLastUsedStep(0);
     logins.save(login);
 
@@ -198,11 +203,24 @@ public class TwoStepLoginService {
 
   private boolean useAppCode(TwoStepLogin login, String code) {
     if (code.length() != 6) return false;
-    byte[] secret = encryptor().decrypt(HexFormat.of().parseHex(login.getSecret()));
+    byte[] secret = secretOf(login);
     OptionalLong step =
         Totp.matchingStep(secret, code, Totp.stepAt(Instant.now()), login.getLastUsedStep());
     step.ifPresent(login::setLastUsedStep);
     return step.isPresent();
+  }
+
+  /** Backup codes need no key. They are the way in when it is gone or another one. */
+  private byte[] secretOf(TwoStepLogin login) {
+    try {
+      if (encryptor != null) {
+        return encryptor.decrypt(HexFormat.of().parseHex(login.getSecret()));
+      }
+    } catch (IllegalStateException otherKey) {
+      log.error("LOGIN_CODE_KEY is not the key that codes were set up with", otherKey);
+    }
+    throw new ValidationException(
+        "Codes from the app do not work right now. Please use a backup code.");
   }
 
   private static boolean useBackupCode(TwoStepLogin login, String code) {
@@ -221,13 +239,6 @@ public class TwoStepLoginService {
 
   private static void refuseWhenOn(TwoStepLogin login) {
     if (login.isEnabled()) throw new ValidationException("Two-step login is already on.");
-  }
-
-  private BytesEncryptor encryptor() {
-    if (encryptor == null) {
-      throw new ValidationException("Two-step login is not set up on this server.");
-    }
-    return encryptor;
   }
 
   private byte[] randomBytes(int count) {

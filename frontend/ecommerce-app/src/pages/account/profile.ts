@@ -210,7 +210,7 @@ export class AddressCard {
         <div ngTabList selectedTab="identity" class="tabs-list max-w-full overflow-x-auto !justify-start">
           <button type="button" ngTab value="identity" class="tab">About you</button>
           <button type="button" ngTab value="addresses" class="tab">Addresses</button>
-          @if (hasPassword() || twoStep.data()?.available) {
+          @if (hasPassword() || twoStepShown()) {
             <button type="button" ngTab value="security" class="tab">Security</button>
           }
           <button type="button" ngTab value="devices" class="tab">My devices</button>
@@ -237,15 +237,15 @@ export class AddressCard {
             </div>
           </ng-template>
         </div>
-        @if (hasPassword() || twoStep.data()?.available) {
-          <div ngTabPanel value="security" class="tab-panel">
+        @if (hasPassword() || twoStepShown()) {
+          <div ngTabPanel value="security" class="tab-panel" [preserveContent]="true">
             <ng-template ngTabContent>
               <div class="grid items-start gap-5 xl:grid-cols-2">
                 @if (hasPassword()) {
                   <app-password-card />
                 }
                 @if (twoStep.data(); as state) {
-                  @if (state.available) {
+                  @if (twoStepShown()) {
                     <app-two-step-card [status]="state" [hasPassword]="hasPassword()" />
                   }
                 }
@@ -273,6 +273,8 @@ export class AddressCard {
 export class ProfilePage {
   protected readonly profile = injectQuery(() => ({ queryKey: ["me"], queryFn: me }));
   protected readonly twoStep = injectQuery(() => ({ queryKey: ["two-step"], queryFn: getTwoStep }));
+  /** Somebody who has it on must be able to switch it off, also when the server lost its key. */
+  protected readonly twoStepShown = computed(() => this.twoStep.data()?.available || this.twoStep.data()?.enabled);
   protected readonly hasPassword = computed(() => this.profile.data()?.hasPassword !== false);
 
   constructor() {

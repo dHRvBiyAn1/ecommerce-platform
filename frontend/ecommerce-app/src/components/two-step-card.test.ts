@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ProfilePage } from "@/pages/account/profile";
 import { open } from "@/test/open";
 import { server } from "@/test/server";
@@ -52,6 +52,10 @@ it("switches two-step login on, shows the backup codes once, and off again", asy
   await userEvent.click(card.getByRole("button", { name: "Switch on" }));
 
   expect(await card.findByText("AAAA-BBBB-CCCC-DDDD")).toBeVisible();
+  // A look at another tab does not lose the codes. They cannot be shown again.
+  await userEvent.click(screen.getByRole("tab", { name: "My devices" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Security" }));
+  expect(card.getByText("AAAA-BBBB-CCCC-DDDD")).toBeVisible();
   await userEvent.click(card.getByRole("button", { name: "I have saved them" }));
   expect(card.queryByText("AAAA-BBBB-CCCC-DDDD")).toBeNull();
   expect(await card.findByText(/10 backup codes left/)).toBeVisible();
@@ -77,4 +81,13 @@ it("is not offered when the server cannot do it", async () => {
   await open("/", [{ path: "", component: ProfilePage }]);
   await screen.findByRole("tab", { name: "My devices" });
   expect(screen.queryByRole("tab", { name: "Security" })).toBeNull();
+});
+
+it("can still be switched off when the server lost its key", async () => {
+  status = { available: false, enabled: true, backupCodesLeft: 3 };
+  hasPassword = false;
+  const card = await openCard();
+  await userEvent.type(card.getByLabelText("Code from the app"), "AAAA-BBBB-CCCC-DDDD");
+  await userEvent.click(card.getByRole("button", { name: "Switch off" }));
+  await vi.waitFor(() => expect(sent).toEqual([{ disable: { code: "AAAA-BBBB-CCCC-DDDD" } }]));
 });

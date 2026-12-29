@@ -16,15 +16,23 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** A server without LOGIN_CODE_KEY. Everything else is in TwoStepLoginPostgresTest. */
+/**
+ * A server without LOGIN_CODE_KEY, or with another one. Everything else is in
+ * TwoStepLoginPostgresTest.
+ */
 class TwoStepLoginServiceTest {
   private final TwoStepLoginRepository logins = mock(TwoStepLoginRepository.class);
   private final UserRepository users = mock(UserRepository.class);
-  private final TwoStepLoginService service =
-      new TwoStepLoginService(
-          logins, users, mock(UserCredentialRepository.class), mock(PasswordEncoder.class), " ");
+  private final TwoStepLoginService service = withKey(" ");
+
+  private TwoStepLoginService withKey(String key) {
+    return new TwoStepLoginService(
+        logins, users, mock(UserCredentialRepository.class), mock(PasswordEncoder.class), key);
+  }
 
   @Test
   void isNotOfferedWithoutAKey() {
@@ -37,16 +45,21 @@ class TwoStepLoginServiceTest {
         .hasMessage("Two-step login is not set up on this server.");
   }
 
-  @Test
-  void letsNobodyInWhenTheKeyIsGone() {
+  @ParameterizedTest
+  @ValueSource(strings = {" ", "another key"})
+  void asksForABackupCodeWhenTheKeyIsGoneOrChanged(String key) {
     TwoStepLogin login = new TwoStepLogin(UUID.randomUUID());
+    User user = new User();
+    user.setEmail("a@example.test");
+    when(users.findById(login.getUserId())).thenReturn(Optional.of(user));
+    when(logins.findForUpdateByUserId(login.getUserId())).thenReturn(Optional.of(login));
+    withKey("the first key").setUp(login.getUserId(), null);
     login.setEnabled(true);
-    login.setSecret("00");
     login.setTicketExpiresAt(LocalDateTime.now().plusMinutes(1));
     when(logins.findForUpdateByTicketHash(any())).thenReturn(Optional.of(login));
 
-    assertThatThrownBy(() -> service.redeem("ticket", "123456"))
+    assertThatThrownBy(() -> withKey(key).redeem("ticket", "123456"))
         .isInstanceOf(ValidationException.class)
-        .hasMessage("Two-step login is not set up on this server.");
+        .hasMessage("Codes from the app do not work right now. Please use a backup code.");
   }
 }
