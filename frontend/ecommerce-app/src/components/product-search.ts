@@ -1,9 +1,8 @@
 import { Component, ElementRef, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from "@angular/core";
-import { Router } from "@angular/router";
+import { Router, RouterLink } from "@angular/router";
 import { LucideSearch } from "@lucide/angular";
 import { injectQuery, keepPreviousData } from "@tanstack/angular-query";
 import { suggestProducts } from "@/api/products";
-import type { Product } from "@/api/types";
 import { ProductArt } from "@/components/product-art";
 import { formatMoney } from "@/lib/utils";
 
@@ -12,7 +11,7 @@ let nextId = 0;
 /** The shop's search field. It suggests products while the shopper types. */
 @Component({
   selector: "app-product-search",
-  imports: [LucideSearch, ProductArt],
+  imports: [LucideSearch, ProductArt, RouterLink],
   host: { class: "relative block", "(focusout)": "$any($event.relatedTarget)?.closest('#' + id) || open.set(false)" },
   template: `
     <form role="search" class="relative" (submit)="search($event)">
@@ -48,7 +47,7 @@ let nextId = 0;
       }
     </form>
     @if (found().length) {
-      <ul
+      <div
         role="listbox"
         aria-label="Suggestions"
         class="absolute inset-x-0 top-full z-50 mt-2 rounded-2xl border bg-popover p-1.5 text-popover-foreground shadow-lg duration-150 animate-in fade-in"
@@ -56,13 +55,15 @@ let nextId = 0;
         (mousedown)="$event.preventDefault()"
       >
         @for (p of found(); track p.id) {
-          <li
+          <a
             role="option"
-            class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-sm hover:bg-secondary"
+            tabindex="-1"
+            [routerLink]="['/products', p.id]"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5 text-sm hover:bg-secondary"
             [class.bg-secondary]="$index === active()"
             [id]="id + '-' + $index"
             [attr.aria-selected]="$index === active()"
-            (click)="show(p)"
+            (click)="leave()"
           >
             <app-product-art
               [seed]="p.sku || p.id"
@@ -73,9 +74,9 @@ let nextId = 0;
             />
             <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>&ngsp;
             <span class="tabular-nums text-muted-foreground">{{ formatMoney(p.price) }}</span>
-          </li>
+          </a>
         }
-      </ul>
+      </div>
     }
   `,
 })
@@ -135,21 +136,21 @@ export class ProductSearch {
     this.open.set(false);
   }
 
-  protected show(product: Product) {
-    this.go(["/products", product.id]);
+  protected leave() {
+    this.open.set(false);
+    this.left.emit();
   }
 
   protected search(event: Event) {
     event.preventDefault();
     const chosen = this.found()[this.active()];
     const keyword = this.typed().trim();
-    if (chosen) this.show(chosen);
+    if (chosen) this.go(["/products", chosen.id]);
     else if (keyword) this.go(["/products"], { keyword });
   }
 
   private go(path: string[], queryParams?: Record<string, string>) {
-    this.open.set(false);
-    this.left.emit();
+    this.leave();
     void this.router.navigate(path, { queryParams });
   }
 }
