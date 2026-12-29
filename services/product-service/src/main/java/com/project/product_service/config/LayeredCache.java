@@ -4,6 +4,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.support.SimpleValueWrapper;
@@ -17,7 +18,10 @@ public class LayeredCache implements Cache {
   private final RedisTemplate<String, Object> redisTemplate;
   private final long ttlSeconds;
   private final Function<Object, Object> valueDecoder;
-  private final ReentrantLock loadLock = new ReentrantLock();
+
+  /** Keys share these by their hash: few keys wait for each other and the number never grows. */
+  private final ReentrantLock[] loadLocks =
+      Stream.generate(ReentrantLock::new).limit(64).toArray(ReentrantLock[]::new);
 
   public LayeredCache(
       String name,
@@ -88,7 +92,8 @@ public class LayeredCache implements Cache {
       return (T) wrapper.get();
     }
 
-    // Serialize cache misses across this cache and recheck after waiting.
+    // One caller loads the value. The others wait and find it in the cache.
+    ReentrantLock loadLock = loadLocks[Math.floorMod(key.hashCode(), loadLocks.length)];
     loadLock.lock();
     try {
       wrapper = get(key);
