@@ -9,7 +9,7 @@ import { OrderProgress } from "@/components/order-progress";
 import { OrderReceipt } from "@/components/order-receipt";
 import { OrderSkeleton } from "@/components/order-skeleton";
 import { seo } from "@/lib/seo";
-import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
+import { canStillChange, formatDate, statusBadge, statusLabel } from "@/lib/utils";
 
 @Component({
   selector: "app-order-detail",
@@ -23,7 +23,7 @@ import { formatDate, statusBadge, statusLabel } from "@/lib/utils";
         <div>
           <h1 class="flex flex-wrap items-center gap-3 text-2xl font-semibold md:text-3xl">
             {{ o.orderNumber }}
-            <span class="badge tracking-normal" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
+            <span class="badge tracking-normal" role="status" aria-label="Order status" [class]="statusBadge(o.status)">{{ statusLabel(o.status) }}</span>
           </h1>
           <p class="mt-1 text-sm text-muted-foreground">{{ formatDate(o.createdAt) }}</p>
         </div>
@@ -71,6 +71,7 @@ export class OrderDetailPage {
   protected readonly order = injectQuery(() => ({
     queryKey: ["order", this.id()],
     queryFn: () => getOrder(this.id()),
+    refetchInterval: ({ state: { data } }) => (data && canStillChange(data) ? 10_000 : false),
   }));
 
   constructor() {

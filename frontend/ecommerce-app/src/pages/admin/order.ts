@@ -1,4 +1,4 @@
-import { Component, computed, input } from "@angular/core";
+import { Component, computed, input, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { LucideFileText } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
@@ -10,6 +10,7 @@ import { OrderProgress } from "@/components/order-progress";
 import { OrderReceipt } from "@/components/order-receipt";
 import { OrderSkeleton } from "@/components/order-skeleton";
 import { OrderStatusSelect } from "@/components/order-status";
+import { ShipDialog } from "@/components/ship-dialog";
 import { returnBadge, returnUntil } from "@/lib/returns";
 import { formatDate, formatDay, formatMoney, statusBadge, statusLabel } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ import { formatDate, formatDay, formatMoney, statusBadge, statusLabel } from "@/
     OrderSkeleton,
     OrderStatusSelect,
     RouterLink,
+    ShipDialog,
   ],
   template: `
     <app-admin-header
@@ -54,6 +56,14 @@ import { formatDate, formatDay, formatMoney, statusBadge, statusLabel } from "@/
               <div class="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
                 <app-order-status [order]="o" />
                 <app-cancel-order [order]="o" [admin]="true" />
+                @if (o.status === "SHIPPED") {
+                  <button type="button" class="btn btn-outline btn-sm" (click)="tracking.set(true)">
+                    {{ o.trackingNumber ? "Change tracking" : "Add tracking" }}
+                  </button>
+                  @if (tracking()) {
+                    <app-ship-dialog [order]="o" (closed)="tracking.set(false)" />
+                  }
+                }
               </div>
             } @else if (note(); as text) {
               <p class="mt-5 border-t pt-4 text-sm text-muted-foreground">{{ text }}</p>
@@ -85,6 +95,7 @@ export class AdminOrderPage {
   protected readonly returnBadge = returnBadge;
   protected readonly statusBadge = statusBadge;
   protected readonly statusLabel = statusLabel;
+  protected readonly tracking = signal(false);
 
   protected readonly order = injectQuery(() => ({
     queryKey: ["admin", "order", this.id()],

@@ -31,6 +31,12 @@ const STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"];
           </li>
         }
       </ol>
+      @if (order().trackingNumber) {
+        <p class="mt-5 text-sm">
+          <span class="text-muted-foreground">Tracking</span>
+          <span class="ml-2 select-all break-words font-medium">{{ order().courier }} · {{ order().trackingNumber }}</span>
+        </p>
+      }
     }
   `,
 })
