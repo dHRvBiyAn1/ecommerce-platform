@@ -57,6 +57,17 @@ public class OrderRequestValidator {
     }
   }
 
+  /** A tracking number is optional, but it needs its courier and a shipped order. */
+  public void validateTracking(OrderStatus next, String courier, String trackingNumber) {
+    if (courier == null && trackingNumber == null) return;
+    if (courier == null || trackingNumber == null) {
+      throw new OrderValidationException("Give both the courier and the tracking number");
+    }
+    if (next != OrderStatus.SHIPPED) {
+      throw new OrderValidationException("Only a shipped order can have a tracking number");
+    }
+  }
+
   private void validateShippingAddress(ShippingAddressRequest address) {
     if (address == null) {
       return;
