@@ -30,6 +30,8 @@ tags:
   description: Authenticated user's notification history
 - name: 'order: Orders'
   description: Customer order lifecycle and administrative status management
+- name: 'order: Payouts'
+  description: What the shop owes and paid to its sellers
 - name: 'payment: Payments'
   description: Payment initiation, retrieval, processing and refunds
 - name: 'payment: Webhooks'
@@ -3610,6 +3612,178 @@ paths:
       description: Direct service API
     - url: http://localhost:8080
       description: API gateway
+  /api/v1/orders/admin/payouts:
+    get:
+      tags:
+      - 'order: Payouts'
+      operationId: order_get_payouts
+      summary: List seller balances and payouts
+      description: Administrator only. What each seller waits for, can be paid and was paid, and the latest payouts.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponsePayoutOverview'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    post:
+      tags:
+      - 'order: Payouts'
+      operationId: order_start_payout
+      summary: Start a payout
+      description: Administrator only. Reserves everything that is payable to a seller now. It does not send any money.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/order_PayoutStart'
+        required: true
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseSellerPayout'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '409':
+          description: Nothing is payable, or a payout to this seller is already open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
+  /api/v1/orders/admin/payouts/{id}:
+    put:
+      tags:
+      - 'order: Payouts'
+      operationId: order_finish_payout
+      summary: Save the bank reference
+      description: Administrator only. The money of this payout was sent. Saving the same reference again changes nothing.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/order_PayoutReference'
+        required: true
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseSellerPayout'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '409':
+          description: The payout was already saved or cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    delete:
+      tags:
+      - 'order: Payouts'
+      operationId: order_cancel_payout
+      summary: Cancel an open payout
+      description: Administrator only. The money was not sent. The items are payable again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Cancelled
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Administrator access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '409':
+          description: The payout was already saved or cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
   /api/v1/orders/admin/returns:
     get:
       tags:
@@ -4149,6 +4323,39 @@ paths:
       - order_bearerAuth: []
       summary: get seller orders
       description: Orders with items of the calling seller, latest first. They hold only these items and the delivery address. Orders from before sellers were stored are missing. Unpaid orders are missing too, and cancelled or refunded orders come without the address.
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
+  /api/v1/orders/seller/payouts:
+    get:
+      tags:
+      - 'order: Payouts'
+      operationId: order_get_seller_payouts
+      summary: Get my earnings and payouts
+      description: Seller only. The seller's own money.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ApiResponseSellerEarnings'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: Seller access is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
     servers:
     - url: http://localhost:8084
       description: Direct service API
@@ -8785,6 +8992,26 @@ components:
         timestamp:
           type: string
           format: date-time
+    order_ApiResponsePayoutOverview:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/order_PayoutOverview'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
     order_ApiResponseProductSales:
       type: object
       required:
@@ -8802,6 +9029,46 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/order_ProductSales'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    order_ApiResponseSellerEarnings:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/order_SellerEarnings'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    order_ApiResponseSellerPayout:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - timestamp
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/order_SellerPayout'
         traceId:
           type: string
         timestamp:
@@ -9193,6 +9460,45 @@ components:
           - REFUNDED
         notes:
           type: string
+    order_PayoutOverview:
+      type: object
+      required:
+      - sellers
+      - open
+      - payouts
+      properties:
+        sellers:
+          type: array
+          items:
+            $ref: '#/components/schemas/order_SellerBalance'
+        open:
+          type: array
+          description: Started, but without a bank reference yet. Their amounts are still in payable.
+          items:
+            $ref: '#/components/schemas/order_SellerPayout'
+        payouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/order_SellerPayout'
+    order_PayoutReference:
+      type: object
+      required:
+      - reference
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^.*\S.*$
+          description: The bank's reference of the transfer.
+    order_PayoutStart:
+      type: object
+      required:
+      - sellerId
+      properties:
+        sellerId:
+          type: string
+          format: uuid
     order_ProductSales:
       type: object
       required:
@@ -9234,6 +9540,42 @@ components:
           x-field-extra-annotation: '@jakarta.validation.constraints.Pattern(regexp = "[\\s\\S]*[^\\x00-\\x20][\\s\\S]*", message = "Tell us why you return it")'
           x-not-null-message: Tell us why you return it
           x-size-message: The reason must not exceed 500 characters
+    order_SellerBalance:
+      type: object
+      required:
+      - sellerId
+      - waiting
+      - payable
+      - paid
+      properties:
+        sellerId:
+          type: string
+          format: uuid
+        waiting:
+          type: number
+        payable:
+          type: number
+        paid:
+          type: number
+    order_SellerEarnings:
+      type: object
+      required:
+      - waiting
+      - payable
+      - paid
+      - payouts
+      properties:
+        waiting:
+          type: number
+          description: Paid by customers, but still on the way or in the return days.
+        payable:
+          type: number
+        paid:
+          type: number
+        payouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/order_SellerPayout'
     order_SellerOrder:
       type: object
       description: The part of an order that belongs to one seller.
@@ -9288,6 +9630,40 @@ components:
           format: local-date-time
           nullable: true
           x-jackson-json-include-policy: ALWAYS
+    order_SellerPayout:
+      type: object
+      required:
+      - id
+      - sellerId
+      - amount
+      - commission
+      - items
+      - startedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        sellerId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        commission:
+          type: number
+          description: What the shop kept of these items.
+        items:
+          type: integer
+          format: int32
+        reference:
+          type: string
+          description: The bank's reference of the transfer.
+        startedAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          description: Empty while the payout is open.
     order_ShippingAddressRequest:
       required:
       - city

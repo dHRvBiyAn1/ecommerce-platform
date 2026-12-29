@@ -111,6 +111,7 @@ public class OrderServiceImpl implements OrderService {
               .lineId(UUID.randomUUID().toString())
               .productId(p.getId())
               .sellerId(p.getSellerId())
+              .commissionRate(p.getSellerId() == null ? null : OrderPricing.SELLER_COMMISSION_RATE)
               .sku(p.getSku())
               .productName(p.getName())
               .imageUrl(null)

@@ -15,6 +15,7 @@ import {
   LucideUndo2,
   LucideUserRound,
   LucideUserRoundCheck,
+  LucideWallet,
   type LucideIcon,
 } from "@lucide/angular";
 import { type Role, auth } from "@/stores/auth";
@@ -130,6 +131,8 @@ export const areaMenu = () =>
         // A seller gets another page here, with only their own items.
         { path: "/admin/orders", label: "Orders", icon: LucidePackage },
         { path: "/admin/returns", label: "Returns", icon: LucideUndo2 },
+        // Here too: a seller sees only their own money.
+        { path: "/admin/payouts", label: "Payouts", icon: LucideWallet },
         { path: "/admin/products", label: "Products", icon: LucideTag },
         { path: "/admin/users", label: "Customers", icon: LucideUserRound },
         { path: "/admin/inventory", label: "Inventory", icon: LucideBoxes },

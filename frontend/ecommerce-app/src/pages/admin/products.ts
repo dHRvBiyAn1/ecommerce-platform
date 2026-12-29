@@ -22,10 +22,8 @@ import {
   LucideX,
 } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
-import { listAdminUsers } from "@/api/admin";
 import { getProductSales } from "@/api/orders";
 import { listByApprovalStatus, listCategories, myProducts, setProductActive } from "@/api/products";
-import { listSellerApplications } from "@/api/seller";
 import type { Product } from "@/api/types";
 import { AdminHeader } from "@/components/admin-header";
 import { FIXED_FOOT, FIXED_HEAD, FIXED_ROWS, FIXED_TABLE, backToTop } from "@/components/data-table";
@@ -35,14 +33,13 @@ import { Pages } from "@/components/pages";
 import { ProductArt } from "@/components/product-art";
 import { injectChange } from "@/lib/change";
 import { downloadCsv } from "@/lib/csv";
+import { OWN, injectSellers } from "@/lib/sellers";
 import { formatMoney } from "@/lib/utils";
 import { auth } from "@/stores/auth";
 
 const LOW_STOCK = 5;
 const PAGE_SIZE = 10;
 const DAYS = 30;
-/** The seller of what the shop itself sells. */
-const OWN = "Étoile (own product)";
 
 type Tab = "All" | "Active" | "Draft" | "Archived";
 
@@ -458,31 +455,11 @@ export class AdminProductsPage {
     queryFn: () => getProductSales(DAYS),
     enabled: auth.isAdmin(),
   }));
-  // shortcut: names of the first 200 accounts and approved shops, as on their own pages; page when there are more
-  private readonly users = injectQuery(() => ({
-    queryKey: ["admin", "users"],
-    queryFn: () => listAdminUsers(0, 200),
-    enabled: auth.isAdmin(),
-  }));
-  private readonly shops = injectQuery(() => ({
-    queryKey: ["admin", "seller-applications", "APPROVED"],
-    queryFn: () => listSellerApplications("APPROVED", 0, 200),
-    enabled: auth.isAdmin(),
-  }));
-  private readonly sellers = computed(() => {
-    const names = new Map<string, string>();
-    const shops = this.shops.data()?.content ?? [];
-    for (const s of shops) names.set(s.userId, s.businessName);
-    for (const u of this.users.data()?.content ?? []) {
-      if (u.roles.includes("ROLE_ADMIN")) names.set(u.id, OWN);
-      else if (!names.has(u.id)) names.set(u.id, u.displayName || u.email);
-    }
-    return names;
-  });
+  private readonly sellers = injectSellers();
   protected sellerOf({ sellerId }: Product) {
     if (!sellerId) return "";
     if (auth.owns(sellerId)) return OWN;
-    return this.sellers().get(sellerId) ?? (this.users.isLoading() || this.shops.isLoading() ? "…" : "Unknown seller");
+    return this.sellers.names().get(sellerId) ?? (this.sellers.loading() ? "…" : "Unknown seller");
   }
   protected readonly all = computed(() => this.result.data() ?? []);
   protected readonly categoryNames = computed(() => new Map(this.categories.data()?.map((c) => [c.id, c.name])));
