@@ -51,6 +51,20 @@ export interface TokenResponse {
   tokenType: string;
 }
 
+/** Two-step login of the signed-in user. */
+export interface TwoStepStatus {
+  /** The server can do it. */
+  available: boolean;
+  enabled: boolean;
+  backupCodesLeft: number;
+}
+
+export interface TwoStepSetup {
+  secret: string;
+  link: string;
+  qrCode: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;

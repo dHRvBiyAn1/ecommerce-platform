@@ -4,16 +4,15 @@ import { FormField } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { LucideArrowRight, LucideCircleCheck, LucideEye, LucideEyeOff } from "@lucide/angular";
 import { z } from "zod";
-import { login, me, register } from "@/api/auth";
+import { login, register } from "@/api/auth";
 import { Field } from "@/components/field";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
 import { MobileSchema } from "@/lib/mobile";
 import { seo } from "@/lib/seo";
+import { signIn } from "@/lib/sign-in";
 import { errorMessage } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
-import { auth } from "@/stores/auth";
-import { cart } from "@/stores/cart";
 
 const Schema = z.object({
   displayName: z.string().min(2, "Min 2 characters").max(80),
@@ -139,9 +138,9 @@ export class RegisterPage {
   protected readonly onSubmit = async (values: z.infer<typeof Schema>) => {
     try {
       await register(values);
-      auth.setAccessToken((await login(values.email, values.password)).accessToken);
-      auth.setUser(await me());
-      await cart.merge();
+      const answer = await login(values.email, values.password);
+      // A new account has no two-step login yet.
+      if ("accessToken" in answer) await signIn(answer.accessToken);
       toast.success("Welcome to Étoile");
       await this.router.navigateByUrl(this.returnTo, { replaceUrl: true });
     } catch (err) {

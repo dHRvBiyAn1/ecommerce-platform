@@ -8,6 +8,7 @@ import com.project.authservice.entity.UserCredential;
 import com.project.authservice.exception.AuthException;
 import com.project.authservice.exception.TokenRefreshException;
 import com.project.authservice.exception.UserAlreadyExistsException;
+import com.project.authservice.exception.WrongCodeException;
 import com.project.authservice.generated.model.RegistrationRequest;
 import com.project.authservice.generated.model.UserProfileDto;
 import com.project.authservice.mapper.UserMapper;
@@ -43,6 +44,7 @@ public class AuthService {
   private final UserMapper userMapper;
   private final UserEventPublisher userEventPublisher;
   private final TokenBlacklistService tokenBlacklistService;
+  private final TwoStepLoginService twoStepLoginService;
 
   @Value("${jwt.refresh-token-expiration:2592000000}")
   private long refreshTokenDurationMs;
@@ -124,17 +126,35 @@ public class AuthService {
       throw new AuthException("Invalid credentials");
     }
 
-    TokenResponseWithRefresh tokens =
-        createTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+    TokenResponseWithRefresh result = firstStepDone(user, userAgent, ipAddress);
+    if (result.getTicket() == null) publishLoggedIn(user);
+    return result;
+  }
 
+  /** The second step: the ticket of the first one, and a code from the app or a backup code. */
+  @Transactional(dontRollbackOn = WrongCodeException.class)
+  public TokenResponseWithRefresh loginWithCode(
+      String ticket, String code, String userAgent, String ipAddress) {
+    User user = twoStepLoginService.redeem(ticket, code);
+    publishLoggedIn(user);
+    return createTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+  }
+
+  /** Every new login of a person goes through here: tokens, or a ticket for the second step. */
+  private TokenResponseWithRefresh firstStepDone(User user, String userAgent, String ipAddress) {
+    return twoStepLoginService
+        .ticketFor(user.getId())
+        .map(TokenResponseWithRefresh::codeNeeded)
+        .orElseGet(() -> createTokenPair(user, UUID.randomUUID(), userAgent, ipAddress));
+  }
+
+  private void publishLoggedIn(User user) {
     userEventPublisher.publish(
         UserEvent.userEventBuilder()
             .type(UserEvent.Type.LOGGED_IN)
             .userId(user.getId())
             .email(user.getEmail())
             .build());
-
-    return tokens;
   }
 
   private TokenResponseWithRefresh refreshGrant(
@@ -281,16 +301,31 @@ public class AuthService {
 
   public TokenResponseWithRefresh generateTokenPairForOAuth2(
       User user, String userAgent, String ipAddress) {
-    return createTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+    return firstStepDone(user, userAgent, ipAddress);
   }
 
+  /** Either both tokens, or only a ticket. */
   public static class TokenResponseWithRefresh {
     private final String accessToken;
     private final String refreshToken;
+    private final String ticket;
 
     public TokenResponseWithRefresh(String accessToken, String refreshToken) {
+      this(accessToken, refreshToken, null);
+    }
+
+    private TokenResponseWithRefresh(String accessToken, String refreshToken, String ticket) {
       this.accessToken = accessToken;
       this.refreshToken = refreshToken;
+      this.ticket = ticket;
+    }
+
+    public static TokenResponseWithRefresh codeNeeded(String ticket) {
+      return new TokenResponseWithRefresh(null, null, ticket);
+    }
+
+    public String getTicket() {
+      return ticket;
     }
 
     public String getAccessToken() {

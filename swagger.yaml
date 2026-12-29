@@ -1225,7 +1225,7 @@ paths:
       tags:
       - 'auth: Authentication'
       summary: Exchange password, refresh cookie, or client credentials for an access token
-      description: Supports password, refresh_token, and client_credentials grants. Request parameters are accepted as query parameters or application/x-www-form-urlencoded fields. Password and refresh_token grants return an ApiResponse envelope and set the rotating HttpOnly, SameSite=Strict refresh_token cookie; Secure follows the service cookie setting; client_credentials returns an OAuth token object directly and does not set a refresh cookie.
+      description: Supports password, login_code, refresh_token, and client_credentials grants. A user with two-step login gets a ticket for the password, and the tokens for the ticket and a code. Request parameters are accepted as query parameters or application/x-www-form-urlencoded fields. Password and refresh_token grants return an ApiResponse envelope and set the rotating HttpOnly, SameSite=Strict refresh_token cookie; Secure follows the service cookie setting; client_credentials returns an OAuth token object directly and does not set a refresh cookie.
       operationId: auth_token
       parameters:
       - name: grant_type
@@ -1235,6 +1235,7 @@ paths:
           type: string
           enum:
           - password
+          - login_code
           - refresh_token
           - client_credentials
       - name: email
@@ -1266,6 +1267,18 @@ paths:
         schema:
           type: string
         description: Space-delimited allowed scopes.
+      - name: ticket
+        in: query
+        required: false
+        schema:
+          type: string
+        description: For the login_code grant, the ticket of the first step.
+      - name: code
+        in: query
+        required: false
+        schema:
+          type: string
+        description: For the login_code grant, a code from the authenticator app or a backup code.
       - name: Cookie
         in: header
         required: false
@@ -1286,8 +1299,14 @@ paths:
               description: Password and refresh_token grants rotate the HttpOnly, SameSite=Strict refresh_token cookie; Secure follows the service cookie setting.
               schema:
                 type: string
+        '202':
+          description: The password is right and the user has two-step login. Send the ticket and a code with the login_code grant within five minutes. No cookie is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_LoginTicket'
         '400':
-          description: Missing/unsupported grant or invalid scope.
+          description: Missing/unsupported grant, invalid scope, or a wrong login code.
           content:
             application/json:
               schema:
@@ -1322,6 +1341,7 @@ paths:
                   type: string
                   enum:
                   - password
+                  - login_code
                   - refresh_token
                   - client_credentials
                 email:
@@ -1339,6 +1359,12 @@ paths:
                 scope:
                   type: string
                   description: Space-delimited scopes.
+                ticket:
+                  type: string
+                  description: The ticket of the first step, for login_code.
+                code:
+                  type: string
+                  description: A code from the authenticator app or a backup code, for login_code.
     servers:
     - url: http://localhost:8081
       description: Local auth-service direct access
@@ -1615,6 +1641,146 @@ paths:
       - auth_bearerAuth: []
       summary: End one of my logins
       description: Signs the caller out on one device.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/user/two-step:
+    get:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_getTwoStepLogin
+      responses:
+        '200':
+          description: The state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_TwoStepStatus'
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Show my two-step login
+      description: Shows if the caller has two-step login and if this server offers it.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/user/two-step/disable:
+    post:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_disableTwoStepLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/auth_LoginCode'
+      responses:
+        '204':
+          description: Switched off.
+        '400':
+          description: The password or the code is wrong, or the step does not fit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Switch off two-step login
+      description: Needs a code from the app or a backup code.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/user/two-step/enable:
+    post:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_enableTwoStepLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/auth_LoginCode'
+      responses:
+        '200':
+          description: Switched on. The backup codes are shown only now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_BackupCodes'
+        '400':
+          description: The password or the code is wrong, or the step does not fit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Switch on two-step login
+      description: Needs a first code from the app. Answers with ten backup codes that work once each.
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
+  /api/user/two-step/setup:
+    post:
+      tags:
+      - 'auth: User profile'
+      operationId: auth_setUpTwoStepLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/auth_TwoStepSetupRequest'
+      responses:
+        '200':
+          description: The secret, shown only now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_TwoStepSetup'
+        '400':
+          description: The password or the code is wrong, or the step does not fit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: Permission is missing, or the caller is not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+      summary: Start two-step login
+      description: Makes a new secret for an authenticator app. Nothing changes until a first code confirms it.
     servers:
     - url: http://localhost:8081
       description: Local auth-service direct access
@@ -7317,6 +7483,15 @@ components:
             type: string
           minItems: 1
           x-size-message: must not be empty
+    auth_BackupCodes:
+      type: object
+      required:
+      - codes
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
     auth_ChangePasswordRequest:
       required:
       - newPassword
@@ -7399,6 +7574,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/auth_JsonWebKey'
+    auth_LoginCode:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 40
+          description: Six digits from the app, or a backup code.
     auth_LoginSession:
       type: object
       properties:
@@ -7414,6 +7599,14 @@ components:
         current:
           description: This is the login that asks.
           type: boolean
+    auth_LoginTicket:
+      type: object
+      required:
+      - ticket
+      properties:
+        ticket:
+          type: string
+          description: Proves the first step of the login. Works once, for five minutes.
     auth_OAuthError:
       type: object
       required:
@@ -7744,6 +7937,44 @@ components:
           type: string
           enum:
           - Bearer
+    auth_TwoStepSetup:
+      type: object
+      required:
+      - secret
+      - link
+      - qrCode
+      properties:
+        secret:
+          type: string
+          description: For typing it into the app.
+        link:
+          type: string
+          description: Opens the app on a phone.
+        qrCode:
+          type: string
+          description: The link as a picture, in the form of a data address.
+    auth_TwoStepSetupRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          format: password
+          maxLength: 200
+          description: Needed when the account has a password.
+    auth_TwoStepStatus:
+      type: object
+      required:
+      - available
+      - enabled
+      - backupCodesLeft
+      properties:
+        available:
+          type: boolean
+          description: This server can do it.
+        enabled:
+          type: boolean
+        backupCodesLeft:
+          type: integer
     auth_UpdateRolePermissionsRequest:
       required:
       - permissions

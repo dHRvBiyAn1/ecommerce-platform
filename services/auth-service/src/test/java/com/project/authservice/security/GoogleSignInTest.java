@@ -67,6 +67,19 @@ class GoogleSignInTest {
   }
 
   @Test
+  void aUserWithTwoStepLoginGetsOnlyATicketFromGoogle() throws Exception {
+    when(authService.processOAuth2User(any(), any(), any(), any())).thenReturn(new User());
+    when(authService.generateTokenPairForOAuth2(any(), any(), any()))
+        .thenReturn(AuthService.TokenResponseWithRefresh.codeNeeded("ticket-1"));
+
+    MockHttpServletResponse response = signIn();
+
+    assertThat(response.getRedirectedUrl())
+        .isEqualTo("http://shop.test/oauth2/redirect#ticket=ticket-1&provider=GOOGLE");
+    assertThat(response.getCookie("refresh_token")).isNull();
+  }
+
+  @Test
   void aBlockedUserGetsNoLoginFromGoogle() throws Exception {
     when(authService.processOAuth2User(any(), any(), any(), any()))
         .thenThrow(new AuthException("Account disabled"));

@@ -1,13 +1,13 @@
 import { Component, inject } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
-import { me } from "@/api/auth";
 import { toast } from "@/components/toaster";
 import { googleAccount } from "@/lib/google-account";
-import { auth } from "@/stores/auth";
-import { cart } from "@/stores/cart";
+import { signIn } from "@/lib/sign-in";
+import type { FirstStep } from "./login-code";
 
 /**
- * The backend sends people here after a social login, as /oauth2/redirect#token=<jwt>.
+ * The backend sends people here after a social login, as /oauth2/redirect#token=<jwt>,
+ * or as #ticket=<ticket> when they have two-step login.
  * The part after # never reaches a server.
  */
 @Component({
@@ -30,17 +30,22 @@ export class OAuth2RedirectPage {
 
   private async signIn(result: URLSearchParams) {
     const token = result.get("token");
+    const ticket = result.get("ticket");
+    const google = result.get("provider") === "GOOGLE";
+    if (ticket) {
+      const step: FirstStep = { ticket, google };
+      await this.router.navigateByUrl("/login/code", { replaceUrl: true, state: step });
+      return;
+    }
     let goTo = "/login";
     if (result.get("error") === "account_disabled") {
       toast.error("This account is disabled. Please contact us.");
     } else if (!token) {
       toast.error("OAuth2 login failed — no token received.");
     } else {
-      auth.setAccessToken(token);
       try {
-        const [profile] = await Promise.all([me(), cart.merge()]);
-        auth.setUser(profile);
-        if (result.get("provider") === "GOOGLE") googleAccount.remember(profile.email);
+        const profile = await signIn(token);
+        if (google) googleAccount.remember(profile.email);
         toast.success(`Welcome, ${profile.displayName ?? profile.email}`);
         goTo = "/";
       } catch {
