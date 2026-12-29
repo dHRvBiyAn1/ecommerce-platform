@@ -50,6 +50,13 @@ it("searches for the text when no suggestion is chosen", async () => {
   expect(await screen.findByText("The list")).toBeInTheDocument();
 });
 
+it("forgets the chosen suggestion when the shopper types on", async () => {
+  await userEvent.type(box(), "lam");
+  await screen.findAllByRole("option");
+  await userEvent.keyboard("{ArrowDown}p shade{Enter}");
+  expect(await screen.findByText("The list")).toBeInTheDocument();
+});
+
 it("closes with Escape and opens a suggestion with a click", async () => {
   await userEvent.type(box(), "lam");
   await screen.findAllByRole("option");
