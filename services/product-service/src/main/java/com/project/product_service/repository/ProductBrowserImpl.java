@@ -16,6 +16,7 @@ import com.project.product_service.model.Product;
 import com.project.product_service.model.ProductApprovalStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -70,7 +71,15 @@ class ProductBrowserImpl implements ProductBrowser {
   @Override
   public Product saveOnly(Product product, Activity entry, String... fields) {
     var values = PropertyAccessorFactory.forBeanPropertyAccess(product);
-    Update update = new Update().set("updatedAt", LocalDateTime.now());
+    Query stillAsRead = Query.query(where("_id").is(product.getId()));
+    LocalDateTime read = product.getUpdatedAt();
+    LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+    if (entry != null) {
+      stillAsRead.addCriteria(where("updatedAt").is(read));
+      // Two changes in one millisecond must not look like none.
+      if (read != null && !now.isAfter(read)) now = read.plus(1, ChronoUnit.MILLIS);
+    }
+    Update update = new Update().set("updatedAt", now);
     for (String field : fields) update.set(field, values.getPropertyValue(field));
     if (entry != null) {
       Document stored = new Document("_id", new ObjectId());
@@ -78,10 +87,7 @@ class ProductBrowserImpl implements ProductBrowser {
       update.push(ACTIVITY, stored);
     }
     return mongo.findAndModify(
-        Query.query(where("_id").is(product.getId())),
-        update,
-        FindAndModifyOptions.options().returnNew(true),
-        Product.class);
+        stillAsRead, update, FindAndModifyOptions.options().returnNew(true), Product.class);
   }
 
   @Override

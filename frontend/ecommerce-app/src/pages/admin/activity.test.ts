@@ -69,6 +69,7 @@ it("shows the entries of all services, newest first, with who, what and why", as
     "Account blocked",
     "Coupon deleted",
   ]);
+  expect(rows()[0]).toHaveTextContent("Price changed · Lamp");
   expect(rows()[0]).toHaveTextContent("boss@x.in");
   expect(rows()[0]).toHaveTextContent("₹100.00 → ₹120.00");
   expect(screen.queryByRole("alert")).toBeNull();

@@ -9,6 +9,7 @@ import com.project.coupon.generated.model.CouponResponse;
 import java.util.Locale;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 
 @Mapper(componentModel = "spring", implementationPackage = "com.project.coupon.generated.mapper")
 public abstract class CouponMapper {
@@ -51,6 +52,8 @@ public abstract class CouponMapper {
   @Mapping(target = "code", source = "couponCode")
   public abstract CouponReservationResponse toReservationResponse(CouponRedemption redemption);
 
+  /** The name keeps MapStruct from using this for every other text too. */
+  @Named("code")
   public String normalizeCode(String code) {
     return code.trim().toUpperCase(Locale.ROOT);
   }

@@ -37,7 +37,7 @@ import { formatDate } from "@/lib/utils";
                 <time class="text-xs text-muted-foreground md:pt-0.5" [attr.datetime]="entry.at">{{ formatDate(entry.at) }}</time>
                 <div class="min-w-0 break-words">
                   <p>
-                    <span class="font-medium">{{ entry.action }}</span> <span class="text-muted-foreground">·</span> {{ subject(entry) }}
+                    <span class="font-medium">{{ entry.action }}</span>&ngsp;<span class="text-muted-foreground">·</span> {{ subject(entry) }}
                   </p>
                   @if (entry.details) {
                     <p class="text-xs text-muted-foreground">{{ entry.details }}</p>

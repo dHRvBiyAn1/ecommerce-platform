@@ -132,6 +132,14 @@ class CouponLifecycleConcurrencyTest {
   }
 
   @Test
+  void theDescriptionComesBackAsItWasWrittenOrNotAtAll() {
+    CouponRequest described = request("described", true).description("For the new year");
+    assertThat(couponService.create(described).getDescription()).isEqualTo("For the new year");
+    CouponRequest plain = request("plain", true).description(null);
+    assertThat(couponService.create(plain).getDescription()).isNull();
+  }
+
+  @Test
   void everyChangeOfACouponLeavesOneEntry() {
     jdbcTemplate.update("DELETE FROM coupon_activity");
     LocalDateTime from = LocalDateTime.of(2026, 12, 1, 0, 0);

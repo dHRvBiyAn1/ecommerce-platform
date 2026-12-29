@@ -25,6 +25,8 @@ public interface ProductBrowser {
    * The same, and adds an entry to the activity log in the same write. Both are saved, or none.
    *
    * @param entry null when there is nothing to log
+   * @return null when there is an entry and somebody has changed the product since it was read. The
+   *     entry would tell a wrong old value then: read the product again.
    */
   Product saveOnly(Product product, Activity entry, String... fields);
 
