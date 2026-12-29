@@ -199,7 +199,7 @@ it.each<[Role, string[]]>([
   ["seller", ["Dashboard", "Orders", "Payouts", "Products", "Inventory"]],
   [
     "admin",
-    ["Dashboard", "Orders", "Returns", "Payouts", "Products", "Customers", "Inventory", "Discounts", "Analytics", "Reviews", "Seller applications", "Product approvals"],
+    ["Dashboard", "Orders", "Returns", "Payouts", "Products", "Customers", "Inventory", "Discounts", "Analytics", "Reviews", "Seller applications", "Product approvals", "Activity log"],
   ],
 ])("gives a %s the right management menu, with a way back to the shop", async (role, labels) => {
   signIn(role);

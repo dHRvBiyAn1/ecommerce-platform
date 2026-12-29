@@ -234,6 +234,11 @@ export const routes: Routes = [
         canMatch: [allowed("/admin/product-approvals")],
         loadComponent: () => import("@/pages/admin/product-approvals").then((m) => m.AdminProductApprovalsPage),
       },
+      {
+        path: "activity",
+        canMatch: [allowed("/admin/activity")],
+        loadComponent: () => import("@/pages/admin/activity").then((m) => m.AdminActivityPage),
+      },
       ...forbidden([...ADMIN_PAGES.map((page) => page.replace("/admin/", "")), "orders/:id", "users/:id"]),
     ],
   },
