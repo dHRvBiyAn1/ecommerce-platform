@@ -60,6 +60,9 @@ class ProductSearchMongoTest {
     assertThat(browser.countFacets(filter(null)).getSearchedFor()).isNull();
     assertThat(browser.countFacets(filter("zebra")).getSearchedFor()).isNull();
     assertThat(names("zebra", NEWEST)).isEmpty();
+    assertThat(browser.suggest("zebra", 5)).isEmpty();
+    // Too long to be a search somebody typed.
+    assertThat(browser.countFacets(filter("lmap " + "x".repeat(100))).getSearchedFor()).isNull();
   }
 
   @Test

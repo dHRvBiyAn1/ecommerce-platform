@@ -46,6 +46,7 @@ class SearchWordsTest {
     assertThat(words.suggest("de la", 5)).containsExactly("lamp");
     assertThat(words.suggest("CAF", 5)).containsExactly("cafe");
     assertThat(words.suggest("lam", 1)).containsExactly("floor");
+    assertThat(words.suggest(" lam", 1)).containsExactly("floor");
     assertThat(words.suggest("warm", 5)).isEmpty(); // only in a description
     assertThat(words.suggest(" -", 5)).isEmpty();
   }
@@ -54,6 +55,7 @@ class SearchWordsTest {
   void suggestsInSpiteOfATypingMistake() {
     assertThat(words.suggest("hedph", 5)).containsExactly("phones");
     assertThat(words.suggest("brass lmap", 5)).containsExactly("lamp");
+    assertThat(words.suggest("lma", 5)).as("too short to guess").isEmpty();
   }
 
   private static Product product(String id, String name, String description, int reviews) {
