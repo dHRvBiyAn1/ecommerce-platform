@@ -1,5 +1,7 @@
 package com.project.order.service.impl;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.event.OrderEvent;
 import com.project.common.exception.ForbiddenOperationException;
 import com.project.common.exception.ResourceNotFoundException;
@@ -43,6 +45,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,6 +75,7 @@ public class OrderServiceImpl implements OrderService {
   private final OrderMapper orderMapper;
   private final OrderRequestValidator orderRequestValidator;
   private final ObjectMapper objectMapper;
+  private final ActivityLog activity;
 
   @Override
   public OrderResponse createOrder(
@@ -441,6 +445,11 @@ public class OrderServiceImpl implements OrderService {
   }
 
   private Order updateOrderWithRetry(String orderId, Consumer<Order> change) {
+    return updateOrderWithRetry(orderId, change, orderRepository::save);
+  }
+
+  private Order updateOrderWithRetry(
+      String orderId, Consumer<Order> change, UnaryOperator<Order> save) {
     OptimisticLockingFailureException lastFailure = null;
     for (int attempt = 0; attempt < MAX_OPTIMISTIC_ATTEMPTS; attempt++) {
       Order current =
@@ -449,7 +458,7 @@ public class OrderServiceImpl implements OrderService {
               .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
       change.accept(current);
       try {
-        return orderRepository.save(current);
+        return save.apply(current);
       } catch (OptimisticLockingFailureException exception) {
         lastFailure = exception;
       }
@@ -855,6 +864,18 @@ public class OrderServiceImpl implements OrderService {
               order.setUpdatedAt(LocalDateTime.now());
               // The event makes payment-service give the money back.
               saveOutboxEvent(order, approved ? "RETURN_APPROVED" : "RETURN_REJECTED", item);
+            },
+            order -> {
+              OrderItem item = item(order, productId);
+              return activity.record(
+                  Activity.now(
+                      approved ? "Return approved" : "Return refused",
+                      order.getOrderNumber(),
+                      item.getProductName()
+                          + (approved
+                              ? ", " + Activity.money(item.getRefundAmount())
+                              : ": " + reason)),
+                  () -> orderRepository.save(order));
             }));
   }
 

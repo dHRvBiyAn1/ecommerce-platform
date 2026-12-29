@@ -135,6 +135,9 @@
                             <output>${project.build.directory}/generated-sources/openapi</output>
                             <apiPackage>com.project.coupon.generated.api</apiPackage>
                             <modelPackage>com.project.coupon.generated.model</modelPackage>
+                            <schemaMappings>
+                                <schemaMapping>Activity=com.project.common.activity.Activity</schemaMapping>
+                            </schemaMappings>
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
                                 <useSpringBoot4>true</useSpringBoot4>

@@ -1,5 +1,7 @@
 package com.project.coupon.service;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.exception.DuplicateResourceException;
 import com.project.common.exception.ResourceNotFoundException;
 import com.project.coupon.entity.Coupon;
@@ -22,7 +24,11 @@ import com.project.coupon.repository.CouponRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,6 +45,7 @@ public class CouponService {
   private final CouponRepository couponRepository;
   private final CouponRedemptionRepository redemptionRepository;
   private final CouponMapper couponMapper;
+  private final ActivityLog activity;
 
   @Transactional
   public CouponResponse create(CouponRequest request) {
@@ -50,7 +57,10 @@ public class CouponService {
               throw new DuplicateResourceException("Coupon code already exists: " + code);
             });
     try {
-      return couponMapper.toResponse(couponRepository.saveAndFlush(couponMapper.toEntity(request)));
+      Coupon coupon = couponRepository.saveAndFlush(couponMapper.toEntity(request));
+      activity.add(
+          Activity.now("Coupon created", coupon.getCode(), changes(Map.of(), facts(coupon))));
+      return couponMapper.toResponse(coupon);
     } catch (DataIntegrityViolationException exception) {
       throw translateCouponCodeViolation(exception, code);
     }
@@ -74,9 +84,15 @@ public class CouponService {
                 }
               });
     }
+    Map<String, String> before = facts(coupon);
     couponMapper.update(coupon, request);
+    String changes = changes(before, facts(coupon));
     try {
-      return couponMapper.toResponse(couponRepository.saveAndFlush(coupon));
+      coupon = couponRepository.saveAndFlush(coupon);
+      if (!changes.isEmpty()) {
+        activity.add(Activity.now("Coupon changed", coupon.getCode(), changes));
+      }
+      return couponMapper.toResponse(coupon);
     } catch (DataIntegrityViolationException exception) {
       throw translateCouponCodeViolation(exception, code);
     }
@@ -84,10 +100,47 @@ public class CouponService {
 
   @Transactional
   public void delete(UUID id) {
-    if (!couponRepository.existsById(id)) {
-      throw new ResourceNotFoundException("Coupon", id.toString());
-    }
-    couponRepository.deleteById(id);
+    Coupon coupon =
+        couponRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Coupon", id.toString()));
+    couponRepository.delete(coupon);
+    activity.add(Activity.now("Coupon deleted", coupon.getCode(), null));
+  }
+
+  /** What an admin can set, in the words of the activity log. */
+  private static Map<String, String> facts(Coupon coupon) {
+    String unit =
+        coupon.getDiscountType() == DiscountType.PERCENT ? "%" : " " + coupon.getCurrency();
+    Map<String, String> facts = new LinkedHashMap<>();
+    facts.put("code", coupon.getCode());
+    facts.put("description", coupon.getDescription());
+    facts.put("discount", amount(coupon.getDiscountValue(), unit));
+    facts.put(
+        "largest discount", amount(coupon.getMaxDiscountAmount(), " " + coupon.getCurrency()));
+    facts.put("smallest order", amount(coupon.getMinOrderAmount(), " " + coupon.getCurrency()));
+    facts.put("from (UTC)", coupon.getValidFrom().toString());
+    facts.put("until (UTC)", coupon.getValidUntil().toString());
+    facts.put("uses", Objects.toString(coupon.getUsageLimit(), null));
+    facts.put("uses per customer", Objects.toString(coupon.getPerUserLimit(), null));
+    facts.put("active", String.valueOf(coupon.isActive()));
+    return facts;
+  }
+
+  private static String amount(BigDecimal value, String unit) {
+    return value == null ? null : value.stripTrailingZeros().toPlainString() + unit;
+  }
+
+  private static String changes(Map<String, String> before, Map<String, String> after) {
+    return after.keySet().stream()
+        .filter(fact -> !Objects.equals(before.get(fact), after.get(fact)))
+        .map(
+            fact ->
+                fact
+                    + ": "
+                    + (before.isEmpty() ? "" : Objects.toString(before.get(fact), "none") + " → ")
+                    + Objects.toString(after.get(fact), "none"))
+        .collect(Collectors.joining(", "));
   }
 
   @Transactional(readOnly = true)

@@ -3,10 +3,12 @@ package com.project.product_service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
+import com.project.common.activity.Activity;
 import com.project.common.event.OrderEvent;
 import com.project.common.exception.ForbiddenOperationException;
 import com.project.common.exception.ResourceNotFoundException;
@@ -28,6 +30,7 @@ import com.project.product_service.service.ReviewService;
 import com.project.product_service.service.impl.ProductServiceImpl;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,6 +48,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -316,6 +322,79 @@ class ProductMongoIntegrationTest {
     assertThat(now.getRatingCount()).isEqualTo(2);
     assertThat(now.getStockQuantity()).isEqualTo(3);
     assertThat(now.isActive()).as("a field that was not named").isTrue();
+  }
+
+  @Test
+  void pricesAndApprovalsLeaveOneEntryEachThatNoLaterSaveRemoves() {
+    var category = new com.project.product_service.model.Category();
+    category.setName("Lamps " + UUID.randomUUID());
+    category.setActive(true);
+    String categoryId = categories.save(category).getId();
+    String id = product("Lamp", categoryId, 100, Map.of()).getId();
+    var request =
+        new com.project.product_service.generated.model.ProductRequest()
+            .sku("Lamp")
+            .name("Lamp")
+            .categoryId(categoryId)
+            .price(new BigDecimal("100.0"));
+    request.setSellerId(sellerId);
+    UUID admin = UUID.randomUUID();
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new JwtAuthenticationToken(
+                Jwt.withTokenValue("token")
+                    .header("alg", "none")
+                    .subject(admin.toString())
+                    .claim("email", "boss@example.com")
+                    .build()));
+    try {
+      productService.updateProduct(id, request, true); // the same price
+      productService.updateProduct(id, request.price(new BigDecimal("120")), true);
+      for (int i = 0; i < 2; i++) {
+        productService.setApprovalStatus(id, ProductApprovalStatus.APPROVED, admin, null);
+      }
+      productService.setApprovalStatus(id, ProductApprovalStatus.REJECTED, admin, "Bad photo");
+      productService.setApprovalStatus(id, ProductApprovalStatus.APPROVED, admin, null);
+      productService.updateStock(id, 7, sellerId, true);
+      productService.deleteProduct(id, sellerId, true);
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+
+    assertThat(products.activityBefore(null))
+        .allSatisfy(
+            entry -> {
+              assertThat(entry.actorId()).isEqualTo(admin);
+              assertThat(entry.actor()).isEqualTo("boss@example.com");
+              assertThat(entry.subject()).isEqualTo("Lamp");
+              assertThat(entry.at()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+            })
+        .extracting(Activity::action, Activity::details)
+        .containsExactly(
+            tuple("Product approved", null),
+            tuple("Product refused", "Bad photo"),
+            tuple("Price changed", "₹100.00 → ₹120.00"));
+  }
+
+  @Test
+  void olderEntriesOfAllProductsFollowWithoutAGapOrARepeat() {
+    List<Product> lamps =
+        List.of(product("Lamp", "cat-1", 1, Map.of()), product("Desk", "cat-1", 1, Map.of()));
+    for (int i = 0; i < 120; i++) {
+      products.saveOnly(lamps.get(i % 2), Activity.now("Action " + i, "Lamp", null), "name");
+    }
+
+    List<String> read = new java.util.ArrayList<>();
+    String last = null;
+    for (int size : new int[] {50, 50, 20, 0}) {
+      List<Activity> page = products.activityBefore(last);
+      assertThat(page).hasSize(size);
+      page.forEach(entry -> read.add(entry.action()));
+      if (size > 0) last = page.getLast().id();
+    }
+    assertThat(read)
+        .containsExactlyElementsOf(
+            java.util.stream.IntStream.range(0, 120).mapToObj(i -> "Action " + (119 - i)).toList());
   }
 
   @Test

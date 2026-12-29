@@ -3,13 +3,17 @@ package com.project.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.exception.ForbiddenOperationException;
 import com.project.common.exception.ResourceNotFoundException;
 import com.project.order.application.mapper.OrderMapperImpl;
@@ -17,6 +21,7 @@ import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
 import com.project.order.client.InventoryClient;
 import com.project.order.client.ProductClient;
+import com.project.order.config.ActivityConfig;
 import com.project.order.exception.OrderValidationException;
 import com.project.order.generated.integration.inventory.model.StockReservationRequest;
 import com.project.order.generated.integration.product.model.ProductResponse;
@@ -45,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
@@ -65,6 +71,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "spring.jpa.properties.hibernate.jdbc.time_zone=UTC"
     })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(ActivityConfig.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED) // every save commits, as in production
 class OrderPostgresIntegrationTest {
 
@@ -80,6 +87,7 @@ class OrderPostgresIntegrationTest {
 
   @Autowired private OrderRepository orders;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private ActivityLog activity;
 
   private final ProductClient products = mock(ProductClient.class);
   private final InventoryClient inventory = mock(InventoryClient.class);
@@ -90,16 +98,21 @@ class OrderPostgresIntegrationTest {
   @BeforeEach
   void setUp() {
     orders.deleteAll();
+    jdbc.update("DELETE FROM order_activity");
     when(products.getProduct(any())).thenAnswer(call -> product(call.getArgument(0)));
-    service =
-        new OrderServiceImpl(
-            orders,
-            products,
-            inventory,
-            mock(CouponClient.class),
-            new OrderMapperImpl(),
-            new OrderRequestValidator(),
-            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+    service = service(orders);
+  }
+
+  private OrderServiceImpl service(OrderRepository repository) {
+    return new OrderServiceImpl(
+        repository,
+        products,
+        inventory,
+        mock(CouponClient.class),
+        new OrderMapperImpl(),
+        new OrderRequestValidator(),
+        tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+        activity);
   }
 
   @Test
@@ -256,6 +269,12 @@ class OrderPostgresIntegrationTest {
             "\"returnedProductId\":\"product-a\"",
             "\"refundAmount\":11.47");
 
+    assertThat(activity.before(null))
+        .extracting(Activity::actor, Activity::action, Activity::subject, Activity::details)
+        .containsExactly(
+            tuple("Shop", "Return approved", saved.getOrderNumber(), "Product, ₹11.47"),
+            tuple("Shop", "Return refused", saved.getOrderNumber(), "Product: It was worn"));
+
     // The reports leave out what came back.
     assertThat(service.getProductSales(1))
         .extracting("productId")
@@ -263,6 +282,28 @@ class OrderPostgresIntegrationTest {
     BigDecimal kept = saved.getTotalAmount().subtract(new BigDecimal("11.47"));
     assertThat(service.getRevenue(1).get(0).getRevenue()).isEqualByComparingTo(kept);
     assertThat(service.getCustomerTotals().get(0).getSpent()).isEqualByComparingTo(kept);
+  }
+
+  @Test
+  void anAnswerThatIsSavedAtTheSecondTryLeavesOneEntry() {
+    String id = checkout("return-busy", "product-a").getId();
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+    jdbc.update("UPDATE orders SET status = 'DELIVERED', delivered_at = now()");
+    service.requestReturn(id, "product-a", userId, "Too big");
+    OrderRepository busy = mock(OrderRepository.class, delegatesTo(orders));
+    doAnswer(
+            call -> {
+              jdbc.update("UPDATE orders SET version = version + 1 WHERE id = ?", id);
+              return orders.save(call.getArgument(0));
+            })
+        .doAnswer(call -> orders.save(call.getArgument(0)))
+        .when(busy)
+        .save(any());
+
+    service(busy).answerReturn(id, "product-a", true, null);
+
+    verify(busy, times(2)).save(any());
+    assertThat(activity.before(null)).hasSize(1);
   }
 
   @Test

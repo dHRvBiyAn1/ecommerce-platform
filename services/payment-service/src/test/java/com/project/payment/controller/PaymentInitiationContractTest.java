@@ -56,7 +56,12 @@ class PaymentInitiationContractTest {
             orderClient,
             new PaymentOrderValidator(),
             new PaymentTransitionValidator(),
-            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+            new com.project.common.activity.ActivityLog(
+                org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                org.mockito.Mockito.mock(
+                    org.springframework.transaction.PlatformTransactionManager.class),
+                "payment_activity"));
 
     Throwable forbidden =
         catchThrowable(

@@ -51,7 +51,8 @@ class AdminControllerContractTest {
             mock(SellerApplicationService.class),
             mock(com.project.authservice.service.LoginSessionService.class),
             new AuthenticatedUserValidator(),
-            new AuthApiMapper());
+            new AuthApiMapper(),
+            mock(com.project.authservice.service.AdminActivity.class));
   }
 
   @Test

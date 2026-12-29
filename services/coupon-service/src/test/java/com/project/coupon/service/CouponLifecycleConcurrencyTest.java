@@ -2,8 +2,12 @@ package com.project.coupon.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.exception.DuplicateResourceException;
+import com.project.common.exception.ResourceNotFoundException;
 import com.project.common.exception.ValidationException;
 import com.project.coupon.entity.RedemptionStatus;
 import com.project.coupon.exception.CouponUnavailableException;
@@ -58,6 +62,8 @@ class CouponLifecycleConcurrencyTest {
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Autowired private CouponService couponService;
+
+  @Autowired private ActivityLog activity;
 
   @Autowired private CouponRepository couponRepository;
 
@@ -123,6 +129,44 @@ class CouponLifecycleConcurrencyTest {
 
     assertThatThrownBy(() -> couponService.create(request("save10", null)))
         .isInstanceOf(DuplicateResourceException.class);
+  }
+
+  @Test
+  void everyChangeOfACouponLeavesOneEntry() {
+    jdbcTemplate.update("DELETE FROM coupon_activity");
+    LocalDateTime from = LocalDateTime.of(2026, 12, 1, 0, 0);
+    CouponRequest first = request("logged", true).validFrom(from).validUntil(from.plusDays(9));
+    UUID id = couponService.create(first).getId();
+    assertThatThrownBy(() -> couponService.create(first))
+        .isInstanceOf(DuplicateResourceException.class);
+    couponService.update(id, first); // nothing is different
+    couponService.update(
+        id,
+        request("logged2", false)
+            .validFrom(from)
+            .validUntil(from.plusDays(10))
+            .discountValue(new BigDecimal("25.00"))
+            .minOrderAmount(new BigDecimal("500"))
+            .usageLimit(null));
+    couponService.delete(id);
+    assertThatThrownBy(() -> couponService.delete(id))
+        .isInstanceOf(ResourceNotFoundException.class);
+
+    assertThat(activity.before(null))
+        .extracting(Activity::action, Activity::subject, Activity::details)
+        .containsExactly(
+            tuple("Coupon deleted", "LOGGED2", null),
+            tuple(
+                "Coupon changed",
+                "LOGGED2",
+                "code: LOGGED → LOGGED2, discount: 10% → 25%, smallest order: none → 500 INR,"
+                    + " until (UTC): 2026-12-10T00:00 → 2026-12-11T00:00, uses: 2 → none,"
+                    + " active: true → false"),
+            tuple(
+                "Coupon created",
+                "LOGGED",
+                "code: LOGGED, description: test, discount: 10%, from (UTC): 2026-12-01T00:00,"
+                    + " until (UTC): 2026-12-10T00:00, uses: 2, active: true"));
   }
 
   @Test

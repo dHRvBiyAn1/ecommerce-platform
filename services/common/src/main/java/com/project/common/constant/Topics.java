@@ -16,7 +16,6 @@ public final class Topics {
   public static final String REVIEW_EVENTS = "review-events";
   public static final String COUPON_EVENTS = "coupon-events";
   public static final String SHIPPING_EVENTS = "shipping-events";
-  public static final String AUDIT_EVENTS = "audit-events";
 
   public static final String DLT_SUFFIX = ".DLT";
 

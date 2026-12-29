@@ -1,12 +1,15 @@
 package com.project.product_service.repository;
 
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.group;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.limit;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.match;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.newAggregation;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.replaceRoot;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.sort;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.unwind;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
+import com.project.common.activity.Activity;
 import com.project.product_service.generated.model.FacetCount;
 import com.project.product_service.generated.model.ProductFacets;
 import com.project.product_service.model.Product;
@@ -18,6 +21,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.Decimal128;
+import org.bson.types.ObjectId;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +39,7 @@ import org.springframework.data.support.PageableExecutionUtils;
 @RequiredArgsConstructor
 class ProductBrowserImpl implements ProductBrowser {
 
+  private static final String ACTIVITY = "activity";
   private static final String PRICE = "price";
   private static final String EARLIER_PRICE = "attributes.compareAtPrice";
 
@@ -52,14 +57,48 @@ class ProductBrowserImpl implements ProductBrowser {
 
   @Override
   public Product saveOnly(Product product, String... fields) {
+    return saveOnly(product, null, fields);
+  }
+
+  /**
+   * The entry is stored inside the product, because one write to one document is all that MongoDB
+   * saves as a whole here. {@link Product} does not know the field, so no answer ever shows it, and
+   * a complete {@code save} of a stored product would remove it.
+   */
+  // shortcut: a product holds 16 MB, so some ten thousand entries. An own collection needs
+  // transactions, and those need MongoDB as a replica set.
+  @Override
+  public Product saveOnly(Product product, Activity entry, String... fields) {
     var values = PropertyAccessorFactory.forBeanPropertyAccess(product);
     Update update = new Update().set("updatedAt", LocalDateTime.now());
     for (String field : fields) update.set(field, values.getPropertyValue(field));
+    if (entry != null) {
+      Document stored = new Document("_id", new ObjectId());
+      mongo.getConverter().write(entry, stored);
+      update.push(ACTIVITY, stored);
+    }
     return mongo.findAndModify(
         Query.query(where("_id").is(product.getId())),
         update,
         FindAndModifyOptions.options().returnNew(true),
         Product.class);
+  }
+
+  @Override
+  public List<Activity> activityBefore(String id) {
+    Criteria older = id == null ? new Criteria() : where("_id").lt(new ObjectId(id));
+    return mongo
+        .aggregate(
+            newAggregation(
+                match(where(ACTIVITY).exists(true)),
+                unwind(ACTIVITY),
+                replaceRoot(ACTIVITY),
+                match(older),
+                sort(Sort.Direction.DESC, "_id"),
+                limit(50)),
+            mongo.getCollectionName(Product.class),
+            Activity.class)
+        .getMappedResults();
   }
 
   @Override

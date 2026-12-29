@@ -143,6 +143,9 @@
                             <output>${project.build.directory}/generated-sources/openapi</output>
                             <apiPackage>com.project.product_service.generated.api</apiPackage>
                             <modelPackage>com.project.product_service.generated.model</modelPackage>
+                            <schemaMappings>
+                                <schemaMapping>Activity=com.project.common.activity.Activity</schemaMapping>
+                            </schemaMappings>
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
                                 <useSpringBoot4>true</useSpringBoot4>

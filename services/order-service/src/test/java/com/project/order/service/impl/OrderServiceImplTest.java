@@ -3,10 +3,12 @@ package com.project.order.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.project.common.activity.ActivityLog;
 import com.project.common.exception.ForbiddenOperationException;
 import com.project.order.application.mapper.OrderMapperImpl;
 import com.project.order.application.validator.OrderRequestValidator;
@@ -66,7 +68,8 @@ class OrderServiceImplTest {
             couponClient,
             new OrderMapperImpl(),
             new OrderRequestValidator(),
-            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+            mock(ActivityLog.class));
   }
 
   @Test

@@ -172,6 +172,9 @@
                             <output>${project.build.directory}/generated-sources/openapi</output>
                             <apiPackage>com.project.order.generated.api</apiPackage>
                             <modelPackage>com.project.order.generated.model</modelPackage>
+                            <schemaMappings>
+                                <schemaMapping>Activity=com.project.common.activity.Activity</schemaMapping>
+                            </schemaMappings>
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
                                 <generateConstructorWithAllArgs>true</generateConstructorWithAllArgs>

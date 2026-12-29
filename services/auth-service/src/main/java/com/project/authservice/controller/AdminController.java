@@ -24,6 +24,7 @@ import com.project.authservice.repository.RoleRepository;
 import com.project.authservice.repository.UserNoteRepository;
 import com.project.authservice.repository.UserRepository;
 import com.project.authservice.security.AuthenticatedUserValidator;
+import com.project.authservice.service.AdminActivity;
 import com.project.authservice.service.LoginSessionService;
 import com.project.authservice.service.SellerApplicationService;
 import com.project.authservice.service.UserProfileService;
@@ -36,6 +37,7 @@ import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -60,6 +62,7 @@ public class AdminController implements AdministrationApi {
   private final LoginSessionService loginSessionService;
   private final AuthenticatedUserValidator authenticatedUserValidator;
   private final AuthApiMapper apiMapper;
+  private final AdminActivity activity;
 
   @Override
   @PreAuthorize("hasAuthority('" + Permissions.USERS_WRITE + "')")
@@ -95,6 +98,7 @@ public class AdminController implements AdministrationApi {
     Role role = new Role();
     role.setName(createRoleRequest.getName());
     role = roleRepository.save(role);
+    activity.add("Role created", role.getName(), null);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(apiMapper.toApiRole(Responses.created(apiMapper.toApi(role))));
   }
@@ -108,6 +112,7 @@ public class AdminController implements AdministrationApi {
             .findById(roleId)
             .orElseThrow(() -> new ResourceNotFoundException("Role", roleId));
     roleRepository.delete(role);
+    activity.add("Role deleted", role.getName(), null);
     return ResponseEntity.noContent().build();
   }
 
@@ -168,6 +173,9 @@ public class AdminController implements AdministrationApi {
         userRepository
             .findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+    if (user.isActive() != active) {
+      activity.add(active ? "Account unblocked" : "Account blocked", user.getEmail(), null);
+    }
     user.setActive(active);
     if (!active) loginSessionService.endOthers(userId, null);
     return ResponseEntity.ok(
@@ -193,6 +201,11 @@ public class AdminController implements AdministrationApi {
                         .findByName(name)
                         .orElseThrow(() -> new ResourceNotFoundException("Role", name)))
             .collect(Collectors.toSet());
+    addChange(
+        "Roles changed",
+        user.getEmail(),
+        names(user.getRoles(), Role::getName),
+        names(roles, Role::getName));
     user.setRoles(roles);
     return ResponseEntity.ok(
         apiMapper.toApiUserProfile(
@@ -217,9 +230,24 @@ public class AdminController implements AdministrationApi {
                         .findByName(name)
                         .orElseThrow(() -> new ResourceNotFoundException("Permission", name)))
             .collect(Collectors.toSet());
+    addChange(
+        "Permissions changed",
+        role.getName(),
+        names(role.getPermissions(), Permission::getName),
+        names(permissions, Permission::getName));
     role.setPermissions(permissions);
     return ResponseEntity.ok(
         apiMapper.toApiRole(Responses.success(apiMapper.toApi(roleRepository.save(role)))));
+  }
+
+  private void addChange(String action, String subject, String before, String after) {
+    if (!before.equals(after)) activity.add(action, subject, before + " → " + after);
+  }
+
+  private static <T> String names(Set<T> things, Function<T, String> name) {
+    return things.isEmpty()
+        ? "none"
+        : things.stream().map(name).sorted().collect(Collectors.joining(", "));
   }
 
   @Override

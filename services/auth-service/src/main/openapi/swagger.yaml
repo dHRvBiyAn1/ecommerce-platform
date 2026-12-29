@@ -1693,8 +1693,82 @@ paths:
       description: Local auth-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  "/api/admin/activity":
+    get:
+      tags:
+      - Activity
+      operationId: listAccountActivity
+      summary: List who changed what
+      description: Needs the permission audit:read. The newest 50 entries about roles, accounts and seller approvals. Nobody can change or delete an entry.
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: Id of the oldest entry already read, to get the 50 entries before it.
+        schema:
+          type: string
+          pattern: "^[0-9]{1,18}$"
+      responses:
+        '200':
+          description: Successful response, the newest entry first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/Activity"
+        '400':
+          description: Not an id of an entry.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: The permission audit:read is required.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
 components:
   schemas:
+    Activity:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - subject
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+          description: Account of the person. Missing when the shop did it by itself.
+        actor:
+          type: string
+          description: Email address of the person at that time, or "Shop".
+        action:
+          type: string
+          example: Price changed
+        subject:
+          type: string
+          description: What was changed, for example a product name or an order number.
+        details:
+          type: string
+          example: ₹100.00 → ₹120.00
     LoginSession:
       type: object
       properties:
@@ -2504,3 +2578,5 @@ tags:
   description: Authentication operations owned by auth-service.
 - name: Discovery
   description: Discovery operations owned by auth-service.
+- name: Activity
+  description: Who changed what, and when

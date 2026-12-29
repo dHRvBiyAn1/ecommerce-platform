@@ -112,6 +112,10 @@ class GeneratedClientContractTest {
 
   @MockitoBean private SellerApplicationService sellerApplicationService;
 
+  @MockitoBean private com.project.authservice.service.AdminActivity adminActivity;
+
+  @MockitoBean private com.project.common.activity.ActivityLog activityLog;
+
   @MockitoBean private KeyManager keyManager;
 
   @Autowired

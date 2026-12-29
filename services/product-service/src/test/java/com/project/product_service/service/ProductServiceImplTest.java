@@ -363,7 +363,8 @@ class ProductServiceImplTest {
 
     assertEquals(Map.of(), product.getAttributes());
     assertEquals(Map.of(), cleared.getAttributes());
-    verify(products, org.mockito.Mockito.times(2)).saveOnly(eq(product), any(String[].class));
+    verify(products, org.mockito.Mockito.times(2))
+        .saveOnly(eq(product), any(), any(String[].class));
   }
 
   @Test
@@ -499,6 +500,8 @@ class ProductServiceImplTest {
               return product;
             });
     when(products.saveOnly(any(Product.class), any(String[].class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(products.saveOnly(any(Product.class), any(), any(String[].class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     return products;
   }

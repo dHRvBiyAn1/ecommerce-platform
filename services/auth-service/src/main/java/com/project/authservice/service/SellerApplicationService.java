@@ -37,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SellerApplicationService {
 
   private final SellerApplicationRepository repository;
+  private final AdminActivity activity;
   private final UserRepository userRepository;
   private final RoleRepository roleRepository;
   private final AddressMapper addressMapper;
@@ -111,7 +112,7 @@ public class SellerApplicationService {
   public SellerApplicationResponse approve(UUID applicationId, UUID adminId) {
     SellerApplication app =
         repository
-            .findById(applicationId)
+            .findForUpdateById(applicationId)
             .orElseThrow(() -> new ResourceNotFoundException("SellerApplication", applicationId));
     if (app.getStatus() == SellerApplicationStatus.APPROVED) return toResponse(app);
     if (app.getStatus() != SellerApplicationStatus.PENDING) {
@@ -134,6 +135,7 @@ public class SellerApplicationService {
     app.setReviewedBy(adminId);
     log.info(
         "Seller application {} approved by {} for user {}", applicationId, adminId, user.getId());
+    activity.add("Seller approved", app.getBusinessName(), null);
     return toResponse(repository.save(app));
   }
 
@@ -142,7 +144,7 @@ public class SellerApplicationService {
       UUID applicationId, UUID adminId, RejectApplicationRequest req) {
     SellerApplication app =
         repository
-            .findById(applicationId)
+            .findForUpdateById(applicationId)
             .orElseThrow(() -> new ResourceNotFoundException("SellerApplication", applicationId));
     if (app.getStatus() != SellerApplicationStatus.PENDING) {
       throw new ValidationException("Only pending applications can be rejected");
@@ -152,6 +154,7 @@ public class SellerApplicationService {
     app.setReviewedAt(LocalDateTime.now());
     app.setReviewedBy(adminId);
     log.info("Seller application {} rejected by {}", applicationId, adminId);
+    activity.add("Seller refused", app.getBusinessName(), req.getReason());
     return toResponse(repository.save(app));
   }
 

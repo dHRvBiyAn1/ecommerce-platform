@@ -69,6 +69,13 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Needed by ActivityLog, only where a service uses PostgreSQL. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- PageResponse exposes Spring Data's Page API to consuming services. -->
         <dependency>
             <groupId>org.springframework.data</groupId>
