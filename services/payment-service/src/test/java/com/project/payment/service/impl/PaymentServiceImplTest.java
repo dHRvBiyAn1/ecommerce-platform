@@ -86,7 +86,12 @@ class PaymentServiceImplTest {
             orderClient,
             new PaymentOrderValidator(),
             new PaymentTransitionValidator(),
-            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+            new com.project.common.activity.ActivityLog(
+                org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                org.mockito.Mockito.mock(
+                    org.springframework.transaction.PlatformTransactionManager.class),
+                "payment_activity"));
   }
 
   @Test
@@ -145,7 +150,12 @@ class PaymentServiceImplTest {
             orderClient,
             new PaymentOrderValidator(),
             transitions,
-            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+            new com.project.common.activity.ActivityLog(
+                org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                org.mockito.Mockito.mock(
+                    org.springframework.transaction.PlatformTransactionManager.class),
+                "payment_activity"));
 
     assertThatThrownBy(() -> service.refundPayment("payment-1", "customer request", null, null))
         .isInstanceOf(PaymentException.class);

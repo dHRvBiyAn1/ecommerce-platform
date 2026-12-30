@@ -115,7 +115,7 @@ public class SampleDataInitializer implements CommandLineRunner {
         continue;
       }
       product.setAttributes(attributes);
-      productRepository.save(product);
+      productRepository.saveOnly(product, "attributes");
     }
   }
 }

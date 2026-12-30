@@ -1,5 +1,7 @@
 package com.project.payment.service.impl;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.event.PaymentEvent;
 import com.project.common.exception.ResourceNotFoundException;
 import com.project.payment.application.mapper.PaymentMapper;
@@ -27,8 +29,11 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -56,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
   private final PaymentOrderValidator orderValidator;
   private final PaymentTransitionValidator transitionValidator;
   private final ObjectMapper objectMapper;
+  private final ActivityLog activity;
 
   @Override
   public PaymentInitiationResponse createPayment(
@@ -533,12 +539,14 @@ public class PaymentServiceImpl implements PaymentService {
     return saved;
   }
 
+  /** From here on the refund is repeated until it is done, so this is what the log shows. */
   private Payment claimRefund(String paymentId, PaymentOperation operation) {
+    AtomicBoolean repeated = new AtomicBoolean();
     return updatePaymentWithRetry(
         paymentId,
         payment -> {
-          if (payment.getActiveRefundOperationId() != null
-              && !operation.getId().equals(payment.getActiveRefundOperationId())) {
+          repeated.set(operation.getId().equals(payment.getActiveRefundOperationId()));
+          if (payment.getActiveRefundOperationId() != null && !repeated.get()) {
             throw new PaymentException("Another refund requires completion or reconciliation");
           }
           Refund current = refund(payment, operation.getAmount());
@@ -546,7 +554,17 @@ public class PaymentServiceImpl implements PaymentService {
               payment.getStatus(),
               current.partial() ? PaymentStatus.PARTIALLY_REFUNDED : PaymentStatus.REFUNDED);
           payment.setActiveRefundOperationId(operation.getId());
-        });
+        },
+        payment ->
+            repeated.get()
+                ? paymentRepository.save(payment)
+                : activity.record(
+                    Activity.now(
+                        "Refund started",
+                        Objects.toString(payment.getOrderNumber(), payment.getPaymentReference()),
+                        Activity.money(operation.getAmount())
+                            + (operation.getReason() == null ? "" : ": " + operation.getReason())),
+                    () -> paymentRepository.save(payment)));
   }
 
   private Payment finishRefund(
@@ -756,13 +774,18 @@ public class PaymentServiceImpl implements PaymentService {
   }
 
   private Payment updatePaymentWithRetry(String paymentId, Consumer<Payment> mutation) {
+    return updatePaymentWithRetry(paymentId, mutation, paymentRepository::save);
+  }
+
+  private Payment updatePaymentWithRetry(
+      String paymentId, Consumer<Payment> mutation, UnaryOperator<Payment> save) {
     OptimisticLockingFailureException lastFailure = null;
     for (int attempt = 0; attempt < MAX_OPTIMISTIC_ATTEMPTS; attempt++) {
       Payment current = findPayment(paymentId);
       mutation.accept(current);
       current.setUpdatedAt(LocalDateTime.now());
       try {
-        return paymentRepository.save(current);
+        return save.apply(current);
       } catch (OptimisticLockingFailureException exception) {
         lastFailure = exception;
       }

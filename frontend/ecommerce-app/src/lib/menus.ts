@@ -4,6 +4,7 @@ import {
   LucideChartNoAxesColumn,
   LucideClipboardCheck,
   LucideHeart,
+  LucideHistory,
   LucideHouse,
   LucideLayoutGrid,
   LucidePackage,
@@ -29,6 +30,7 @@ export const ADMIN_PAGES = [
   "/admin/reviews",
   "/admin/seller-applications",
   "/admin/product-approvals",
+  "/admin/activity",
 ];
 
 interface RoleRules {
@@ -151,6 +153,7 @@ export const areaMenu = () =>
       items: [
         { path: "/admin/seller-applications", label: "Seller applications", icon: LucideUserRoundCheck },
         { path: "/admin/product-approvals", label: "Product approvals", icon: LucideClipboardCheck },
+        { path: "/admin/activity", label: "Activity log", icon: LucideHistory },
       ],
     },
   ]

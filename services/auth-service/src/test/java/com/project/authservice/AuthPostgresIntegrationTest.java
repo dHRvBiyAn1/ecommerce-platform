@@ -1,7 +1,9 @@
 package com.project.authservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +14,8 @@ import com.project.authservice.repository.UserRepository;
 import com.project.authservice.service.JwtService;
 import com.project.authservice.service.TokenBlacklistService;
 import com.project.authservice.service.UserEventPublisher;
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,12 +33,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -78,6 +84,8 @@ class AuthPostgresIntegrationTest {
   @Autowired private JwtService jwtService;
 
   @Autowired private DataSource dataSource;
+
+  @Autowired private ActivityLog activity;
 
   @MockitoBean private UserEventPublisher userEventPublisher;
 
@@ -232,7 +240,10 @@ class AuthPostgresIntegrationTest {
         .perform(
             MockMvcRequestBuilders.put("/api/admin/users/" + customer.getId() + "/active")
                 .param("active", "false")
-                .with(signedIn(UUID.randomUUID(), "admin:users:write")))
+                .with(
+                    signedIn(
+                        userRepository.save(user("boss@example.com")).getId(),
+                        "admin:users:write")))
         .andExpect(status().isOk());
     assertThat(refreshAttempt("phone-token").call().getResponse().getStatus()).isEqualTo(403);
 
@@ -536,6 +547,139 @@ class AuthPostgresIntegrationTest {
             {"email":"%s","password":"ValidPass123","displayName":"Somebody","phone":"%s"}
             """
                 .formatted(email, number));
+  }
+
+  @Test
+  void everyChangeOfAnAccountLeavesOneEntry() throws Exception {
+    JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+    jdbc.update("DELETE FROM auth_activity");
+    jdbc.update("INSERT INTO permissions (name) VALUES ('test:read'), ('test:write')");
+    jdbc.update("INSERT INTO roles (name) VALUES ('ROLE_AIDE')");
+    UUID boss = userRepository.save(user("boss@example.com")).getId();
+    UUID anna = userRepository.save(user("anna@example.com")).getId();
+    var asAdmin = signedIn(boss, "admin:users:write", "admin:roles:write", "audit:read");
+
+    String newRole = "{\"name\":\"ROLE_HELPER\"}";
+    mockMvc
+        .perform(json(post("/api/admin/roles"), newRole).with(asAdmin))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(json(post("/api/admin/roles"), newRole).with(asAdmin))
+        .andExpect(status().isConflict());
+    String role =
+        "/api/admin/roles/"
+            + jdbc.queryForObject("SELECT id FROM roles WHERE name = 'ROLE_HELPER'", UUID.class);
+    String account = "/api/admin/users/" + anna;
+    for (String[] change :
+        new String[][] {
+          {role + "/permissions", "{\"permissions\":[\"test:read\"]}"},
+          {role + "/permissions", "{\"permissions\":[\"test:read\"]}"}, // nothing is different
+          {role + "/permissions", "{\"permissions\":[\"test:write\"]}"},
+          {account + "/roles", "{\"roles\":[\"ROLE_HELPER\"]}"},
+          {account + "/roles", "{\"roles\":[\"ROLE_HELPER\"]}"},
+          {account + "/roles", "{\"roles\":[\"ROLE_HELPER\",\"ROLE_AIDE\"]}"},
+          {account + "/active?active=false", ""},
+          {account + "/active?active=false", ""},
+          {account + "/active?active=true", ""}
+        }) {
+      mockMvc.perform(json(put(change[0]), change[1]).with(asAdmin)).andExpect(status().isOk());
+    }
+    mockMvc.perform(delete(role).with(asAdmin)).andExpect(status().isNoContent());
+
+    assertThat(activity.before(null))
+        .allSatisfy(
+            entry -> {
+              assertThat(entry.actorId()).isEqualTo(boss);
+              assertThat(entry.actor()).isEqualTo("boss@example.com");
+            })
+        .extracting(Activity::action, Activity::subject, Activity::details)
+        .containsExactly(
+            Tuple.tuple("Role deleted", "ROLE_HELPER", null),
+            Tuple.tuple("Account unblocked", "anna@example.com", null),
+            Tuple.tuple("Account blocked", "anna@example.com", null),
+            Tuple.tuple(
+                "Roles changed", "anna@example.com", "ROLE_HELPER → ROLE_AIDE, ROLE_HELPER"),
+            Tuple.tuple("Roles changed", "anna@example.com", "none → ROLE_HELPER"),
+            Tuple.tuple("Permissions changed", "ROLE_HELPER", "test:read → test:write"),
+            Tuple.tuple("Permissions changed", "ROLE_HELPER", "none → test:read"),
+            Tuple.tuple("Role created", "ROLE_HELPER", null));
+
+    String log = "/api/admin/activity";
+    mockMvc.perform(MockMvcRequestBuilders.get(log)).andExpect(status().isForbidden());
+    mockMvc
+        .perform(MockMvcRequestBuilders.get(log).with(signedIn(boss, "ROLE_ADMIN")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(MockMvcRequestBuilders.get(log).param("before", "x").with(asAdmin))
+        .andExpect(status().isBadRequest());
+    mockMvc
+        .perform(MockMvcRequestBuilders.get(log).with(asAdmin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(8))
+        .andExpect(jsonPath("$[0].action").value("Role deleted"));
+  }
+
+  @Test
+  void twoAdminsWhoApproveOneSellerLeaveOneEntry() throws Exception {
+    JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+    jdbc.update("DELETE FROM auth_activity");
+    jdbc.update("INSERT INTO roles (name) VALUES ('ROLE_SELLER') ON CONFLICT DO NOTHING");
+    var asAdmin =
+        signedIn(userRepository.save(user("boss@example.com")).getId(), "admin:users:write");
+    UUID shop = application(jdbc, "Anna Lamps");
+    Callable<Integer> approve =
+        () ->
+            mockMvc
+                .perform(put("/api/admin/seller-applications/" + shop + "/approve").with(asAdmin))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+    var executor = Executors.newFixedThreadPool(2);
+    try (Connection lock = dataSource.getConnection()) {
+      lock.setAutoCommit(false);
+      lock.createStatement()
+          .execute("SELECT 1 FROM seller_applications WHERE id = '" + shop + "' FOR UPDATE");
+      var answers = List.of(executor.submit(approve), executor.submit(approve));
+      awaitLockWaiter();
+      lock.rollback();
+      for (var answer : answers) assertThat(answer.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+    } finally {
+      executor.shutdownNow();
+    }
+    mockMvc
+        .perform(
+            json(
+                    put(
+                        "/api/admin/seller-applications/"
+                            + application(jdbc, "Ben Bags")
+                            + "/reject"),
+                    "{\"reason\":\"No papers\"}")
+                .with(asAdmin))
+        .andExpect(status().isOk());
+
+    assertThat(activity.before(null))
+        .extracting(Activity::actor, Activity::action, Activity::subject, Activity::details)
+        .containsExactly(
+            Tuple.tuple("boss@example.com", "Seller refused", "Ben Bags", "No papers"),
+            Tuple.tuple("boss@example.com", "Seller approved", "Anna Lamps", null));
+  }
+
+  private UUID application(JdbcTemplate jdbc, String shop) {
+    UUID owner = userRepository.save(user(UUID.randomUUID() + "@example.com")).getId();
+    return jdbc.queryForObject(
+        "INSERT INTO seller_applications (id, user_id, status, business_name, contact_phone,"
+            + " pickup_street, pickup_city, pickup_state, pickup_zip_code, pickup_country)"
+            + " VALUES (gen_random_uuid(), ?, 'PENDING', ?, '1', 's', 'c', 's', 'z', 'IN')"
+            + " RETURNING id",
+        UUID.class,
+        owner,
+        shop);
+  }
+
+  private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder json(
+      org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+      String body) {
+    return request.contentType(MediaType.APPLICATION_JSON).content(body);
   }
 
   /** Waits until a request waits for the row that this test has locked. */

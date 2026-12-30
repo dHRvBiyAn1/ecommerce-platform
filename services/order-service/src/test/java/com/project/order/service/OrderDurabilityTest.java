@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.project.common.activity.ActivityLog;
 import com.project.order.application.mapper.OrderMapperImpl;
 import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
@@ -702,7 +703,8 @@ class OrderDurabilityTest {
         mock(CouponClient.class),
         new OrderMapperImpl(),
         new OrderRequestValidator(),
-        objectMapper());
+        objectMapper(),
+        mock(ActivityLog.class));
   }
 
   private ProductClient availableProduct() {

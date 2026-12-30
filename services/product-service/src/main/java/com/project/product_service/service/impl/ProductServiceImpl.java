@@ -1,5 +1,6 @@
 package com.project.product_service.service.impl;
 
+import com.project.common.activity.Activity;
 import com.project.common.exception.DuplicateResourceException;
 import com.project.common.exception.ResourceNotFoundException;
 import com.project.common.exception.ValidationException;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -168,6 +170,13 @@ public class ProductServiceImpl implements ProductService {
     categoryIntegrityValidator.requireActiveCategory(request.getCategoryId());
 
     boolean priceChanged = product.getPrice().compareTo(request.getPrice()) != 0;
+    Activity entry =
+        priceChanged
+            ? Activity.now(
+                "Price changed",
+                request.getName(),
+                Activity.money(product.getPrice()) + " → " + Activity.money(request.getPrice()))
+            : null;
 
     product.setName(request.getName());
     product.setDescription(request.getDescription());
@@ -196,6 +205,7 @@ public class ProductServiceImpl implements ProductService {
     product =
         productRepository.saveOnly(
             product,
+            entry,
             "name",
             "description",
             "categoryId",
@@ -207,6 +217,7 @@ public class ProductServiceImpl implements ProductService {
             "rejectionReason",
             "reviewedAt",
             "reviewedBy");
+    if (product == null) return updateProduct(id, request, isAdmin);
     eventPublisher.publishUpdated(product);
     if (priceChanged) eventPublisher.publishPriceChanged(product);
 
@@ -227,16 +238,22 @@ public class ProductServiceImpl implements ProductService {
     if (status == com.project.product_service.model.ProductApprovalStatus.PENDING) {
       throw new IllegalArgumentException("Cannot manually set status back to PENDING");
     }
+    boolean approved = status == com.project.product_service.model.ProductApprovalStatus.APPROVED;
+    String reason = approved ? null : rejectionReason;
+    Activity entry =
+        product.getApprovalStatus() == status
+                && Objects.equals(product.getRejectionReason(), reason)
+            ? null
+            : Activity.now(
+                approved ? "Product approved" : "Product refused", product.getName(), reason);
     product.setApprovalStatus(status);
-    product.setRejectionReason(
-        status == com.project.product_service.model.ProductApprovalStatus.REJECTED
-            ? rejectionReason
-            : null);
+    product.setRejectionReason(reason);
     product.setReviewedAt(java.time.LocalDateTime.now());
     product.setReviewedBy(adminId);
     product =
         productRepository.saveOnly(
-            product, "approvalStatus", "rejectionReason", "reviewedAt", "reviewedBy");
+            product, entry, "approvalStatus", "rejectionReason", "reviewedAt", "reviewedBy");
+    if (product == null) return setApprovalStatus(id, status, adminId, rejectionReason);
     log.info("Product {} {} by admin {}", id, status, adminId);
     eventPublisher.publishUpdated(product);
     return productMapper.toResponse(product);

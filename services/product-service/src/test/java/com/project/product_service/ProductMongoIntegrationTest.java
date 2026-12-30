@@ -3,10 +3,12 @@ package com.project.product_service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
+import com.project.common.activity.Activity;
 import com.project.common.event.OrderEvent;
 import com.project.common.exception.ForbiddenOperationException;
 import com.project.common.exception.ResourceNotFoundException;
@@ -28,6 +30,8 @@ import com.project.product_service.service.ReviewService;
 import com.project.product_service.service.impl.ProductServiceImpl;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,6 +49,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -316,6 +325,161 @@ class ProductMongoIntegrationTest {
     assertThat(now.getRatingCount()).isEqualTo(2);
     assertThat(now.getStockQuantity()).isEqualTo(3);
     assertThat(now.isActive()).as("a field that was not named").isTrue();
+  }
+
+  @Test
+  void pricesAndApprovalsLeaveOneEntryEachThatNoLaterSaveRemoves() {
+    var category = new com.project.product_service.model.Category();
+    category.setName("Lamps " + UUID.randomUUID());
+    category.setActive(true);
+    String categoryId = categories.save(category).getId();
+    String id = product("Lamp", categoryId, 100, Map.of()).getId();
+    var request =
+        new com.project.product_service.generated.model.ProductRequest()
+            .sku("Lamp")
+            .name("Lamp")
+            .categoryId(categoryId)
+            .price(new BigDecimal("100.0"));
+    request.setSellerId(sellerId);
+    UUID admin = UUID.randomUUID();
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new JwtAuthenticationToken(
+                Jwt.withTokenValue("token")
+                    .header("alg", "none")
+                    .subject(admin.toString())
+                    .claim("email", "boss@example.com")
+                    .build()));
+    try {
+      productService.updateProduct(id, request, true); // the same price
+      productService.updateProduct(id, request.price(new BigDecimal("120")), true);
+      for (int i = 0; i < 2; i++) {
+        productService.setApprovalStatus(id, ProductApprovalStatus.APPROVED, admin, null);
+      }
+      for (int i = 0; i < 2; i++) {
+        productService.setApprovalStatus(id, ProductApprovalStatus.REJECTED, admin, "Bad photo");
+      }
+      productService.setApprovalStatus(id, ProductApprovalStatus.REJECTED, admin, "Bad name");
+      productService.setApprovalStatus(id, ProductApprovalStatus.APPROVED, admin, null);
+      productService.updateStock(id, 7, sellerId, true);
+      productService.deleteProduct(id, sellerId, true);
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+
+    assertThat(products.activityBefore(null))
+        .allSatisfy(
+            entry -> {
+              assertThat(entry.actorId()).isEqualTo(admin);
+              assertThat(entry.actor()).isEqualTo("boss@example.com");
+              assertThat(entry.subject()).isEqualTo("Lamp");
+              assertThat(entry.at()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+            })
+        .extracting(Activity::action, Activity::details)
+        .containsExactly(
+            tuple("Product approved", null),
+            tuple("Product refused", "Bad name"),
+            tuple("Product refused", "Bad photo"),
+            tuple("Price changed", "₹100.00 → ₹120.00"));
+  }
+
+  @Test
+  void entriesAreRightWhenSeveralAdminsActAtTheSameMoment() throws Exception {
+    var category = new com.project.product_service.model.Category();
+    category.setName("Lamps " + UUID.randomUUID());
+    category.setActive(true);
+    String categoryId = categories.save(category).getId();
+    Product lamp = product("Lamp", categoryId, 100, Map.of());
+    lamp.setApprovalStatus(ProductApprovalStatus.PENDING);
+    String id = products.save(lamp).getId();
+
+    atTheSameMoment(
+        i ->
+            productService.setApprovalStatus(
+                id, ProductApprovalStatus.APPROVED, UUID.randomUUID(), null));
+    assertThat(products.activityBefore(null)).hasSize(1);
+
+    atTheSameMoment(
+        i -> {
+          var request =
+              new com.project.product_service.generated.model.ProductRequest()
+                  .sku("Lamp")
+                  .name("Lamp")
+                  .categoryId(categoryId)
+                  .price(new BigDecimal(200 + i));
+          request.setSellerId(sellerId);
+          productService.updateProduct(id, request, true);
+        });
+    List<String[]> prices =
+        products.activityBefore(null).reversed().stream()
+            .skip(1)
+            .map(entry -> entry.details().split(" → "))
+            .toList();
+    assertThat(prices).hasSize(8);
+    assertThat(prices.getFirst()[0]).isEqualTo("₹100.00");
+    for (int i = 1; i < prices.size(); i++) {
+      assertThat(prices.get(i)[0]).as("old price of change " + i).isEqualTo(prices.get(i - 1)[1]);
+    }
+  }
+
+  @Test
+  void anEntryIsOnlyWrittenWhenNobodyChangedTheProductSinceItWasRead() {
+    String id = product("Lamp", "cat-1", 100, Map.of()).getId();
+    LocalDateTime later = LocalDateTime.now().plusMinutes(1).truncatedTo(ChronoUnit.MILLIS);
+    for (LocalDateTime updatedAt : new LocalDateTime[] {null, later}) { // no date, a fast clock
+      template.updateFirst(
+          Query.query(where("_id").is(id)),
+          new Update().set("updatedAt", updatedAt),
+          Product.class);
+      Product mine = products.findById(id).orElseThrow();
+      Product yours = products.findById(id).orElseThrow();
+      assertThat(products.saveOnly(mine, Activity.now("Mine", "Lamp", null), "name")).isNotNull();
+      assertThat(products.saveOnly(yours, Activity.now("Yours", "Lamp", null), "name")).isNull();
+    }
+    assertThat(products.activityBefore(null))
+        .extracting(Activity::action)
+        .containsExactly("Mine", "Mine");
+  }
+
+  private static void atTheSameMoment(java.util.function.IntConsumer action) throws Exception {
+    var start = new java.util.concurrent.CountDownLatch(1);
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+      var runs = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+      for (int i = 0; i < 8; i++) {
+        int number = i;
+        runs.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  action.accept(number);
+                  return null;
+                }));
+      }
+      start.countDown();
+      for (var run : runs) run.get();
+    }
+  }
+
+  @Test
+  void olderEntriesOfAllProductsFollowWithoutAGapOrARepeat() {
+    List<Product> lamps =
+        List.of(product("Lamp", "cat-1", 1, Map.of()), product("Desk", "cat-1", 1, Map.of()));
+    for (int i = 0; i < 120; i++) {
+      Product lamp = products.findById(lamps.get(i % 2).getId()).orElseThrow();
+      products.saveOnly(lamp, Activity.now("Action " + i, "Lamp", null), "name");
+    }
+
+    List<String> read = new java.util.ArrayList<>();
+    String last = null;
+    for (int size : new int[] {50, 50, 20, 0}) {
+      List<Activity> page = products.activityBefore(last);
+      assertThat(page).hasSize(size);
+      page.forEach(entry -> read.add(entry.action()));
+      if (size > 0) last = page.getLast().id();
+    }
+    assertThat(read)
+        .containsExactlyElementsOf(
+            java.util.stream.IntStream.range(0, 120).mapToObj(i -> "Action " + (119 - i)).toList());
   }
 
   @Test

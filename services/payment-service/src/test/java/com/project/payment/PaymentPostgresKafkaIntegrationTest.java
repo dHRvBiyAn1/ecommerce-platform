@@ -2,17 +2,22 @@ package com.project.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.constant.Topics;
 import com.project.common.web.Responses;
 import com.project.payment.application.validator.PaymentOrderValidator;
 import com.project.payment.application.validator.PaymentTransitionValidator;
 import com.project.payment.client.OrderClient;
+import com.project.payment.config.ActivityConfig;
 import com.project.payment.generated.integration.order.model.OrderResponse;
 import com.project.payment.generated.model.PaymentRequest;
 import com.project.payment.generated.model.PaymentWebhookRequest;
@@ -39,14 +44,19 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
@@ -65,6 +75,7 @@ import org.testcontainers.utility.DockerImageName;
       "spring.jpa.properties.hibernate.jdbc.time_zone=UTC"
     })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(ActivityConfig.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED) // every save commits, as in production
 class PaymentPostgresKafkaIntegrationTest {
 
@@ -83,6 +94,10 @@ class PaymentPostgresKafkaIntegrationTest {
 
   @Autowired private com.project.payment.repository.PaymentOperationRepository operations;
 
+  @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  @Autowired private ActivityLog activity;
+
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
@@ -96,6 +111,12 @@ class PaymentPostgresKafkaIntegrationTest {
     receipts.deleteAll();
     operations.deleteAll();
     payments.deleteAll();
+    jdbc.update("DELETE FROM payment_activity");
+  }
+
+  @AfterEach
+  void signOut() {
+    SecurityContextHolder.clearContext();
   }
 
   @Test
@@ -187,6 +208,55 @@ class PaymentPostgresKafkaIntegrationTest {
     assertThat(outbox.findAll(Sort.by("transitionSequence")))
         .extracting(PaymentOutboxEvent::getEventType)
         .containsExactly("INITIATED", "PROCESSING", "COMPLETED", "PARTIALLY_REFUNDED");
+    assertThat(activity.before(null))
+        .extracting(Activity::actor, Activity::action, Activity::subject, Activity::details)
+        .containsExactly(tuple("Shop", "Refund started", "ORD-1", "₹4.00: damaged"));
+  }
+
+  @Test
+  void aRefundThatNeedsASecondTryLeavesOneEntryOfThePersonWhoAskedForIt() {
+    String id =
+        payments
+            .save(
+                Payment.builder()
+                    .paymentReference("PAY-2")
+                    .orderId("order-2")
+                    .userId(UUID.randomUUID())
+                    .status(PaymentStatus.COMPLETED)
+                    .paymentMethod("CARD")
+                    .amount(BigDecimal.TEN)
+                    .currency("INR")
+                    .createdAt(LocalDateTime.now())
+                    .updatedAt(LocalDateTime.now())
+                    .build())
+            .getId();
+    PaymentGateway gateway = mock(PaymentGateway.class);
+    doThrow(new IllegalStateException("no answer"))
+        .doNothing()
+        .when(gateway)
+        .refund(any(), any(), any(), any());
+    PaymentServiceImpl service = service(gateway, mock(OrderClient.class));
+    UUID admin = UUID.randomUUID();
+    Jwt login =
+        Jwt.withTokenValue("token")
+            .header("alg", "none")
+            .subject(admin.toString())
+            .claim("email", "boss@example.com")
+            .build();
+    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(login));
+
+    assertThatThrownBy(() -> service.refundPayment(id, null, new BigDecimal("4"), "refund-1"))
+        .hasMessage("no answer");
+    assertThatThrownBy(() -> service.refundPayment(id, null, new BigDecimal("3"), "refund-2"))
+        .hasMessageContaining("Another refund");
+    signOut();
+    jdbc.update("UPDATE payment_operations SET created_at = created_at - INTERVAL '5 minutes'");
+    service.recoverCancelsAndRefunds();
+
+    assertThat(payments.findById(id).orElseThrow().getRefundedAmount()).isEqualByComparingTo("4");
+    assertThat(activity.before(null))
+        .extracting(Activity::actorId, Activity::actor, Activity::subject, Activity::details)
+        .containsExactly(tuple(admin, "boss@example.com", "PAY-2", "₹4.00"));
   }
 
   private PaymentServiceImpl service(PaymentGateway gateway, OrderClient orders) {
@@ -200,7 +270,8 @@ class PaymentPostgresKafkaIntegrationTest {
         orders,
         new PaymentOrderValidator(),
         new PaymentTransitionValidator(),
-        tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+        tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+        activity);
   }
 
   private KafkaTemplate<String, Object> kafkaTemplate() {

@@ -382,6 +382,11 @@ establish a successful live smoke result.
   payable 8 days after delivery. At `/admin/payouts` an admin starts a payout, which
   reserves the amount, sends the money at the bank and saves the reference, or cancels.
   The shop sends no money itself. Taxes on it are not covered.
+- Activity log: roles and permissions, blocked accounts, seller and product approvals,
+  prices, coupons, payouts, returns and refunds leave an entry with who did it. Each
+  service saves it together with the change and shows it at `…/admin/activity` with the
+  permission `audit:read`. The page `/admin/activity` puts them together. No address
+  changes or deletes an entry.
 - Payments: Razorpay (when `RAZORPAY_KEY_ID` is set) or `SandboxGateway`
   (deterministic dev). HMAC-signed in-house webhook (`X-Webhook-Signature`).
   Idempotency keys for create + refund; amount and currency are sourced from the

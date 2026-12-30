@@ -54,7 +54,8 @@ class CouponServiceLifecycleTest {
         new CouponService(
             couponRepository,
             redemptionRepository,
-            new com.project.coupon.generated.mapper.CouponMapperImpl());
+            new com.project.coupon.generated.mapper.CouponMapperImpl(),
+            org.mockito.Mockito.mock(com.project.common.activity.ActivityLog.class));
     userId = UUID.randomUUID();
     coupon =
         Coupon.builder()

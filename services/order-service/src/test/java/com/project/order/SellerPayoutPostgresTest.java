@@ -2,17 +2,21 @@ package com.project.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.exception.BusinessException;
 import com.project.order.application.mapper.OrderMapperImpl;
 import com.project.order.application.validator.OrderRequestValidator;
 import com.project.order.client.CouponClient;
 import com.project.order.client.InventoryClient;
 import com.project.order.client.ProductClient;
+import com.project.order.config.ActivityConfig;
 import com.project.order.generated.integration.product.model.ProductResponse;
 import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
@@ -34,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +46,9 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
@@ -58,7 +66,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "spring.jpa.properties.hibernate.jdbc.time_zone=UTC"
     })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(SellerPayoutService.class)
+@Import({SellerPayoutService.class, ActivityConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED) // every save commits, as in production
 class SellerPayoutPostgresTest {
 
@@ -75,6 +83,7 @@ class SellerPayoutPostgresTest {
   @Autowired private OrderRepository orders;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private SellerPayoutService payouts;
+  @Autowired private ActivityLog activity;
 
   private final ProductClient products = mock(ProductClient.class);
   private final UUID anna = UUID.randomUUID();
@@ -86,6 +95,7 @@ class SellerPayoutPostgresTest {
   void setUp() {
     jdbc.update("DELETE FROM seller_payout_items");
     jdbc.update("DELETE FROM seller_payouts");
+    jdbc.update("DELETE FROM order_activity");
     orders.deleteAll();
     when(products.getProduct(any())).thenAnswer(call -> product(call.getArgument(0)));
     service =
@@ -96,7 +106,13 @@ class SellerPayoutPostgresTest {
             mock(CouponClient.class),
             new OrderMapperImpl(),
             new OrderRequestValidator(),
-            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(),
+            activity);
+  }
+
+  @AfterEach
+  void signOut() {
+    SecurityContextHolder.clearContext();
   }
 
   @Test
@@ -181,6 +197,40 @@ class SellerPayoutPostgresTest {
     refused(() -> payouts.finish(id, "UTR-2"));
     refused(() -> payouts.cancel(id));
     assertThat(money(payouts.earnings(anna))).containsExactly("0.00", "0.00", "9.00");
+  }
+
+  @Test
+  void everyChangeOfAPayoutLeavesOneEntry() {
+    Jwt login =
+        Jwt.withTokenValue("token")
+            .header("alg", "none")
+            .subject(admin.toString())
+            .claim("email", "boss@example.com")
+            .build();
+    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(login));
+    delivered(9, "anna-1");
+    refused(() -> payouts.start(ben, admin)); // nothing to pay
+    UUID cancelled = payouts.start(anna, admin).getId();
+    payouts.cancel(cancelled);
+    refused(() -> payouts.cancel(cancelled));
+    UUID id = payouts.start(anna, admin).getId();
+    payouts.finish(id, "UTR-1");
+    payouts.finish(id, "UTR-1"); // the first answer got lost
+    refused(() -> payouts.finish(id, "UTR-2"));
+
+    assertThat(activity.before(null))
+        .allSatisfy(
+            entry -> {
+              assertThat(entry.actorId()).isEqualTo(admin);
+              assertThat(entry.actor()).isEqualTo("boss@example.com");
+              assertThat(entry.subject()).isEqualTo(anna.toString());
+            })
+        .extracting(Activity::action, Activity::details)
+        .containsExactly(
+            tuple("Payout paid", "₹9.00, reference UTR-1"),
+            tuple("Payout started", "₹9.00"),
+            tuple("Payout cancelled", "₹9.00"),
+            tuple("Payout started", "₹9.00"));
   }
 
   @Test

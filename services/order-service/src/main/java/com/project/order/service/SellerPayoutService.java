@@ -1,5 +1,7 @@
 package com.project.order.service;
 
+import com.project.common.activity.Activity;
+import com.project.common.activity.ActivityLog;
 import com.project.common.exception.BusinessException;
 import com.project.order.generated.model.PayoutOverview;
 import com.project.order.generated.model.SellerBalance;
@@ -47,6 +49,7 @@ public class SellerPayoutService {
       """;
 
   private final JdbcTemplate jdbc;
+  private final ActivityLog activity;
 
   /** Every seller with money, the highest payable amount first. */
   // shortcut: all sellers and the latest 200 payouts, page when there are more
@@ -93,9 +96,10 @@ public class SellerPayoutService {
     // A second start for this seller waits here, and then finds the open payout.
     jdbc.query(
         "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", row -> {}, sellerId.toString());
-    return jdbc
-        .query(
-            """
+    SellerPayout started =
+        jdbc
+            .query(
+                """
             WITH due AS (
                 SELECT * FROM seller_open_items
                 WHERE seller_id = ? AND payable_from <= now() AT TIME ZONE 'UTC'
@@ -115,39 +119,61 @@ public class SellerPayoutService {
             )
             SELECT * FROM payout
             """,
-            SellerPayoutService::payout,
-            sellerId,
-            adminId)
-        .stream()
-        .findFirst()
-        .orElseThrow(
-            () -> changed("Nothing is payable now, or a payout to this seller is already open."));
+                SellerPayoutService::payout,
+                sellerId,
+                adminId)
+            .stream()
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    changed("Nothing is payable now, or a payout to this seller is already open."));
+    log("Payout started", started, "");
+    return started;
   }
 
   /** The money was sent. Saving the same reference again gives the same answer. */
   @Transactional
   public SellerPayout finish(UUID id, String reference) {
-    jdbc.update(
-        "UPDATE seller_payouts SET reference = ?, paid_at = now() AT TIME ZONE 'UTC'"
-            + " WHERE id = ? AND paid_at IS NULL",
-        reference.trim(),
-        id);
-    return jdbc
-        .query(
-            "SELECT * FROM seller_payouts WHERE id = ? AND reference = ?",
-            SellerPayoutService::payout,
-            id,
-            reference.trim())
-        .stream()
-        .findFirst()
-        .orElseThrow(SellerPayoutService::closed);
+    boolean saved =
+        jdbc.update(
+                "UPDATE seller_payouts SET reference = ?, paid_at = now() AT TIME ZONE 'UTC'"
+                    + " WHERE id = ? AND paid_at IS NULL",
+                reference.trim(),
+                id)
+            == 1;
+    SellerPayout paid =
+        jdbc
+            .query(
+                "SELECT * FROM seller_payouts WHERE id = ? AND reference = ?",
+                SellerPayoutService::payout,
+                id,
+                reference.trim())
+            .stream()
+            .findFirst()
+            .orElseThrow(SellerPayoutService::closed);
+    if (saved) log("Payout paid", paid, ", reference " + paid.getReference());
+    return paid;
   }
 
   /** The money was not sent. Its items are payable again. */
+  @Transactional
   public void cancel(UUID id) {
-    if (jdbc.update("DELETE FROM seller_payouts WHERE id = ? AND paid_at IS NULL", id) == 0) {
-      throw closed();
-    }
+    SellerPayout cancelled =
+        jdbc
+            .query(
+                "DELETE FROM seller_payouts WHERE id = ? AND paid_at IS NULL RETURNING *",
+                SellerPayoutService::payout,
+                id)
+            .stream()
+            .findFirst()
+            .orElseThrow(SellerPayoutService::closed);
+    log("Payout cancelled", cancelled, "");
+  }
+
+  private void log(String action, SellerPayout payout, String more) {
+    activity.add(
+        Activity.now(
+            action, payout.getSellerId().toString(), Activity.money(payout.getAmount()) + more));
   }
 
   private static BusinessException closed() {

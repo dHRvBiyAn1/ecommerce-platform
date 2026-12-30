@@ -10,6 +10,8 @@ servers:
 - url: http://localhost:8080
   description: Local API gateway
 tags:
+- name: 'auth: Activity'
+  description: Who changed what, and when
 - name: 'auth: Administration'
   description: Administration operations owned by auth-service.
 - name: 'auth: Authentication'
@@ -20,6 +22,8 @@ tags:
   description: User profile operations owned by auth-service.
 - name: 'cart: Cart'
   description: Cart and coupon application operations
+- name: 'coupon: Activity'
+  description: Who changed what, and when
 - name: 'coupon: Coupons'
   description: Coupon administration, validation, and checkout lifecycle
 - name: 'inventory: Inventory'
@@ -28,14 +32,20 @@ tags:
   description: Newsletter sign-up
 - name: 'notification: Notifications'
   description: Authenticated user's notification history
+- name: 'order: Activity'
+  description: Who changed what, and when
 - name: 'order: Orders'
   description: Customer order lifecycle and administrative status management
 - name: 'order: Payouts'
   description: What the shop owes and paid to its sellers
+- name: 'payment: Activity'
+  description: Who changed what, and when
 - name: 'payment: Payments'
   description: Payment initiation, retrieval, processing and refunds
 - name: 'payment: Webhooks'
   description: Provider-signed payment event callbacks
+- name: 'product: Activity'
+  description: Who changed what, and when
 - name: 'product: Categories'
   description: Categories operations owned by product-service.
 - name: 'product: Products'
@@ -66,6 +76,53 @@ paths:
       description: Local auth-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  /api/admin/activity:
+    get:
+      tags:
+      - 'auth: Activity'
+      operationId: auth_listAccountActivity
+      summary: List who changed what
+      description: Needs the permission audit:read. The newest 50 entries about roles, accounts and seller approvals. Nobody can change or delete an entry.
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: Id of the oldest entry already read, to get the 50 entries before it.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,18}$
+      responses:
+        '200':
+          description: Successful response, the newest entry first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/auth_Activity'
+        '400':
+          description: Not an id of an entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+        '403':
+          description: The permission audit:read is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/auth_ErrorResponse'
+      security:
+      - auth_bearerAuth: []
+    servers:
+    - url: http://localhost:8081
+      description: Local auth-service direct access
   /api/admin/roles:
     get:
       tags:
@@ -2304,6 +2361,55 @@ paths:
       description: Direct service endpoint
     - url: http://localhost:8080
       description: API gateway endpoint
+  /api/v1/coupons/admin/activity:
+    get:
+      tags:
+      - 'coupon: Activity'
+      operationId: coupon_listCouponActivity
+      summary: List who changed what
+      description: Needs the permission audit:read. The newest 50 entries about coupons. Nobody can change or delete an entry.
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: Id of the oldest entry already read, to get the 50 entries before it.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,18}$
+      responses:
+        '200':
+          description: Successful response, the newest entry first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/coupon_Activity'
+        '400':
+          description: Not an id of an entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/coupon_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/coupon_ErrorResponse'
+        '403':
+          description: The permission audit:read is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/coupon_ErrorResponse'
+      security:
+      - coupon_bearerAuth: []
+    servers:
+    - url: http://localhost:8088
+      description: Direct service endpoint
+    - url: http://localhost:8080
+      description: API gateway endpoint
   /api/v1/coupons/commit:
     post:
       operationId: coupon_commitCouponReservation
@@ -3745,6 +3851,55 @@ paths:
       description: Direct service API
     - url: http://localhost:8080
       description: API gateway
+  /api/v1/orders/admin/activity:
+    get:
+      tags:
+      - 'order: Activity'
+      operationId: order_list_order_activity
+      summary: List who changed what
+      description: Needs the permission audit:read. The newest 50 entries about payouts and returns. Nobody can change or delete an entry.
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: Id of the oldest entry already read, to get the 50 entries before it.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,18}$
+      responses:
+        '200':
+          description: Successful response, the newest entry first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/order_Activity'
+        '400':
+          description: Not an id of an entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+        '403':
+          description: The permission audit:read is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/order_ErrorResponse'
+      security:
+      - order_bearerAuth: []
+    servers:
+    - url: http://localhost:8084
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
   /api/v1/orders/admin/customers:
     get:
       tags:
@@ -4776,6 +4931,55 @@ paths:
       description: Direct service API
     - url: http://localhost:8080
       description: API gateway
+  /api/v1/payments/admin/activity:
+    get:
+      tags:
+      - 'payment: Activity'
+      operationId: payment_listPaymentActivity
+      summary: List who changed what
+      description: Needs the permission audit:read. The newest 50 entries about refunds. Nobody can change or delete an entry.
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: Id of the oldest entry already read, to get the 50 entries before it.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,18}$
+      responses:
+        '200':
+          description: Successful response, the newest entry first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/payment_Activity'
+        '400':
+          description: Not an id of an entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/payment_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/payment_ErrorResponse'
+        '403':
+          description: The permission audit:read is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/payment_ErrorResponse'
+      security:
+      - payment_bearerAuth: []
+    servers:
+    - url: http://localhost:8085
+      description: Direct service API
+    - url: http://localhost:8080
+      description: API gateway
   /api/v1/payments/admin/order/{orderId}:
     get:
       operationId: payment_getAnyPaymentByOrderId
@@ -5346,6 +5550,53 @@ paths:
       description: Local product-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  /api/v1/products/admin/activity:
+    get:
+      tags:
+      - 'product: Activity'
+      operationId: product_listProductActivity
+      summary: List who changed what
+      description: Needs the permission audit:read. The newest 50 entries about prices and product approvals. Nobody can change or delete an entry.
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: Id of the oldest entry already read, to get the 50 entries before it.
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+      responses:
+        '200':
+          description: Successful response, the newest entry first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/product_Activity'
+        '400':
+          description: Not an id of an entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+        '403':
+          description: The permission audit:read is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/product_ErrorResponse'
+      security:
+      - product_bearerAuth: []
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
   /api/v1/products/admin/by-status:
     get:
       tags:
@@ -7263,6 +7514,36 @@ paths:
                 $ref: '#/components/schemas/auth_ErrorResponse'
 components:
   schemas:
+    auth_Activity:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - subject
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+          description: Account of the person. Missing when the shop did it by itself.
+        actor:
+          type: string
+          description: Email address of the person at that time, or "Shop".
+        action:
+          type: string
+          example: Price changed
+        subject:
+          type: string
+          description: What was changed, for example a product name or an order number.
+        details:
+          type: string
+          example: ₹100.00 → ₹120.00
     auth_AddressDto:
       required:
       - city
@@ -8252,6 +8533,36 @@ components:
           default: 0
           x-setter-extra-annotation: '@com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.SKIP)'
           description: Zero removes the line item; positive values set its quantity.
+    coupon_Activity:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - subject
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+          description: Account of the person. Missing when the shop did it by itself.
+        actor:
+          type: string
+          description: Email address of the person at that time, or "Shop".
+        action:
+          type: string
+          example: Price changed
+        subject:
+          type: string
+          description: What was changed, for example a product name or an order number.
+        details:
+          type: string
+          example: ₹100.00 → ₹120.00
     coupon_CouponRequest:
       type: object
       properties:
@@ -9088,6 +9399,36 @@ components:
           type: string
         message:
           type: string
+    order_Activity:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - subject
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+          description: Account of the person. Missing when the shop did it by itself.
+        actor:
+          type: string
+          description: Email address of the person at that time, or "Shop".
+        action:
+          type: string
+          example: Price changed
+        subject:
+          type: string
+          description: What was changed, for example a product name or an order number.
+        details:
+          type: string
+          example: ₹100.00 → ₹120.00
     order_ApiResponseCustomerTotals:
       type: object
       required:
@@ -10014,6 +10355,36 @@ components:
           type: string
           nullable: true
           x-jackson-json-include-policy: ALWAYS
+    payment_Activity:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - subject
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+          description: Account of the person. Missing when the shop did it by itself.
+        actor:
+          type: string
+          description: Email address of the person at that time, or "Shop".
+        action:
+          type: string
+          example: Price changed
+        subject:
+          type: string
+          description: What was changed, for example a product name or an order number.
+        details:
+          type: string
+          example: ₹100.00 → ₹120.00
     payment_ApiResponsePayment:
       type: object
       required:
@@ -10316,6 +10687,36 @@ components:
           maxLength: 255
           x-not-null-message: Razorpay signature is required
           x-size-message: Razorpay signature must not exceed 255 characters
+    product_Activity:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - subject
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+          description: Account of the person. Missing when the shop did it by itself.
+        actor:
+          type: string
+          description: Email address of the person at that time, or "Shop".
+        action:
+          type: string
+          example: Price changed
+        subject:
+          type: string
+          description: What was changed, for example a product name or an order number.
+        details:
+          type: string
+          example: ₹100.00 → ₹120.00
     product_AdminReview:
       type: object
       properties:
