@@ -2,6 +2,7 @@ import { Component, computed, input, signal } from "@angular/core";
 import { updateOrderStatus } from "@/api/orders";
 import type { Order, OrderStatus } from "@/api/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ShipDialog } from "@/components/ship-dialog";
 import { injectChange } from "@/lib/change";
 import { statusBadge, statusLabel } from "@/lib/utils";
 
@@ -11,7 +12,7 @@ const STEPS: OrderStatus[] = ["CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"]
 /** Lets an admin move an order on. An order that cannot move shows its status only. */
 @Component({
   selector: "app-order-status",
-  imports: [ConfirmDialog],
+  imports: [ConfirmDialog, ShipDialog],
   host: { class: "contents" },
   template: `
     @if (later().length) {
@@ -36,6 +37,9 @@ const STEPS: OrderStatus[] = ["CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"]
           (confirmed)="update.mutate('DELIVERED')"
         />
       }
+      @if (shipping()) {
+        <app-ship-dialog [order]="order()" (closed)="shipping.set(false)" />
+      }
     } @else {
       <span class="badge" [class]="statusBadge(order().status)">{{ statusLabel(order().status) }}</span>
     }
@@ -46,6 +50,7 @@ export class OrderStatusSelect {
   protected readonly statusBadge = statusBadge;
   protected readonly statusLabel = statusLabel;
   protected readonly delivering = signal(false);
+  protected readonly shipping = signal(false);
   protected readonly later = computed(() => {
     const now = STEPS.indexOf(this.order().status);
     return now < 0 ? [] : STEPS.slice(now + 1);
@@ -64,6 +69,7 @@ export class OrderStatusSelect {
     // Show the old status until the server has accepted the new one.
     select.value = this.order().status;
     if (status === "DELIVERED") this.delivering.set(true);
+    else if (status === "SHIPPED") this.shipping.set(true);
     else this.update.mutate(status);
   }
 }

@@ -97,6 +97,11 @@ public class Order {
   private LocalDateTime deliveredAt;
   private LocalDateTime cancelledAt;
 
+  /** Set together while the order is shipped, or never when the shop delivers itself. */
+  private String courier;
+
+  private String trackingNumber;
+
   @Embedded
   @AttributeOverride(name = "stage", column = @Column(name = "saga_stage"))
   @AttributeOverride(name = "workflow", column = @Column(name = "saga_workflow"))

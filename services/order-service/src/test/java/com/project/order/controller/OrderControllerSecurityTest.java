@@ -23,6 +23,8 @@ import com.project.order.service.OrderService;
 import com.project.order.validation.OrderAccessValidator;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -218,6 +220,25 @@ class OrderControllerSecurityTest {
                 .content("{\"status\":\"SHIPPED\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.status").value("SHIPPED"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"Blue Dart,BD 12345", "Blue Dart,BD1", "' ',BD12345678"})
+  void badTrackingIsRefused(String courier, String trackingNumber) throws Exception {
+    mockMvc
+        .perform(
+            put("/api/v1/orders/admin/order-1/status")
+                .with(
+                    customer(OTHER, Permissions.ORDERS_UPDATE)
+                        .authorities(
+                            new SimpleGrantedAuthority(Permissions.ORDERS_UPDATE),
+                            new SimpleGrantedAuthority("ROLE_ADMIN")))
+                .contentType("application/json")
+                .content(
+                    "{\"status\":\"SHIPPED\",\"courier\":\"%s\",\"trackingNumber\":\"%s\"}"
+                        .formatted(courier, trackingNumber)))
+        .andExpect(status().isBadRequest());
+    verify(orderService, times(0)).updateOrderStatus(any(), any());
   }
 
   @Test

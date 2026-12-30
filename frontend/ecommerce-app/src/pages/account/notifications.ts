@@ -72,6 +72,7 @@ export class NotificationsPage {
   protected readonly result = injectQuery(() => ({
     queryKey: ["notifications"],
     queryFn: () => listMyNotifications(0, 50),
+    refetchInterval: 30_000,
   }));
   protected readonly notifications = computed(() => this.result.data()?.content ?? []);
   protected readonly unread = injectQuery(() => ({ queryKey: ["notifications-unread"], queryFn: unreadCount }));
