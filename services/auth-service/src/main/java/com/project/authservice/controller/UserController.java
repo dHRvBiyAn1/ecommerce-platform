@@ -3,13 +3,19 @@ package com.project.authservice.controller;
 import com.project.authservice.generated.api.UserProfileApi;
 import com.project.authservice.generated.model.ApiResponseSellerApplicationResponse;
 import com.project.authservice.generated.model.ApiResponseUserProfileDto;
+import com.project.authservice.generated.model.BackupCodes;
+import com.project.authservice.generated.model.LoginCode;
 import com.project.authservice.generated.model.LoginSession;
 import com.project.authservice.generated.model.SellerApplicationRequest;
+import com.project.authservice.generated.model.TwoStepSetup;
+import com.project.authservice.generated.model.TwoStepSetupRequest;
+import com.project.authservice.generated.model.TwoStepStatus;
 import com.project.authservice.generated.model.UserUpdateRequest;
 import com.project.authservice.mapper.AuthApiMapper;
 import com.project.authservice.security.AuthenticatedUserValidator;
 import com.project.authservice.service.LoginSessionService;
 import com.project.authservice.service.SellerApplicationService;
+import com.project.authservice.service.TwoStepLoginService;
 import com.project.authservice.service.UserProfileService;
 import com.project.authservice.util.CookieUtils;
 import com.project.common.web.Responses;
@@ -29,6 +35,7 @@ public class UserController implements UserProfileApi {
   private final UserProfileService userProfileService;
   private final SellerApplicationService sellerApplicationService;
   private final LoginSessionService loginSessionService;
+  private final TwoStepLoginService twoStepLoginService;
   private final AuthenticatedUserValidator authenticatedUserValidator;
   private final AuthApiMapper apiMapper;
 
@@ -97,6 +104,31 @@ public class UserController implements UserProfileApi {
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Void> endMySession(UUID sessionId) {
     loginSessionService.end(currentUserId(), sessionId);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<TwoStepStatus> getTwoStepLogin() {
+    return ResponseEntity.ok(twoStepLoginService.status(currentUserId()));
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<TwoStepSetup> setUpTwoStepLogin(TwoStepSetupRequest request) {
+    return ResponseEntity.ok(twoStepLoginService.setUp(currentUserId(), request.getPassword()));
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<BackupCodes> enableTwoStepLogin(LoginCode request) {
+    return ResponseEntity.ok(twoStepLoginService.enable(currentUserId(), request.getCode()));
+  }
+
+  @Override
+  @PreAuthorize("isAuthenticated()")
+  public ResponseEntity<Void> disableTwoStepLogin(LoginCode request) {
+    twoStepLoginService.disable(currentUserId(), request.getCode());
     return ResponseEntity.noContent().build();
   }
 

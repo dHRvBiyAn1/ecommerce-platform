@@ -50,6 +50,8 @@ class AuthControllerTest {
             "order-service",
             "correct-secret",
             "inventory.write",
+            null,
+            null,
             new MockHttpServletRequest(),
             servletResponse);
 
@@ -74,6 +76,8 @@ class AuthControllerTest {
                     "order-service",
                     "correct-secret",
                     "inventory.write",
+                    null,
+                    null,
                     new MockHttpServletRequest(),
                     new MockHttpServletResponse()))
         .isExactlyInstanceOf(DuplicateResourceException.class)

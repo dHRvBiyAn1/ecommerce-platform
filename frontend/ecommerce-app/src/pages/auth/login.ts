@@ -5,17 +5,17 @@ import { Router, RouterLink } from "@angular/router";
 import { LucideArrowRight, LucideEye, LucideEyeOff } from "@lucide/angular";
 import { injectQuery } from "@tanstack/angular-query";
 import { z } from "zod";
-import { login, me } from "@/api/auth";
+import { login } from "@/api/auth";
 import { getAuthProviders } from "@/api/discovery";
 import { Field } from "@/components/field";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
 import { googleAccount } from "@/lib/google-account";
 import { seo } from "@/lib/seo";
+import { signIn } from "@/lib/sign-in";
 import { errorMessage } from "@/lib/utils";
 import { zodForm } from "@/lib/zod-form";
-import { auth } from "@/stores/auth";
-import { cart } from "@/stores/cart";
+import type { FirstStep } from "./login-code";
 
 const Schema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -135,10 +135,13 @@ export class LoginPage {
 
   protected readonly onSubmit = async ({ email, password }: z.infer<typeof Schema>) => {
     try {
-      auth.setAccessToken((await login(email, password)).accessToken);
-      const profile = await me();
-      auth.setUser(profile);
-      await cart.merge();
+      const answer = await login(email, password);
+      if ("ticket" in answer) {
+        const step: FirstStep = { ticket: answer.ticket, from: this.returnTo };
+        await this.router.navigateByUrl("/login/code", { state: step });
+        return;
+      }
+      const profile = await signIn(answer.accessToken);
       toast.success(`Welcome back, ${profile.displayName ?? profile.email}`);
       await this.router.navigateByUrl(this.returnTo, { replaceUrl: true });
     } catch (err) {

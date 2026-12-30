@@ -48,6 +48,8 @@ class AuthServiceRefreshRotationTest {
 
   @Mock private TokenBlacklistService blacklistService;
 
+  @Mock private TwoStepLoginService twoStep;
+
   private AuthService service;
 
   @BeforeEach
@@ -62,7 +64,8 @@ class AuthServiceRefreshRotationTest {
             jwtService,
             userMapper,
             eventPublisher,
-            blacklistService);
+            blacklistService,
+            twoStep);
     ReflectionTestUtils.setField(service, "refreshTokenDurationMs", 60_000L);
   }
 

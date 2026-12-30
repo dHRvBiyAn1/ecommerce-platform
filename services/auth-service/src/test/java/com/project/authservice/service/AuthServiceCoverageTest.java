@@ -51,13 +51,24 @@ class AuthServiceCoverageTest {
 
   @Mock private TokenBlacklistService blacklist;
 
+  @Mock private TwoStepLoginService twoStep;
+
   private AuthService service;
 
   @BeforeEach
   void setUp() {
     service =
         new AuthService(
-            users, credentials, roles, refreshTokens, passwords, jwt, mapper, events, blacklist);
+            users,
+            credentials,
+            roles,
+            refreshTokens,
+            passwords,
+            jwt,
+            mapper,
+            events,
+            blacklist,
+            twoStep);
     ReflectionTestUtils.setField(service, "refreshTokenDurationMs", 60_000L);
   }
 

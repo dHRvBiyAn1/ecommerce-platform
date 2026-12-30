@@ -64,6 +64,11 @@ public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         authService.generateTokenPairForOAuth2(
             user, request.getHeader(HttpHeaders.USER_AGENT), request.getRemoteAddr());
 
+    if (tokens.getTicket() != null) {
+      redirect(response, "ticket=" + tokens.getTicket() + "&provider=" + provider.name());
+      return;
+    }
+
     CookieUtils.addCookie(
         response,
         CookieUtils.REFRESH_TOKEN_COOKIE_NAME,

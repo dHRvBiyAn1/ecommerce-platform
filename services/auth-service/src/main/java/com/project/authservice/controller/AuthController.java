@@ -5,6 +5,7 @@ import com.project.authservice.exception.InvalidScopeException;
 import com.project.authservice.generated.api.AuthenticationApi;
 import com.project.authservice.generated.model.ApiResponseUserProfileDto;
 import com.project.authservice.generated.model.ApiResponseVoid;
+import com.project.authservice.generated.model.LoginTicket;
 import com.project.authservice.generated.model.OAuthProvider;
 import com.project.authservice.generated.model.ProviderDiscovery;
 import com.project.authservice.generated.model.ServiceTokenResponse;
@@ -72,18 +73,21 @@ public class AuthController implements AuthenticationApi {
   }
 
   /**
-   * OAuth2-style token endpoint supporting {@code password}, {@code refresh_token}, and {@code
-   * client_credentials} grants. The refresh token is delivered as an HttpOnly Secure
-   * SameSite=Strict cookie; only the access token is returned in the body.
+   * OAuth2-style token endpoint supporting {@code password}, {@code login_code}, {@code
+   * refresh_token}, and {@code client_credentials} grants. The refresh token is delivered as an
+   * HttpOnly Secure SameSite=Strict cookie; only the access token is returned in the body.
    */
   @PostMapping("/api/auth/token")
   @Operation(
       summary = "Issue an access token",
-      description = "Supports password, refresh_token, and client_credentials grants")
+      description = "Supports password, login_code, refresh_token, and client_credentials grants")
   @ApiResponses({
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
         responseCode = "200",
         description = "Token issued"),
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+        responseCode = "202",
+        description = "The password is right. A login code is needed too"),
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
         responseCode = "401",
         description = "Invalid credentials or requested scope")
@@ -97,6 +101,8 @@ public class AuthController implements AuthenticationApi {
       @Parameter(name = "client_secret") @RequestParam(value = "client_secret", required = false)
           String clientSecret,
       @RequestParam(value = "scope", required = false) String scope,
+      @RequestParam(value = "ticket", required = false) String ticket,
+      @RequestParam(value = "code", required = false) String code,
       HttpServletRequest request,
       HttpServletResponse response) {
 
@@ -116,7 +122,8 @@ public class AuthController implements AuthenticationApi {
       }
     }
 
-    if (!"password".equals(grantType) && !"refresh_token".equals(grantType)) {
+    boolean secondStep = "login_code".equals(grantType);
+    if (!secondStep && !"password".equals(grantType) && !"refresh_token".equals(grantType)) {
       return oauthError(HttpStatus.BAD_REQUEST, "unsupported_grant_type", "Unsupported grant_type");
     }
 
@@ -126,7 +133,13 @@ public class AuthController implements AuthenticationApi {
     String ipAddress = clientIp(request);
 
     AuthService.TokenResponseWithRefresh result =
-        authService.authenticate(grantType, email, password, existingRefresh, userAgent, ipAddress);
+        secondStep
+            ? authService.loginWithCode(ticket, code, userAgent, ipAddress)
+            : authService.authenticate(
+                grantType, email, password, existingRefresh, userAgent, ipAddress);
+    if (result.getTicket() != null) {
+      return ResponseEntity.accepted().body(new LoginTicket().ticket(result.getTicket()));
+    }
 
     CookieUtils.addCookie(
         response,
