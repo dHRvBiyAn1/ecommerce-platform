@@ -145,6 +145,8 @@ export interface ProductFacets {
   materials: FacetCount[];
   lowestPrice?: number;
   highestPrice?: number;
+  /** The corrected keyword, when the typed one had a typing mistake. */
+  searchedFor?: string | null;
 }
 
 export interface Category {

@@ -87,6 +87,11 @@ public class ProductController implements ProductsApi {
   }
 
   @Override
+  public ResponseEntity<List<ProductResponse>> suggestProducts(String keyword) {
+    return ResponseEntity.ok(productService.suggest(keyword));
+  }
+
+  @Override
   public ResponseEntity<ProductExtras> getProductExtras(String productId) {
     return ResponseEntity.ok(
         new ProductExtras()
