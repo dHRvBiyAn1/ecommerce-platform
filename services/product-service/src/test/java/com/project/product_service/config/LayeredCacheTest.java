@@ -69,6 +69,38 @@ class LayeredCacheTest {
   }
 
   @Test
+  void slowLoadDoesNotHoldUpOtherKeys() throws Exception {
+    RedisTemplate<String, Object> redisTemplate = mock(RedisTemplate.class);
+    when(redisTemplate.opsForValue()).thenReturn(mock(ValueOperations.class));
+    var cache = new LayeredCache("products", Caffeine.newBuilder().build(), redisTemplate, 60);
+    var loaderEntered = new CountDownLatch(1);
+    var releaseLoader = new CountDownLatch(1);
+    try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+      try {
+        Future<String> slow =
+            executor.submit(
+                () ->
+                    cache.get(
+                        "sku-1",
+                        () -> {
+                          loaderEntered.countDown();
+                          releaseLoader.await(5, TimeUnit.SECONDS);
+                          return "slow";
+                        }));
+        loaderEntered.await(5, TimeUnit.SECONDS);
+
+        Future<String> other = executor.submit(() -> cache.get("sku-2", () -> "other"));
+        assertEquals("other", other.get(2, TimeUnit.SECONDS));
+
+        releaseLoader.countDown();
+        assertEquals("slow", slow.get(5, TimeUnit.SECONDS));
+      } finally {
+        releaseLoader.countDown();
+      }
+    }
+  }
+
+  @Test
   void loaderFailureReleasesLockForNextMiss() throws Exception {
     RedisTemplate<String, Object> redisTemplate = mock(RedisTemplate.class);
     ValueOperations<String, Object> valueOperations = mock(ValueOperations.class);

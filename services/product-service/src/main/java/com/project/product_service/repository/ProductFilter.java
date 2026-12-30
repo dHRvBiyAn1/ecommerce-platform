@@ -26,6 +26,11 @@ public record ProductFilter(
   static final String COLOURS = "attributes.colours";
   static final String MATERIAL = "attributes.material";
 
+  ProductFilter withKeyword(String other) {
+    return new ProductFilter(
+        other, choices, minPrice, maxPrice, minRating, inStock, onSale, shipsFast);
+  }
+
   @SuppressWarnings("java:S107") // one value per query parameter of the endpoint
   public static ProductFilter of(
       String keyword,

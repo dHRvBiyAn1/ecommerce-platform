@@ -52,6 +52,12 @@ export async function getProductFacets(params: ProductFilter): Promise<ProductFa
   return data;
 }
 
+/** At most six products for what the shopper typed so far. */
+export async function suggestProducts(keyword: string): Promise<Product[]> {
+  const { data } = await client.get<Product[]>("/v1/products/suggestions", { params: { keyword } });
+  return data;
+}
+
 export async function getWishlist(): Promise<Product[]> {
   const { data } = await client.get<Product[]>("/v1/products/wishlist");
   return data;

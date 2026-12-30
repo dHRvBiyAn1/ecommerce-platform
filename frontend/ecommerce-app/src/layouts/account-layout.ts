@@ -62,7 +62,7 @@ export class AccountLayout {
   protected readonly auth = auth;
   protected readonly initials = initials;
   protected readonly signOut = injectSignOut();
-  private readonly unread = injectQuery(() => ({ queryKey: ["notifications-unread"], queryFn: unreadCount }));
+  private readonly unread = injectQuery(() => ({ queryKey: ["notifications-unread"], queryFn: unreadCount, refetchInterval: 30_000 }));
 
   protected readonly links = computed(() => {
     const counts: Record<string, number | undefined> = {

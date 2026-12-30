@@ -303,7 +303,7 @@ class FilterGroup {
           class="chip h-8 appearance-none pr-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-9"
           (change)="patchParams({ sort: $any($event.target).value })"
         >
-          @for (o of sortOptions; track o.value) {
+          @for (o of sortOptions(); track o.value) {
             <option [value]="o.value" [selected]="o.value === sortBy()">{{ o.label }}</option>
           }
         </select>
@@ -349,6 +349,9 @@ class FilterGroup {
                 }
               </span>
             </h1>
+            @if (searchedFor()) {
+              <p class="mt-1 text-sm text-muted-foreground">We found nothing for “{{ keyword() }}”.</p>
+            }
             @if (current(); as c) {
               <p class="mt-1 hidden text-sm text-muted-foreground lg:block">{{ c.description }}</p>
             } @else if (category().length === 1 && categories.isPending()) {
@@ -555,7 +558,6 @@ export class CatalogPage {
   readonly page = input<string>();
   readonly size = input<string>();
 
-  protected readonly sortBy = computed(() => this.sort() ?? "createdAt,desc");
   protected readonly pageIndex = computed(() => Number(this.page() ?? 0));
   protected readonly pageSize = computed(() => Number(this.size() ?? PAGE_SIZES[0]));
 
@@ -567,13 +569,17 @@ export class CatalogPage {
   protected readonly allBrands = signal(false);
   protected readonly listView = computed(() => view.state().list);
   protected readonly setView = (list: boolean) => view.patch({ list });
-  protected readonly sortOptions = [
+  protected readonly sortOptions = computed(() => [
+    ...(this.keyword() ? [{ value: "relevance", label: "Best match" }] : []),
     { value: "createdAt,desc", label: "Newest" },
     { value: "ratingAverage,desc", label: "Best rated" },
     { value: "price,asc", label: "Price: low to high" },
     { value: "price,desc", label: "Price: high to low" },
     { value: "name,asc", label: "Name: A to Z" },
-  ];
+  ]);
+  protected readonly sortBy = computed(
+    () => this.sortOptions().find((o) => o.value === this.sort())?.value ?? this.sortOptions()[0].value,
+  );
   protected readonly ratings = [
     { value: "5", label: "5 only" },
     { value: "4", label: "4 & up" },
@@ -625,6 +631,12 @@ export class CatalogPage {
     const params = this.filter();
     return { queryKey: ["product-facets", params], queryFn: () => getProductFacets(params), placeholderData: keepPreviousData };
   });
+  /** The word the shop used instead of a mistyped one. */
+  protected readonly searchedFor = computed(() => {
+    // Not the word of the search before, while the new one loads.
+    if (!this.keyword() || this.facets.isPlaceholderData()) return undefined;
+    return this.facets.data()?.searchedFor || undefined;
+  });
   protected readonly brandsFound = computed(() =>
     (this.facets.data()?.brands ?? []).filter((b) => b.value.toLowerCase().includes(this.brandSearch().toLowerCase())),
   );
@@ -654,7 +666,7 @@ export class CatalogPage {
     return more.length ? undefined : this.categories.data()?.find((c) => c.id === id);
   });
   protected readonly title = computed(() => {
-    if (this.keyword()) return `Results for “${this.keyword()}”`;
+    if (this.keyword()) return `Results for “${this.searchedFor() ?? this.keyword()}”`;
     return this.current()?.name ?? (this.onSale() ? "Deals" : "All products");
   });
 

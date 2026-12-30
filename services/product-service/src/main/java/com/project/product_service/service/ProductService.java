@@ -25,6 +25,9 @@ public interface ProductService {
   /** Number of public products behind each filter choice. */
   ProductFacets countFacets(ProductFilter filter);
 
+  /** A few products for what a shopper typed so far. */
+  List<ProductResponse> suggest(String typed);
+
   ProductResponse getProduct(String id);
 
   /** Like {@link #getProduct(String)}, but the owner and admins also see hidden products. */

@@ -32,6 +32,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
 
+  private static final int SUGGESTIONS = 6;
+
   private final ProductRepository productRepository;
   private final ProductEventPublisher eventPublisher;
   private final ProductMapper productMapper;
@@ -57,7 +59,14 @@ public class ProductServiceImpl implements ProductService {
   }
 
   @Override
-  @Cacheable(value = "products", key = "#id")
+  public List<ProductResponse> suggest(String typed) {
+    return productRepository.suggest(typed, SUGGESTIONS).stream()
+        .map(productMapper::toResponse)
+        .toList();
+  }
+
+  @Override
+  @Cacheable(value = "products", key = "#id", sync = true)
   public ProductResponse getProduct(String id) {
     return getProduct(id, null, false);
   }

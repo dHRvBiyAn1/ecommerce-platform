@@ -59,7 +59,10 @@ public class OrderEventHandler {
               "EMAIL",
               "ORDER",
               "Shipped: " + orderNumber,
-              "Your order is on its way.",
+              event.getTrackingNumber() == null
+                  ? "Your order is on its way."
+                  : "Your order is on its way with %s. Tracking number: %s."
+                      .formatted(event.getCourier(), event.getTrackingNumber()),
               event.getEventId());
       case DELIVERED ->
           notificationService.record(

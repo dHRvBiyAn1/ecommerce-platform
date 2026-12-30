@@ -450,6 +450,8 @@ class OrderGeneratedClientHttpTest {
         null,
         null,
         null,
+        null,
+        null,
         null);
   }
 

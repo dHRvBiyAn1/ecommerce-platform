@@ -75,6 +75,26 @@ it("keeps every filter in the address and takes each one off again", async () =>
   await waitFor(() => expect(TestBed.inject(Location).path()).toBe("/products?category=cat-home&brand=Fold"));
 });
 
+it("sorts a search by the best match and says which word it used", async () => {
+  server.use(
+    http.get("*/api/v1/products/facets", () =>
+      HttpResponse.json({ categories: [], brands: [], features: [], colours: [], materials: [], searchedFor: "lamp" }),
+    ),
+  );
+  await open("/products?keyword=lmap", routes);
+  expect(await screen.findByRole("heading", { name: /^Results for “lamp”/ })).toBeInTheDocument();
+  expect(screen.getByText("We found nothing for “lmap”.")).toBeInTheDocument();
+  expect(asked.get("keyword")).toBe("lmap");
+  expect(asked.get("sort")).toBe("relevance");
+});
+
+it("does not offer the best match without a search", async () => {
+  await open("/products?sort=relevance", routes);
+  await screen.findByRole("heading", { name: /^All products/ });
+  await waitFor(() => expect(asked.get("sort")).toBe("createdAt,desc"));
+  expect(screen.queryByRole("option", { name: "Best match" })).toBeNull();
+});
+
 it("shows the reduction and the rating, adds to the cart and compares", async () => {
   await open("/products", routes);
   expect(await screen.findByText("-25%")).toBeInTheDocument();

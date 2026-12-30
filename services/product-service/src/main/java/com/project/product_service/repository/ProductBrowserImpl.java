@@ -7,19 +7,27 @@ import static org.springframework.data.mongodb.core.aggregation.Aggregation.sort
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.unwind;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.project.product_service.generated.model.FacetCount;
 import com.project.product_service.generated.model.ProductFacets;
 import com.project.product_service.model.Product;
 import com.project.product_service.model.ProductApprovalStatus;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -29,25 +37,88 @@ import org.springframework.data.mongodb.core.aggregation.ComparisonOperators;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.TextCriteria;
+import org.springframework.data.mongodb.core.query.TextQuery;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.data.support.PageableExecutionUtils;
 
 @RequiredArgsConstructor
 class ProductBrowserImpl implements ProductBrowser {
 
+  /** The website sends this sort for "Best match". */
+  private static final String RELEVANCE = "relevance";
+
+  private static final int LONGEST_CORRECTED_SEARCH = 100;
+  private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}\\p{N}]+");
+
   private static final String PRICE = "price";
   private static final String EARLIER_PRICE = "attributes.compareAtPrice";
+  private static final ProductFilter EVERYTHING =
+      new ProductFilter(null, Map.of(), null, null, null, false, false, false);
 
   private final MongoTemplate mongo;
 
+  // shortcut: all words on sale are in memory, use a search engine for a very large catalog
+  private final LoadingCache<String, SearchWords> words =
+      Caffeine.newBuilder()
+          .refreshAfterWrite(Duration.ofMinutes(1))
+          .expireAfterWrite(Duration.ofMinutes(10))
+          .build(all -> loadWords());
+
   @Override
-  public Page<Product> browse(ProductFilter filter, Pageable pageable) {
+  public Page<Product> browse(ProductFilter wanted, Pageable pageable) {
+    ProductFilter filter = wanted.withKeyword(corrected(wanted.keyword()));
+    boolean byRelevance = pageable.getSort().getOrderFor(RELEVANCE) != null;
     Query query = Query.query(matching(filter, null));
-    if (hasKeyword(filter)) query.addCriteria(text(filter));
+    Query page = Query.query(matching(filter, null));
+    if (hasKeyword(filter)) {
+      query.addCriteria(text(filter));
+      page = byRelevance ? new TextQuery(text(filter)).sortByScore() : new Query(text(filter));
+      page.addCriteria(matching(filter, null));
+    }
+    Sort sort = byRelevance ? Sort.by(Sort.Direction.DESC, "createdAt") : pageable.getSort();
     // The id keeps the order of equal products the same on every page.
-    Query page = Query.of(query).with(pageable).with(Sort.by("_id"));
+    page.with(PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()))
+        .with(sort.and(Sort.by("_id")));
     return PageableExecutionUtils.getPage(
         mongo.find(page, Product.class), pageable, () -> mongo.count(query, Product.class));
+  }
+
+  @Override
+  public List<Product> suggest(String typed, int most) {
+    List<String> ids = words.get("").suggest(typed, most);
+    if (ids.isEmpty()) return List.of();
+    // Read again: a product can be hidden or cheaper since the words were loaded.
+    Criteria onSale = new Criteria().andOperator(where("_id").in(ids), matching(EVERYTHING, null));
+    return mongo.find(Query.query(onSale), Product.class).stream()
+        .sorted(Comparator.comparing(product -> ids.indexOf(product.getId())))
+        .toList();
+  }
+
+  private SearchWords loadWords() {
+    Query names = Query.query(matching(EVERYTHING, null));
+    names.fields().include("name", "description", "ratingCount");
+    return new SearchWords(mongo.find(names, Product.class));
+  }
+
+  /**
+   * The keyword with its typing mistakes repaired. A word that finds something is never touched.
+   */
+  private String corrected(String keyword) {
+    if (keyword == null || keyword.length() > LONGEST_CORRECTED_SEARCH) return keyword;
+    SearchWords known = words.get("");
+    return WORD.matcher(keyword)
+        .replaceAll(
+            match -> {
+              String word = match.group();
+              if (known.has(word)) return word;
+              return known.closest(word).filter(better -> !findsSomething(word)).orElse(word);
+            });
+  }
+
+  /** The word may be new in the shop, or another form of a known one, like "lamps". */
+  private boolean findsSomething(String word) {
+    Query query = new Query(TextCriteria.forDefaultLanguage().matching(word));
+    return mongo.exists(query.addCriteria(matching(EVERYTHING, null)), Product.class);
   }
 
   @Override
@@ -63,9 +134,12 @@ class ProductBrowserImpl implements ProductBrowser {
   }
 
   @Override
-  public ProductFacets countFacets(ProductFilter filter) {
+  public ProductFacets countFacets(ProductFilter wanted) {
+    ProductFilter filter = wanted.withKeyword(corrected(wanted.keyword()));
     ProductFacets facets =
         new ProductFacets()
+            .searchedFor(
+                Objects.equals(filter.keyword(), wanted.keyword()) ? null : filter.keyword())
             .categories(count(filter, ProductFilter.CATEGORY))
             .brands(count(filter, ProductFilter.BRAND))
             .features(count(filter, ProductFilter.FEATURES))

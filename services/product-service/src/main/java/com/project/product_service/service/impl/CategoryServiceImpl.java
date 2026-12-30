@@ -26,7 +26,7 @@ public class CategoryServiceImpl implements CategoryService {
   private final CategoryIntegrityValidator categoryIntegrityValidator;
 
   @Override
-  @Cacheable("categories")
+  @Cacheable(value = "categories", sync = true)
   public List<CategoryResponse> getAllCategories() {
     return categoryRepository.findAll().stream()
         .map(categoryMapper::toResponse)
