@@ -1,4 +1,4 @@
-import type { Product } from "@/api/types";
+import type { Order, Product } from "@/api/types";
 /** Format a number as a localized currency string. Defaults to INR. */
 export function formatMoney(
   amount: number | string | undefined | null,
@@ -103,6 +103,12 @@ export const statusBadge = (status: string) => STATUS_BADGES[status] ?? "badge-s
 /** PARTIALLY_REFUNDED as people write it: Partially refunded. */
 export const statusLabel = (status: string) =>
   status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ");
+
+/** False when only the customer can still do something with the order. */
+export const canStillChange = ({ status, paymentStatus, items }: Order) =>
+  ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED"].includes(status) ||
+  (status === "CANCELLED" && paymentStatus === "COMPLETED") || // the refund is on its way
+  items.some((i) => i.returnStatus === "REQUESTED");
 
 /** The higher price a product had before, when it is on sale now. */
 export function earlierPrice(product: Product): number | null {

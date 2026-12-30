@@ -3,6 +3,7 @@ package com.project.order.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -115,7 +116,7 @@ class OrderServiceImplTest {
 
     service.updateOrderStatus(
         "order-1",
-        new OrderStatusUpdateRequest(OrderStatusUpdateRequest.StatusEnum.DELIVERED, null));
+        new OrderStatusUpdateRequest().status(OrderStatusUpdateRequest.StatusEnum.DELIVERED));
 
     assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
     assertThat(order.getDeliveredAt()).isNotNull().isEqualTo(order.getShippedAt());
@@ -140,7 +141,7 @@ class OrderServiceImplTest {
     when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
 
     assertThatThrownBy(
-            () -> service.updateOrderStatus("order-1", new OrderStatusUpdateRequest(to, null)))
+            () -> service.updateOrderStatus("order-1", new OrderStatusUpdateRequest().status(to)))
         .isInstanceOf(OrderValidationException.class)
         .hasMessageContaining(from + " to " + to);
 
@@ -431,8 +432,9 @@ class OrderServiceImplTest {
     OrderResponse response =
         service.updateOrderStatus(
             "order-1",
-            new OrderStatusUpdateRequest(
-                OrderStatusUpdateRequest.StatusEnum.SHIPPED, "carrier collected"));
+            new OrderStatusUpdateRequest()
+                .status(OrderStatusUpdateRequest.StatusEnum.SHIPPED)
+                .notes("carrier collected"));
 
     assertThat(response.getStatus())
         .isEqualTo(com.project.order.generated.model.OrderResponse.StatusEnum.SHIPPED);
@@ -445,6 +447,77 @@ class OrderServiceImplTest {
   }
 
   @Test
+  void shippingStoresCourierAndTrackingNumber() throws Exception {
+    Order order = orderIn(OrderStatus.CONFIRMED);
+
+    OrderResponse response =
+        service.updateOrderStatus("order-1", shipped("Blue Dart", "BD12345678"));
+
+    assertThat(response.getCourier()).isEqualTo("Blue Dart");
+    assertThat(response.getTrackingNumber()).isEqualTo("BD12345678");
+    assertThat(order.getOutboxEvents()).hasSize(1);
+    var event = new ObjectMapper().readTree(order.getOutboxEvents().getFirst().getPayload());
+    assertThat(event.get("courier").asText()).isEqualTo("Blue Dart");
+    assertThat(event.get("trackingNumber").asText()).isEqualTo("BD12345678");
+  }
+
+  @Test
+  void trackingCanBeCorrectedWhileShippedAndKeepsTheShippingTime() {
+    Order order = orderIn(OrderStatus.CONFIRMED);
+    service.updateOrderStatus("order-1", shipped("Blue Dart", "BD12345678"));
+    var shippedAt = order.getShippedAt();
+
+    service.updateOrderStatus("order-1", shipped("Blue Dart", "BD87654321"));
+    assertThat(order.getTrackingNumber()).isEqualTo("BD87654321");
+    assertThat(order.getShippedAt()).isSameAs(shippedAt);
+    assertThat(order.getOutboxEvents()).hasSize(2);
+
+    // A double click sends the same values again.
+    service.updateOrderStatus("order-1", shipped("Blue Dart", "BD87654321"));
+    assertThat(order.getOutboxEvents()).hasSize(2);
+  }
+
+  @Test
+  void trackingNeedsBothPartsAndAShippedOrder() {
+    Order order = orderIn(OrderStatus.CONFIRMED);
+    String both = "Give both the courier and the tracking number";
+    assertThatThrownBy(() -> service.updateOrderStatus("order-1", shipped("Blue Dart", null)))
+        .hasMessage(both);
+    assertThatThrownBy(() -> service.updateOrderStatus("order-1", shipped(null, "BD12345678")))
+        .hasMessage(both);
+    var delivered =
+        shipped("Blue Dart", "BD12345678").status(OrderStatusUpdateRequest.StatusEnum.DELIVERED);
+    assertThatThrownBy(() -> service.updateOrderStatus("order-1", delivered))
+        .hasMessage("Only a shipped order can have a tracking number");
+    assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+  }
+
+  @Test
+  void trackingOfADeliveredOrderStays() {
+    orderIn(OrderStatus.DELIVERED);
+    assertThatThrownBy(
+            () -> service.updateOrderStatus("order-1", shipped("Blue Dart", "BD12345678")))
+        .hasMessageContaining("DELIVERED to SHIPPED");
+  }
+
+  private Order orderIn(OrderStatus status) {
+    Order order = pendingOrder();
+    order.setStatus(status);
+    when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+    lenient()
+        .when(orderRepository.save(any(Order.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    return order;
+  }
+
+  private static OrderStatusUpdateRequest shipped(String courier, String trackingNumber) {
+    return new OrderStatusUpdateRequest()
+        .status(OrderStatusUpdateRequest.StatusEnum.SHIPPED)
+        .courier(courier)
+        .trackingNumber(trackingNumber);
+  }
+
+  @Test
   void processingStatusPersistsAndPublishesProcessingPayload() throws Exception {
     Order order = pendingOrder();
     order.setStatus(OrderStatus.CONFIRMED);
@@ -454,7 +527,7 @@ class OrderServiceImplTest {
 
     service.updateOrderStatus(
         "order-1",
-        new OrderStatusUpdateRequest(OrderStatusUpdateRequest.StatusEnum.PROCESSING, null));
+        new OrderStatusUpdateRequest().status(OrderStatusUpdateRequest.StatusEnum.PROCESSING));
 
     assertThat(order.getStatus()).isEqualTo(OrderStatus.PROCESSING);
     assertThat(order.getOutboxEvents())
@@ -492,7 +565,7 @@ class OrderServiceImplTest {
 
     service.updateOrderStatus(
         "order-1",
-        new OrderStatusUpdateRequest(OrderStatusUpdateRequest.StatusEnum.DELIVERED, null));
+        new OrderStatusUpdateRequest().status(OrderStatusUpdateRequest.StatusEnum.DELIVERED));
 
     assertThat(order.getDeliveredAt()).isNotNull();
     assertThat(order.getShippedAt()).isEqualTo(shipped);

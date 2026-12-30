@@ -6,6 +6,7 @@ import { AuthLayout } from "@/layouts/auth-layout";
 import { StorefrontLayout } from "@/layouts/storefront-layout";
 import { ADMIN_PAGES, mayOpen } from "@/lib/menus";
 import { LoginPage } from "@/pages/auth/login";
+import { LoginCodePage } from "@/pages/auth/login-code";
 import { OAuth2RedirectPage } from "@/pages/auth/oauth2-redirect";
 import { RegisterPage } from "@/pages/auth/register";
 import { HomePage } from "@/pages/storefront/home";
@@ -136,6 +137,7 @@ export const routes: Routes = [
     component: AuthLayout,
     children: [
       { path: "login", component: LoginPage },
+      { path: "login/code", component: LoginCodePage },
       { path: "register", component: RegisterPage },
       {
         path: "forgot-password",

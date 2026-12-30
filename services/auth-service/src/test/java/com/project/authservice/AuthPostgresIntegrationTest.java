@@ -486,7 +486,8 @@ class AuthPostgresIntegrationTest {
   void theMigrationCleansOldNumbersBeforeItMakesThemUnique() throws Exception {
     var flyway =
         org.flywaydb.core.Flyway.configure()
-            .dataSource(dataSource)
+            // Not from the pool: V6 leaves a temporary function in the connection it ran in.
+            .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
             .schemas("old_numbers")
             .locations("classpath:db/migration");
     flyway.target("5").load().migrate();

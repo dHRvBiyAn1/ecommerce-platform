@@ -59,12 +59,58 @@ it("offers every later status and asks before an order is delivered", async () =
   await userEvent.click(button("Cancel"));
   expect(sent).toEqual([]);
 
+  // The shop can also deliver itself, without a courier.
   await userEvent.selectOptions(status, "SHIPPED");
+  await userEvent.click(button("Mark as shipped"));
   await waitFor(() => expect(sent).toEqual([{ status: "SHIPPED" }]));
   await waitFor(() => expect(status).toBeEnabled());
   await userEvent.selectOptions(status, "DELIVERED");
   await userEvent.click(button("Yes, delivered"));
   await waitFor(() => expect(sent).toEqual([{ status: "SHIPPED" }, { status: "DELIVERED" }]));
+});
+
+it("asks for the tracking number, removes spaces and lets an admin correct it", async () => {
+  const sent: unknown[] = [];
+  let current: object = { ...order, status: "PROCESSING" };
+  server.use(
+    http.get("*/api/v1/orders/admin/order-1", () => HttpResponse.json({ data: current })),
+    http.put("*/api/v1/orders/admin/order-1/status", async ({ request }) => {
+      const body = (await request.json()) as object;
+      sent.push(body);
+      current = { ...current, ...body };
+      return HttpResponse.json({ data: current });
+    }),
+  );
+  await open("/orders/order-1", [{ path: "orders/:id", component: AdminOrderPage }]);
+
+  await userEvent.selectOptions(await screen.findByLabelText("Status of ORD-1"), "SHIPPED");
+  await userEvent.type(screen.getByLabelText("Courier"), "Blue Dart");
+  expect(button("Mark as shipped")).toBeDisabled(); // only one of the two
+  await userEvent.type(screen.getByLabelText("Tracking number"), "BD1");
+  expect(button("Mark as shipped")).toBeDisabled();
+  expect(screen.getByText("4 to 40 letters, digits or dashes")).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("Tracking number"), " 234 5678");
+  await userEvent.click(button("Mark as shipped"));
+
+  expect(await screen.findByText("Blue Dart · BD12345678")).toBeInTheDocument();
+  expect(sent).toEqual([{ status: "SHIPPED", courier: "Blue Dart", trackingNumber: "BD12345678" }]);
+
+  await userEvent.click(button("Change tracking"));
+  const number = screen.getByLabelText("Tracking number");
+  expect(number).toHaveValue("BD12345678");
+  await userEvent.clear(number);
+  await userEvent.type(number, "BD87654321");
+  await userEvent.click(button("Save"));
+  expect(await screen.findByText("Blue Dart · BD87654321")).toBeInTheDocument();
+});
+
+it("shows no tracking line for an order without a number", async () => {
+  server.use(http.get("*/api/v1/orders/admin/order-1", () => HttpResponse.json({ data: { ...order, status: "SHIPPED" } })));
+  await open("/orders/order-1", [{ path: "orders/:id", component: AdminOrderPage }]);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Add tracking" }));
+  expect(button("Save")).toBeDisabled();
+  expect(document.querySelector("app-order-progress")).not.toHaveTextContent("·");
 });
 
 it("marks orders with a return and also finds the answered ones", async () => {

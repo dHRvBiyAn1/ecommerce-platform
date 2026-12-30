@@ -18,6 +18,7 @@ it.each([
   const sent: unknown[] = [];
   server.use(
     http.get("*/user/profile", () => HttpResponse.json({ data: user })),
+    http.get("*/user/two-step", () => HttpResponse.json({ available: true, enabled: false, backupCodesLeft: 0 })),
     http.put("*/user/profile", async ({ request }) => {
       sent.push(await request.json());
       return HttpResponse.json({ data: { ...user, phone: null } });

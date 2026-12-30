@@ -14,7 +14,7 @@ if legacy_sources:
     raise SystemExit("Handwritten transport DTOs remain: " + ", ".join(
         str(source.relative_to(root)) for source in legacy_sources))
 
-server_operations = {"auth": 32, "product": 45, "inventory": 17, "order": 23,
+server_operations = {"auth": 36, "product": 46, "inventory": 17, "order": 23,
                      "payment": 12, "notification": 6, "cart": 7, "coupon": 11}
 for service, expected in server_operations.items():
     module = root / "services" / f"{service}-service"

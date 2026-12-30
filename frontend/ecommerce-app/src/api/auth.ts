@@ -4,21 +4,44 @@ import type {
   LoginSession,
   RegistrationRequest,
   TokenResponse,
+  TwoStepSetup,
+  TwoStepStatus,
   UserProfile,
 } from "@/api/types";
 
-export async function login(email: string, password: string): Promise<TokenResponse> {
-  const params = new URLSearchParams({
-    grant_type: "password",
-    email,
-    password,
+async function token<T>(grant: Record<string, string>): Promise<T> {
+  const { data } = await client.post<T>("/auth/token", new URLSearchParams(grant).toString(), {
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
   });
-  const { data } = await client.post<ApiResponse<TokenResponse>>(
-    "/auth/token",
-    params.toString(),
-    { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
-  );
-  return data.data;
+  return data;
+}
+
+/** An access token, or a ticket when the user has two-step login. */
+export async function login(email: string, password: string): Promise<{ accessToken: string } | { ticket: string }> {
+  const answer = await token<ApiResponse<TokenResponse> | { ticket: string }>({ grant_type: "password", email, password });
+  return "ticket" in answer ? answer : answer.data;
+}
+
+/** The second step. Gives the access token. */
+export async function loginWithCode(ticket: string, code: string): Promise<string> {
+  return (await token<ApiResponse<TokenResponse>>({ grant_type: "login_code", ticket, code })).data.accessToken;
+}
+
+export async function getTwoStep(): Promise<TwoStepStatus> {
+  return (await client.get<TwoStepStatus>("/user/two-step")).data;
+}
+
+export async function setUpTwoStep(password?: string): Promise<TwoStepSetup> {
+  return (await client.post<TwoStepSetup>("/user/two-step/setup", { password })).data;
+}
+
+/** Gives the backup codes. They are shown only this once. */
+export async function enableTwoStep(code: string): Promise<string[]> {
+  return (await client.post<{ codes: string[] }>("/user/two-step/enable", { code })).data.codes;
+}
+
+export async function disableTwoStep(code: string): Promise<void> {
+  await client.post("/user/two-step/disable", { code });
 }
 
 export async function register(req: RegistrationRequest): Promise<UserProfile> {

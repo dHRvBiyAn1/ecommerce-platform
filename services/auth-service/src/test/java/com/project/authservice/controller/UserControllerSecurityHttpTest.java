@@ -78,6 +78,8 @@ class UserControllerSecurityHttpTest {
 
   @MockitoBean private com.project.authservice.service.LoginSessionService loginSessionService;
 
+  @MockitoBean private com.project.authservice.service.TwoStepLoginService twoStepLoginService;
+
   @MockitoBean private SellerApplicationService sellerApplicationService;
 
   @MockitoBean private CustomOAuth2SuccessHandler oAuth2SuccessHandler;

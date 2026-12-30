@@ -51,6 +51,20 @@ export interface TokenResponse {
   tokenType: string;
 }
 
+/** Two-step login of the signed-in user. */
+export interface TwoStepStatus {
+  /** The server can do it. */
+  available: boolean;
+  enabled: boolean;
+  backupCodesLeft: number;
+}
+
+export interface TwoStepSetup {
+  secret: string;
+  link: string;
+  qrCode: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -145,6 +159,8 @@ export interface ProductFacets {
   materials: FacetCount[];
   lowestPrice?: number;
   highestPrice?: number;
+  /** The corrected keyword, when the typed one had a typing mistake. */
+  searchedFor?: string | null;
 }
 
 export interface Category {
@@ -276,6 +292,8 @@ export interface Order {
   shippedAt?: string;
   deliveredAt?: string;
   cancelledAt?: string;
+  courier?: string | null;
+  trackingNumber?: string | null;
 }
 
 /** What a seller sees of an order: only their own items. */

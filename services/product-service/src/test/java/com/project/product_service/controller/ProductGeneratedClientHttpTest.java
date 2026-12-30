@@ -441,6 +441,7 @@ class ProductGeneratedClientHttpTest {
             Map.entry("/api/v1/products/admin/by-status", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/browse", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/facets", Set.of(RequestMethod.GET)),
+            Map.entry("/api/v1/products/suggestions", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/images", Set.of(RequestMethod.POST)),
             Map.entry("/api/v1/products/images/{imageId}", Set.of(RequestMethod.GET)),
             Map.entry("/api/v1/products/{productId}/extras", Set.of(RequestMethod.GET)),

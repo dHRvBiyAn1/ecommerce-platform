@@ -1,6 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from "@angular/cdk/menu";
-import { Component, ElementRef, computed, effect, inject, signal, viewChild } from "@angular/core";
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
+import { Component, computed, effect, signal, viewChild } from "@angular/core";
+import { RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import {
   LucideArrowRight,
   LucideCheck,
@@ -9,7 +9,6 @@ import {
   LucideHeart,
   LucideLogOut,
   LucideMenu,
-  LucideSearch,
   LucideShoppingCart,
   LucideUserRound,
   LucideZap,
@@ -19,6 +18,7 @@ import { subscribeToNewsletter } from "@/api/notifications";
 import { listCategories } from "@/api/products";
 import { Dialog } from "@/components/dialog";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { ProductSearch } from "@/components/product-search";
 import { SkipToContent } from "@/components/skip-to-content";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { toast } from "@/components/toaster";
@@ -51,11 +51,11 @@ interface NavLink {
     LucideHeart,
     LucideLogOut,
     LucideMenu,
-    LucideSearch,
     LucideShoppingCart,
     LucideUserRound,
     LucideZap,
     MobileBottomNav,
+    ProductSearch,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -112,26 +112,7 @@ interface NavLink {
             }
           </nav>
 
-          <form role="search" class="relative ml-auto hidden w-full max-w-xs md:block" (submit)="onSearch($event)">
-            <label for="site-search" class="sr-only">Search products</label>
-            <svg
-              lucideSearch
-              class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            ></svg>
-            <input
-              #searchBox
-              id="site-search"
-              class="input rounded-full border-transparent bg-secondary pl-10 pr-12"
-              placeholder="Search products…"
-              aria-keyshortcuts="Meta+K Control+K"
-              [value]="search()"
-              (input)="search.set($any($event.target).value)"
-            />
-            <kbd
-              class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border bg-background px-1.5 py-0.5 font-sans text-[10px] text-muted-foreground"
-              >{{ shortcut }}</kbd
-            >
-          </form>
+          <app-product-search class="ml-auto hidden w-full max-w-xs md:block" [shortcut]="shortcut" />
 
           <div class="ml-auto flex items-center gap-0.5 md:ml-0">
             @if (rules().area; as area) {
@@ -212,22 +193,7 @@ interface NavLink {
       <dialog appDialog class="sheet" aria-label="Menu" [(open)]="mobileOpen">
         <div class="sheet-header"><h2 class="sheet-title">Étoile</h2></div>
         <div class="sheet-body space-y-6">
-          <form role="search" (submit)="onSearch($event)">
-            <label for="m-search" class="sr-only">Search</label>
-            <div class="relative">
-              <svg
-                lucideSearch
-                class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              ></svg>
-              <input
-                id="m-search"
-                class="input pl-9"
-                placeholder="Search"
-                [value]="search()"
-                (input)="search.set($any($event.target).value)"
-              />
-            </div>
-          </form>
+          <app-product-search (left)="mobileOpen.set(false)" />
           <nav aria-label="Primary mobile" class="flex flex-col gap-1">
             @for (n of [allProducts].concat(nav()); track n.label) {
               <a
@@ -336,7 +302,6 @@ interface NavLink {
   `,
 })
 export class StorefrontLayout {
-  private readonly router = inject(Router);
   private readonly signOut = injectSignOut();
 
   protected readonly auth = auth;
@@ -345,9 +310,9 @@ export class StorefrontLayout {
   protected readonly accountLinks = accountMenu;
   protected readonly cart = cart;
   protected readonly saved = saved;
-  private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>("searchBox");
+  /** The first one is in the header. */
+  private readonly searchBox = viewChild.required(ProductSearch);
   protected readonly initials = initials;
-  protected readonly search = signal("");
   protected readonly mobileOpen = signal(false);
   protected readonly subscribed = signal(false);
   protected readonly year = new Date().getFullYear();
@@ -380,15 +345,7 @@ export class StorefrontLayout {
 
   protected focusSearch(event: Event) {
     event.preventDefault();
-    this.searchBox().nativeElement.focus();
-  }
-
-  protected onSearch(event: Event) {
-    event.preventDefault();
-    const keyword = this.search().trim();
-    if (!keyword) return;
-    this.mobileOpen.set(false);
-    void this.router.navigate(["/products"], { queryParams: { keyword } });
+    this.searchBox().focus();
   }
 
   protected async onNewsletter(event: Event) {

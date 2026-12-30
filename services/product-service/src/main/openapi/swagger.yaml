@@ -639,6 +639,43 @@ paths:
       description: Local product-service direct access
     - url: http://localhost:8080
       description: Local API gateway
+  "/api/v1/products/suggestions":
+    get:
+      tags:
+      - Products
+      operationId: suggestProducts
+      parameters:
+      - name: keyword
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: What the shopper typed so far.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/ProductResponse"
+        '400':
+          description: Too short or too long
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      summary: Suggest products while typing
+      description: At most six products whose name has words that begin like the typed ones.
+        Small typing mistakes are forgiven.
+    servers:
+    - url: http://localhost:8082
+      description: Local product-service direct access
+    - url: http://localhost:8080
+      description: Local API gateway
   "/api/v1/products/facets":
     get:
       tags:
@@ -2411,6 +2448,9 @@ components:
           type: number
         highestPrice:
           type: number
+        searchedFor:
+          type: string
+          description: The corrected keyword, when the typed one had a typing mistake.
     ProductExtras:
       type: object
       properties:

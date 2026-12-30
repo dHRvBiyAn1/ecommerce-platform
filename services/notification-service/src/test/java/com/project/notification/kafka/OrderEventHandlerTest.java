@@ -1,5 +1,6 @@
 package com.project.notification.kafka;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -60,6 +61,20 @@ class OrderEventHandlerTest {
             eq("Order placed: " + event.getOrderId()),
             contains("INR 50.00"),
             eq(event.getEventId()));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "Blue Dart,BD12345678,Your order is on its way with Blue Dart. Tracking number: BD12345678.",
+    ",,Your order is on its way."
+  })
+  void shippingMessageNamesTheCourierWhenKnown(String courier, String number, String text) {
+    OrderEvent event = event(OrderEvent.Type.SHIPPED);
+    event.setCourier(courier);
+    event.setTrackingNumber(number);
+    handler.handle(event);
+    verify(notifications)
+        .record(any(), any(), eq("EMAIL"), eq("ORDER"), eq("Shipped: ORD-1"), eq(text), any());
   }
 
   @Test

@@ -28,6 +28,7 @@ import com.project.order.generated.integration.product.model.ProductResponse;
 import com.project.order.generated.model.OrderItemRequest;
 import com.project.order.generated.model.OrderRequest;
 import com.project.order.generated.model.OrderResponse;
+import com.project.order.generated.model.OrderStatusUpdateRequest;
 import com.project.order.generated.model.ShippingAddressRequest;
 import com.project.order.kafka.OrderEventPublisher;
 import com.project.order.model.Order;
@@ -374,13 +375,27 @@ class OrderPostgresIntegrationTest {
         .containsExactly(answered);
   }
 
+  @Test
+  void trackingIsStoredWithTheOrder() {
+    String id = checkout("tracking-1", "product-a").getId();
+    service.onPaymentResult(id, "payment-1", PaymentStatus.COMPLETED);
+    service.updateOrderStatus(
+        id,
+        new OrderStatusUpdateRequest()
+            .status(OrderStatusUpdateRequest.StatusEnum.SHIPPED)
+            .courier("Blue Dart")
+            .trackingNumber("BD12345678"));
+
+    var stored = service.getOrder(id);
+    assertThat(stored.getCourier()).isEqualTo("Blue Dart");
+    assertThat(stored.getTrackingNumber()).isEqualTo("BD12345678");
+  }
+
   private String delivered(String key) {
     String id = checkout(key, "product-a").getId();
     service.onPaymentResult(id, "payment-" + key, PaymentStatus.COMPLETED);
     service.updateOrderStatus(
-        id,
-        new com.project.order.generated.model.OrderStatusUpdateRequest(
-            com.project.order.generated.model.OrderStatusUpdateRequest.StatusEnum.DELIVERED, null));
+        id, new OrderStatusUpdateRequest().status(OrderStatusUpdateRequest.StatusEnum.DELIVERED));
     return id;
   }
 

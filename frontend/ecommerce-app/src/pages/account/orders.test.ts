@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { CUSTOMER_TOKEN, open } from "@/test/open";
 import { server } from "@/test/server";
 import { auth } from "@/stores/auth";
@@ -24,6 +24,8 @@ const order = {
   createdAt: "2026-12-01T10:00:00",
 };
 const button = (name: string) => screen.getByRole("button", { name });
+
+afterEach(() => vi.useRealTimers());
 
 it("filters the orders and offers to cancel only those that were not sent", async () => {
   const sent = { ...order, id: "order-2", orderNumber: "ORD-2", status: "SHIPPED" };
@@ -100,4 +102,36 @@ it.each([
   expect(await screen.findByText(text)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Write a review" })).toHaveAttribute("href", "/products/product-1");
   expect(screen.queryByRole("button", { name: "Return item" })).toBeNull();
+});
+
+it("shows news without a reload, survives failed tries and then stops asking", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const shipped = { ...order, status: "SHIPPED", courier: "Blue Dart", trackingNumber: "BD12345678" };
+  let answer = () => HttpResponse.json<object>({ data: { ...order, status: "PROCESSING" } });
+  let calls = 0;
+  server.use(
+    http.get("*/api/v1/orders/order-1", () => {
+      calls += 1;
+      return answer();
+    }),
+  );
+  await open("/orders/order-1", [{ path: "orders/:id", component: OrderDetailPage }]);
+  const status = await screen.findByRole("status", { name: "Order status" });
+  expect(status).toHaveTextContent("Processing");
+
+  answer = () => HttpResponse.json({}, { status: 500 });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(calls).toBeGreaterThan(1);
+  expect(status).toHaveTextContent("Processing"); // still on screen
+
+  answer = () => HttpResponse.json({ data: shipped });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(await screen.findByText("Blue Dart · BD12345678")).toBeInTheDocument();
+
+  answer = () => HttpResponse.json({ data: { ...shipped, status: "DELIVERED" } });
+  await vi.advanceTimersByTimeAsync(10_000);
+  await waitFor(() => expect(status).toHaveTextContent("Delivered"));
+  const last = calls;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(calls).toBe(last);
 });

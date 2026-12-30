@@ -32,6 +32,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
+        <!-- The QR picture for authenticator apps. -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>3.4.0</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
@@ -167,7 +173,7 @@
                             <schemaMappings>
                                 <schemaMapping>Activity=com.project.common.activity.Activity</schemaMapping>
                             </schemaMappings>
-                            <openapiNormalizer>FILTER=operationId:listAccountActivity|getProfile|updateProfile|setRoles|setActive|reject|approve|updateRolePermissions|getMine|apply|register|logout|changePassword|listRoles|createRole|providers|listUsers|getUser|list|get|jwks|deleteRole|updateUser|listUserNotes|addUserNote|deleteUserNote|listMySessions|endMyOtherSessions|endMySession|listUserSessions|endUserSessions|endUserSession</openapiNormalizer>
+                            <openapiNormalizer>FILTER=operationId:listAccountActivity|getProfile|updateProfile|setRoles|setActive|reject|approve|updateRolePermissions|getMine|apply|register|logout|changePassword|listRoles|createRole|providers|listUsers|getUser|list|get|jwks|deleteRole|updateUser|listUserNotes|addUserNote|deleteUserNote|listMySessions|endMyOtherSessions|endMySession|listUserSessions|endUserSessions|endUserSession|getTwoStepLogin|setUpTwoStepLogin|enableTwoStepLogin|disableTwoStepLogin</openapiNormalizer>
                             <!-- Auth filters also document text/plain errors; MVC responses remain JSON. -->
                             <additionalProperties>
                                 <additionalProperty>jsonOnlyControllerResponses=true</additionalProperty>

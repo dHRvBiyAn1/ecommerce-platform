@@ -568,6 +568,8 @@ public class OrderServiceImpl implements OrderService {
             .items(items)
             .returnedProductId(returned == null ? null : returned.getProductId())
             .refundAmount(returned == null ? null : returned.getRefundAmount())
+            .courier(order.getCourier())
+            .trackingNumber(order.getTrackingNumber())
             .build();
     try {
       return objectMapper.writeValueAsString(event);
@@ -762,13 +764,28 @@ public class OrderServiceImpl implements OrderService {
             .findById(orderId)
             .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     OrderStatus newStatus = OrderStatus.valueOf(request.getStatus().getValue());
-    orderRequestValidator.validateStatusTransition(order.getStatus(), newStatus);
+    String courier = request.getCourier();
+    String trackingNumber = request.getTrackingNumber();
+    orderRequestValidator.validateTracking(newStatus, courier, trackingNumber);
+    if (courier != null && order.getStatus() == OrderStatus.SHIPPED) {
+      // A correction of the tracking. The same values again, as after a double click, change
+      // nothing.
+      if (courier.equals(order.getCourier()) && trackingNumber.equals(order.getTrackingNumber())) {
+        return orderMapper.toResponse(order);
+      }
+    } else {
+      orderRequestValidator.validateStatusTransition(order.getStatus(), newStatus);
+    }
     LocalDateTime now = LocalDateTime.now();
     order.setStatus(newStatus);
     order.setUpdatedAt(now);
     if (request.getNotes() != null) order.setNotes(request.getNotes());
     switch (newStatus) {
-      case SHIPPED -> order.setShippedAt(now);
+      case SHIPPED -> {
+        if (order.getShippedAt() == null) order.setShippedAt(now);
+        order.setCourier(courier);
+        order.setTrackingNumber(trackingNumber);
+      }
       case DELIVERED -> {
         if (order.getShippedAt() == null) order.setShippedAt(now);
         order.setDeliveredAt(now);

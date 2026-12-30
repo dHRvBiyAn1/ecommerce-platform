@@ -110,6 +110,8 @@ class GeneratedClientContractTest {
 
   @MockitoBean private com.project.authservice.service.LoginSessionService loginSessionService;
 
+  @MockitoBean private com.project.authservice.service.TwoStepLoginService twoStepLoginService;
+
   @MockitoBean private SellerApplicationService sellerApplicationService;
 
   @MockitoBean private com.project.authservice.service.AdminActivity adminActivity;
@@ -141,9 +143,13 @@ class GeneratedClientContractTest {
             null,
             null,
             null,
+            null,
+            null,
             "password",
             "buyer@example.com",
             "valid-pass",
+            null,
+            null,
             null,
             null,
             null);
@@ -161,8 +167,12 @@ class GeneratedClientContractTest {
             null,
             null,
             null,
+            null,
+            null,
             firstCookie.substring(0, firstCookie.indexOf(';')),
             "refresh_token",
+            null,
+            null,
             null,
             null,
             null,
@@ -202,12 +212,16 @@ class GeneratedClientContractTest {
             null,
             null,
             null,
+            null,
+            null,
             "client_credentials",
             null,
             null,
             "order-service",
             "service-secret",
-            "inventory.write");
+            "inventory.write",
+            null,
+            null);
     Token200Response response = responseEntity.getBody();
 
     assertThat(response.getAccessToken()).isEqualTo("service-access");
@@ -237,12 +251,16 @@ class GeneratedClientContractTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     "client_credentials",
                     null,
                     null,
                     "order-service",
                     "service-secret",
-                    "admin"),
+                    "admin",
+                    null,
+                    null),
             HttpClientErrorException.class);
     assertThat(invalidScope.getStatusCode()).isEqualTo(HttpStatusCode.valueOf(400));
     assertThat(invalidScope.getResponseBodyAsString()).contains("invalid_scope");
@@ -261,12 +279,16 @@ class GeneratedClientContractTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     "client_credentials",
                     null,
                     null,
                     "order-service",
                     "wrong-secret",
-                    "inventory.write"),
+                    "inventory.write",
+                    null,
+                    null),
             HttpClientErrorException.class);
     assertThat(invalidClient.getStatusCode()).isEqualTo(HttpStatusCode.valueOf(401));
     assertThat(invalidClient.getResponseBodyAsString())
@@ -287,9 +309,13 @@ class GeneratedClientContractTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     "password",
                     "buyer@example.com",
                     "wrong-pass",
+                    null,
+                    null,
                     null,
                     null,
                     null),
@@ -707,6 +733,10 @@ class GeneratedClientContractTest {
                 "/api/admin/users/{userId}/notes", Set.of(RequestMethod.GET, RequestMethod.POST)),
             Map.entry("/api/admin/users/{userId}/notes/{noteId}", Set.of(RequestMethod.DELETE)),
             Map.entry("/api/user/sessions", Set.of(RequestMethod.GET, RequestMethod.DELETE)),
+            Map.entry("/api/user/two-step", Set.of(RequestMethod.GET)),
+            Map.entry("/api/user/two-step/setup", Set.of(RequestMethod.POST)),
+            Map.entry("/api/user/two-step/enable", Set.of(RequestMethod.POST)),
+            Map.entry("/api/user/two-step/disable", Set.of(RequestMethod.POST)),
             Map.entry("/api/user/sessions/{sessionId}", Set.of(RequestMethod.DELETE)),
             Map.entry(
                 "/api/admin/users/{userId}/sessions",
