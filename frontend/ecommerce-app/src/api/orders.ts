@@ -84,10 +84,12 @@ export async function cancelOrder(id: string): Promise<Order> {
   return data.data;
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatus): Promise<Order> {
-  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/admin/${id}/status`, {
-    status,
-  });
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus,
+  tracking?: { courier: string; trackingNumber: string },
+): Promise<Order> {
+  const { data } = await client.put<ApiResponse<Order>>(`/v1/orders/admin/${id}/status`, { status, ...tracking });
   return data.data;
 }
 

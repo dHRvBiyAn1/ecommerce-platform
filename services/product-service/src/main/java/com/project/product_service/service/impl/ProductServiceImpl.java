@@ -66,7 +66,7 @@ public class ProductServiceImpl implements ProductService {
   }
 
   @Override
-  @Cacheable(value = "products", key = "#id")
+  @Cacheable(value = "products", key = "#id", sync = true)
   public ProductResponse getProduct(String id) {
     return getProduct(id, null, false);
   }

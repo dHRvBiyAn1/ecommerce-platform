@@ -278,6 +278,8 @@ export interface Order {
   shippedAt?: string;
   deliveredAt?: string;
   cancelledAt?: string;
+  courier?: string | null;
+  trackingNumber?: string | null;
 }
 
 /** What a seller sees of an order: only their own items. */

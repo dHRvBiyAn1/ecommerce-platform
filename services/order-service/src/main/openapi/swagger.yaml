@@ -1354,6 +1354,14 @@ components:
           - REFUNDED
         notes:
           type: string
+        courier:
+          type: string
+          description: Only for SHIPPED, together with the tracking number
+          maxLength: 60
+          pattern: "^.*\\S.*$"
+        trackingNumber:
+          type: string
+          pattern: "^[A-Za-z0-9-]{4,40}$"
     ErrorResponse:
       type: object
       required:
@@ -1720,6 +1728,14 @@ components:
         paidAt:
           type: string
           format: local-date-time
+          nullable: true
+          x-jackson-json-include-policy: ALWAYS
+        courier:
+          type: string
+          nullable: true
+          x-jackson-json-include-policy: ALWAYS
+        trackingNumber:
+          type: string
           nullable: true
           x-jackson-json-include-policy: ALWAYS
         shippedAt:

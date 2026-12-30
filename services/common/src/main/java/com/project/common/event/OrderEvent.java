@@ -47,6 +47,11 @@ public class OrderEvent extends BaseEvent {
 
   private BigDecimal refundAmount;
 
+  /** Only when a courier brings the order. */
+  private String courier;
+
+  private String trackingNumber;
+
   @Data
   @NoArgsConstructor
   @AllArgsConstructor
