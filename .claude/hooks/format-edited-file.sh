@@ -4,9 +4,10 @@ command -v jq >/dev/null || { echo "jq is not installed; the edited file was not
 file=$(jq -r '.tool_input.file_path // empty')
 [ -f "$file" ] || exit 0
 # From the file, not CLAUDE_PROJECT_DIR, so worktrees format their own copy.
-root=$(git -C "$(dirname "$file")" rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$(dirname "$file")" || exit 0
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+rel=$(git rev-parse --show-prefix)$(basename "$file")
 cd "$root" || exit 0
-rel=${file#"$root"/}
 
 case "$rel" in
   services/*/src/*.java | services/*/src/main/resources/*.yml | services/*/src/main/resources/*.yaml)

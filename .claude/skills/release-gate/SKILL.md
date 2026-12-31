@@ -28,6 +28,8 @@ and `frontend` path filters in `.github/workflows/ci.yml`.
    bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json
    ```
    `verify` includes the Spotless lint. Without Docker the Testcontainers suites cannot run.
+   Then build the image of each service that the `images` filter in `ci.yml` selects:
+   `docker build -f services/<service>/Dockerfile .`
 
 3. **Frontend.** Can run at the same time as step 2:
    ```bash

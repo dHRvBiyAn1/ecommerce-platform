@@ -78,6 +78,7 @@ npm --prefix frontend/ecommerce-app run build
 
 - After each edit a hook formats Java with Spotless and runs `eslint --fix` on frontend
   files. Spotless drops unused imports, so add an import in the same edit as its first use.
-- A hook blocks writes to `.env*` and `.secrets/`. If it blocks you, ask the user to do it.
+- A hook blocks any call that names `.env*` or `.secrets/`, even in a shell string. If you
+  only need the text, use the Edit tool; if you need the file, ask the user.
 - `.mcp.json` reads `GITHUB_PAT`, `DATABASE_URL`, `N8N_MCP_URL` and `N8N_MCP_TOKEN` from the
   environment. Set them in the shell or in `.claude/settings.local.json` (gitignored).
