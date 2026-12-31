@@ -77,49 +77,45 @@ public class CouponController implements CouponsApi {
 
   @Override
   @PreAuthorize(
-      "isAuthenticated() and (!T(com.project.common.security.CurrentUser).isService() or hasAuthority('"
+      "T(com.project.common.security.CurrentUser).isService() and hasAuthority('"
           + ServiceScopes.AUTHORITY_COUPONS_WRITE
-          + "'))")
+          + "')")
   public ResponseEntity<com.project.coupon.generated.model.CouponReservationResponse> reserveCoupon(
       com.project.coupon.generated.model.CouponReservationRequest request) {
     requestValidator.validateReservation(request);
-    validateActor(request.getUserId(), ServiceScopes.AUTHORITY_COUPONS_WRITE);
     return ResponseEntity.ok(couponService.reserve(request));
   }
 
   @Override
   @PreAuthorize(
-      "isAuthenticated() and (!T(com.project.common.security.CurrentUser).isService() or hasAuthority('"
+      "T(com.project.common.security.CurrentUser).isService() and hasAuthority('"
           + ServiceScopes.AUTHORITY_COUPONS_WRITE
-          + "'))")
+          + "')")
   public ResponseEntity<com.project.coupon.generated.model.CouponReservationResponse>
       commitCouponReservation(com.project.coupon.generated.model.CouponTransitionRequest request) {
     requestValidator.validateTransition(request);
-    validateActor(request.getUserId(), ServiceScopes.AUTHORITY_COUPONS_WRITE);
     return ResponseEntity.ok(couponService.commit(request));
   }
 
   @Override
   @PreAuthorize(
-      "isAuthenticated() and (!T(com.project.common.security.CurrentUser).isService() or hasAuthority('"
+      "T(com.project.common.security.CurrentUser).isService() and hasAuthority('"
           + ServiceScopes.AUTHORITY_COUPONS_WRITE
-          + "'))")
+          + "')")
   public ResponseEntity<com.project.coupon.generated.model.CouponReservationResponse>
       releaseCouponReservation(com.project.coupon.generated.model.CouponTransitionRequest request) {
     requestValidator.validateTransition(request);
-    validateActor(request.getUserId(), ServiceScopes.AUTHORITY_COUPONS_WRITE);
     return ResponseEntity.ok(couponService.release(request));
   }
 
   @Override
   @PreAuthorize(
-      "isAuthenticated() and (!T(com.project.common.security.CurrentUser).isService() or hasAuthority('"
+      "T(com.project.common.security.CurrentUser).isService() and hasAuthority('"
           + ServiceScopes.AUTHORITY_COUPONS_WRITE
-          + "'))")
+          + "')")
   public ResponseEntity<com.project.coupon.generated.model.ValidateCouponResponse> redeemCoupon(
       com.project.coupon.generated.model.RedeemCouponRequest request) {
     requestValidator.validateRedemption(request);
-    validateActor(request.getUserId(), ServiceScopes.AUTHORITY_COUPONS_WRITE);
     return ResponseEntity.ok(couponService.redeem(request));
   }
 

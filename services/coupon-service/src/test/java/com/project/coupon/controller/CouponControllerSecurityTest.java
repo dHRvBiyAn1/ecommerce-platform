@@ -1,6 +1,7 @@
 package com.project.coupon.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -219,7 +220,33 @@ class CouponControllerSecurityTest {
   }
 
   @Test
-  void reservationLifecycleRequiresCouponWriteServiceAuthority() throws Exception {
+  void reservationLifecycleIsRefusedToUsersAndServicesWithoutCouponWriteScope() throws Exception {
+    var callers =
+        java.util.List.of(
+            customerJwt(),
+            roleJwt("ROLE_SELLER"),
+            roleJwt("ROLE_SUPPORT"),
+            adminJwt(Permissions.COUPONS_WRITE),
+            serviceJwt(ServiceScopes.AUTHORITY_COUPONS_READ));
+
+    for (var call : lifecycleCalls().entrySet()) {
+      for (var caller : callers) {
+        mockMvc
+            .perform(
+                post("/api/v1/coupons/" + call.getKey())
+                    .with(caller)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(call.getValue()))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value(ErrorCode.ACCESS_DENIED.value()));
+      }
+    }
+
+    verifyNoInteractions(couponService);
+  }
+
+  @Test
+  void reservationLifecycleAllowsServiceWithCouponWriteScope() throws Exception {
     when(couponService.reserve(any())).thenReturn(reservation());
     when(couponService.commit(any())).thenReturn(reservation());
     when(couponService.release(any())).thenReturn(reservation());
@@ -231,78 +258,33 @@ class CouponControllerSecurityTest {
                 .discountAmount(BigDecimal.ONE)
                 .description("save"));
 
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/reserve")
-                .with(customerJwt())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(reservationJson()))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("RESERVED"));
+    for (var call : lifecycleCalls().entrySet()) {
+      mockMvc
+          .perform(
+              post("/api/v1/coupons/" + call.getKey())
+                  .with(serviceJwt(ServiceScopes.AUTHORITY_COUPONS_WRITE))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(call.getValue()))
+          .andExpect(status().isOk());
+    }
+  }
 
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/reserve")
-                .with(customerJwt())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(otherReservationJson()))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.value()));
-
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/reserve")
-                .with(adminJwt(Permissions.COUPONS_WRITE))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(otherReservationJson()))
-        .andExpect(status().isOk());
-
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/reserve")
-                .with(serviceJwt(ServiceScopes.AUTHORITY_COUPONS_READ))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(reservationJson()))
-        .andExpect(status().isForbidden());
-
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/reserve")
-                .with(serviceJwt(ServiceScopes.AUTHORITY_COUPONS_WRITE))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(reservationJson()))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("RESERVED"));
-
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/release")
-                .with(serviceJwt(ServiceScopes.AUTHORITY_COUPONS_WRITE))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(transitionJson()))
-        .andExpect(status().isOk());
-
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/commit")
-                .with(serviceJwt(ServiceScopes.AUTHORITY_COUPONS_WRITE))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(transitionJson()))
-        .andExpect(status().isOk());
-
-    mockMvc
-        .perform(
-            post("/api/v1/coupons/redeem")
-                .with(serviceJwt(ServiceScopes.AUTHORITY_COUPONS_WRITE))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(redeemJson()))
-        .andExpect(status().isOk());
+  private static java.util.Map<String, String> lifecycleCalls() {
+    return java.util.Map.of(
+        "reserve", reservationJson(),
+        "commit", transitionJson(),
+        "release", transitionJson(),
+        "redeem", redeemJson());
   }
 
   private static RequestPostProcessor customerJwt() {
+    return roleJwt("ROLE_CUSTOMER");
+  }
+
+  private static RequestPostProcessor roleJwt(String role) {
     return jwt()
         .jwt(token -> token.subject(CUSTOMER_ID.toString()))
-        .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
+        .authorities(new SimpleGrantedAuthority(role));
   }
 
   private static RequestPostProcessor adminJwt(String permission) {
@@ -337,11 +319,6 @@ class CouponControllerSecurityTest {
     return """
                 {"code":"SAVE10","userId":"11111111-1111-1111-1111-111111111111","orderId":"order-1","subtotal":10.00,"currency":"USD"}
                 """;
-  }
-
-  private static String otherReservationJson() {
-    return reservationJson()
-        .replace(CUSTOMER_ID.toString(), "22222222-2222-2222-2222-222222222222");
   }
 
   private static String transitionJson() {
