@@ -73,3 +73,8 @@ playwright-report/
 *.tfstate
 *.tfstate.backup
 kustomize/overlays/local/secret-*.yaml
+
+# Claude Code (local state only; agents, skills, hooks, and settings are shared)
+.claude/worktrees/
+.claude/plans/
+.claude/settings.local.json

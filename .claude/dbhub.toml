@@ -1,0 +1,15 @@
+# Used by the postgres server in .mcp.json. DBHub can write by default, so readonly is set here.
+# Point DATABASE_URL at a least-privilege, non-production account as well.
+[[sources]]
+id = "app"
+dsn = "${DATABASE_URL}"
+
+[[tools]]
+name = "execute_sql"
+source = "app"
+readonly = true
+max_rows = 200
+
+[[tools]]
+name = "search_objects"
+source = "app"
