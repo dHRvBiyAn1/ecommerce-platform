@@ -52,6 +52,7 @@ dist/
 *.pem
 !**/test/**/*.pem
 config-repo/secrets/
+.claude/settings.local.json
 
 # Local OpenAPI tooling
 .openapi-venv/
