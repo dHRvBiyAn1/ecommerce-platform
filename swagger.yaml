@@ -2433,7 +2433,7 @@ paths:
           $ref: '#/components/responses/coupon_NotFoundError'
         '409':
           $ref: '#/components/responses/coupon_ConflictError'
-      description: An authenticated user may act only for the JWT subject; an ADMIN may act for another user. A service token may act for the supplied userId when it has coupons.write scope (SCOPE_coupons.write).
+      description: 'Requires a validated JWT. Authorization: service token with coupons.write scope (SCOPE_coupons.write).'
       requestBody:
         required: true
         content:
@@ -2470,7 +2470,7 @@ paths:
           $ref: '#/components/responses/coupon_NotFoundError'
         '409':
           $ref: '#/components/responses/coupon_ConflictError'
-      description: An authenticated user may act only for the JWT subject; an ADMIN may act for another user. A service token may act for the supplied userId when it has coupons.write scope (SCOPE_coupons.write).
+      description: 'Requires a validated JWT. Authorization: service token with coupons.write scope (SCOPE_coupons.write).'
       requestBody:
         required: true
         content:
@@ -2507,7 +2507,7 @@ paths:
           $ref: '#/components/responses/coupon_NotFoundError'
         '409':
           $ref: '#/components/responses/coupon_ConflictError'
-      description: An authenticated user may act only for the JWT subject; an ADMIN may act for another user. A service token may act for the supplied userId when it has coupons.write scope (SCOPE_coupons.write).
+      description: 'Requires a validated JWT. Authorization: service token with coupons.write scope (SCOPE_coupons.write).'
       requestBody:
         required: true
         content:
@@ -2544,7 +2544,7 @@ paths:
           $ref: '#/components/responses/coupon_NotFoundError'
         '409':
           $ref: '#/components/responses/coupon_ConflictError'
-      description: An authenticated user may act only for the JWT subject; an ADMIN may act for another user. A service token may act for the supplied userId when it has coupons.write scope (SCOPE_coupons.write).
+      description: 'Requires a validated JWT. Authorization: service token with coupons.write scope (SCOPE_coupons.write).'
       requestBody:
         required: true
         content:
