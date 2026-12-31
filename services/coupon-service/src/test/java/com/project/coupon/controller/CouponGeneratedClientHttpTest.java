@@ -1,11 +1,13 @@
 package com.project.coupon.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.project.common.exception.GlobalExceptionHandler;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,7 +115,11 @@ class CouponGeneratedClientHttpTest {
                     .claim("roles", List.of("ROLE_ADMIN"))
                     .claim("permissions", List.of("coupons:read", "coupons:write"));
               } else {
-                String scope = READ_SERVICE_TOKEN.equals(token) ? "coupons.read" : "coupons.write";
+                // The write token carries the claim auth-service issues to order-service.
+                String scope =
+                    READ_SERVICE_TOKEN.equals(token)
+                        ? "coupons.read"
+                        : "coupons.read coupons.write inventory.write";
                 builder
                     .subject("order-service")
                     .claim("token_type", "service")
@@ -233,6 +240,48 @@ class CouponGeneratedClientHttpTest {
                     "SAVE10".equals(request.getCode())
                         && OWNER.equals(request.getUserId())
                         && "order-2".equals(request.getOrderId())));
+  }
+
+  @Test
+  void signedInUsersCannotChangeCouponUsageEvenForTheirOwnOrder() throws Exception {
+    var transition =
+        new com.project.coupon.generated.testclient.model.CouponTransitionRequest()
+            .code("SAVE10")
+            .userId(OWNER)
+            .orderId("order-1");
+    var redeem =
+        new com.project.coupon.generated.testclient.model.RedeemCouponRequest()
+            .code("SAVE10")
+            .userId(OWNER)
+            .orderId("order-1")
+            .discountAmount(BigDecimal.ONE);
+
+    for (CouponsApi user : List.of(customerApi, adminApi)) {
+      List<ThrowingCallable> calls =
+          List.of(
+              () -> user.reserveCoupon(reservationRequest("order-1")),
+              () -> user.commitCouponReservation(transition),
+              () -> user.releaseCouponReservation(transition),
+              () -> user.redeemCoupon(redeem));
+      for (ThrowingCallable call : calls) {
+        assertThatThrownBy(call)
+            .isInstanceOfSatisfying(
+                ApiException.class,
+                denied -> {
+                  assertThat(denied.getCode()).isEqualTo(HttpStatus.FORBIDDEN.value());
+                  assertThat(denied.getResponseBody()).contains("ACCESS_DENIED");
+                });
+      }
+    }
+    verifyNoInteractions(couponService);
+
+    when(couponService.redeem(any()))
+        .thenReturn(
+            new com.project.coupon.generated.model.ValidateCouponResponse()
+                .valid(true)
+                .code("SAVE10")
+                .discountAmount(BigDecimal.ONE));
+    assertThat(writeServiceApi.redeemCoupon(redeem).getValid()).isTrue();
   }
 
   @Test
