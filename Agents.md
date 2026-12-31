@@ -2,9 +2,9 @@
 
 Read [constitution.md](constitution.md) for project principles and [README.md](README.md)
 for setup, contracts, and operating instructions. Follow the user's requested scope.
-These are the repository's two shared guidance files; keep project rules here rather
-than creating additional vendor-specific instruction or planning files. The one exception
-is [CLAUDE.md](CLAUDE.md) with `.claude/`, which holds Claude Code's agent workflow.
+These are the repository's two shared guidance files; keep project rules here.
+`CLAUDE.md` imports this file and adds only the Claude Code team setup in `.claude/`.
+Do not create other vendor-specific instruction or planning files.
 
 ## Project layout
 

@@ -1,40 +1,47 @@
 ---
 name: feature-blueprint
-description: Turn a raw requirement into an approved execution plan before any code is written. Use for a new feature, a behaviour change spanning several files, or an API, event or schema change.
+description: Procedure for mapping a feature, fixing its API contract, and writing a buildable spec to .claude/plans/<task-id>.md before any code. Used by the architect agent.
 ---
 
 # Feature blueprint
 
-Output a plan, not code. Leave every file unchanged until the user approves it.
+1. **Map the change.** Find the closest existing feature and trace it end to end: page, `src/api` client, gateway
+   route, controller, service, repository, migration, events, tests. List every file the new work touches.
+   Check callers and consumers of anything that changes.
+2. **Reuse first.** Name the existing helper, component, or pattern to use for each part.
+3. **Fix the contract.** For each endpoint write the method, path, auth, request and response fields with types and
+   nullability, status codes, and error body. Follow the owning service's OpenAPI file. Include Kafka events if they change.
+   Both developers build against this at the same time, so leave nothing to guess.
+4. **Split the files.** Give frontend and backend separate lists. No file may appear in both. If two sides need one file,
+   give it to one owner.
+5. **Order the risk.** Note migrations, backwards compatibility, and anything that must ship first.
+6. **Write the plan** to `.claude/plans/<task-id>.md` with this shape:
 
-1. **Restate the requirement** as testable acceptance criteria. Ask the user only about
-   gaps that would change the design; list the rest as assumptions.
-   *Done when each criterion can be answered pass or fail.*
+```markdown
+# <task-id>
 
-2. **Map the blast radius.** Launch one `codebase-scout` per area, in parallel: the owning
-   service, its callers and event consumers, the frontend, the existing tests. Ask each for
-   code to reuse as well as code to change.
-   *Done when every caller, consumer, contract, migration and test touched has a path.*
+## Goal
+<What the user gets, plus acceptance criteria that can be checked>
 
-3. **Hunt edge cases.** Give each heading a concrete case or "n/a, because ...":
-   - Authorization: wrong role, another user's resource, missing or expired token
-   - Input: empty, duplicate, oversized, malformed
-   - Money and stock: rounding, negative amounts, overselling, partial refunds
-   - Concurrency: retried request, redelivered or out-of-order Kafka event, parallel updates
-   - Failure: dependency down halfway, and what compensates
-   - Compatibility: old clients, existing rows and documents, events already in flight
+## Contract
+<Endpoints, fields, types, status codes, errors, events>
 
-4. **Design.** Send the criteria, scout findings and edge cases to `architect`. Check its
-   spec against `constitution.md` and send it back if any criterion or edge case is missing.
+## Backend
+Files: <exact paths, new or changed>
+Steps: <numbered, each small enough to check>
+Tests: <cases>
 
-5. **Present the plan** in this shape, then stop and ask for approval:
+## Frontend
+Files: <exact paths, new or changed>
+Steps: <numbered>
+Tests: <cases>
 
-   ```
-   Goal: one sentence
-   Acceptance criteria: numbered
-   Files: path | change | why
-   Edge cases: case -> handling -> test
-   Slices: ordered; disjoint file lists; which can run in parallel
-   Verification: exact commands
-   Risks, assumptions, out of scope
-   ```
+## QA focus
+<Edge cases, security, contract mismatches worth attacking>
+
+## Risks and open questions
+<Or "None">
+```
+
+7. **Check it.** The file lists do not overlap, every acceptance criterion has a step and a test, and each side can be
+   built from this file alone.

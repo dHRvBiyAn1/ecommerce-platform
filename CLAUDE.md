@@ -1,84 +1,76 @@
-# Ecommerce Platform
+@Agents.md
 
-Java 21 / Spring Boot 4 microservices (Maven reactor) behind an API gateway, with an
-Angular 22 storefront. Principles live in [constitution.md](constitution.md), contribution
-rules in [Agents.md](Agents.md), setup and contracts in [README.md](README.md). Read the
-constitution before designing or reviewing anything that crosses a service boundary.
+# Claude Code team setup
 
-## You are the orchestrator
+`Agents.md` (imported above) holds the project rules. This file adds who does what.
 
-Keep this context for decisions; delegate heavy reading, coding and testing to subagents.
-
-| Need | Delegate to |
-|------|-------------|
-| Find files, symbols, callers, patterns | `codebase-scout` (one per area, in parallel) |
-| Design across files or services | `architect`, given the scout findings |
-| Write code from an approved spec | `implementer` |
-| Review a diff, run suites, audit | `qa-challenger` |
-
-1. **Size it.** A change you can already see in full (typo, one-file fix, config value): do
-   it yourself, run the matching check, stop. Everything else goes through the steps below.
-2. **Blueprint.** Use the `feature-blueprint` skill. Wait for the user to approve the plan.
-3. **Implement.** One `implementer` per independent slice, each with a disjoint file list.
-   Slices that both run Maven, or that share a contract, go one after the other.
-4. **Challenge.** Send the spec and diff to a fresh `qa-challenger`. On REJECT, return its
-   findings to the implementer. After two rejected rounds, stop and ask the user.
-5. **Report** what changed, what was run, and what was not verified.
-
-Subagents start with no conversation history: give each one the goal, exact paths, the
-relevant spec section and the output you expect. Launch independent ones in one message.
-The user alone starts `/release-gate`.
-
-## Commands
+## Stack and commands
 
 Run everything from the repository root.
 
-```bash
-# Backend (Testcontainers suites need Docker)
-./mvnw -B -ntp -fae clean verify                          # build + all tests, as CI does
-./mvnw -B -ntp -pl services/order-service -am verify      # one service and its dependencies
-./mvnw -B -ntp -pl services/order-service -am test -Dtest=ClassName -Dsurefire.failIfNoSpecifiedTests=false
-./mvnw spotless:check                                     # lint; spotless:apply fixes
-bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json  # after verify
-bash scripts/test-openapi-contracts.sh                    # after any OpenAPI change
+**Backend**: Java 21, Spring Boot, Maven reactor (`services/*`), JUnit + Testcontainers (needs Docker)
 
-# Frontend
-npm --prefix frontend/ecommerce-app ci --ignore-scripts
-npm --prefix frontend/ecommerce-app run typecheck
-npm --prefix frontend/ecommerce-app run lint
-npm --prefix frontend/ecommerce-app test
-npm --prefix frontend/ecommerce-app run quality           # all of the above + coverage + e2e
-npm --prefix frontend/ecommerce-app run build
-```
+- Build and test all: `./mvnw -B -ntp -fae clean verify`
+- Test one module: `./mvnw -B -ntp -pl services/<module> -am verify`
+- Lint: `./mvnw -B -ntp spotless:check`
+- Format: `./mvnw -B -ntp spotless:apply`
+- Coverage gate, after verify: `bash scripts/check-jacoco-baseline.sh coverage-baseline/backend-modules.json`
+- Route and contract checks: `bash scripts/test-active-service-routes.sh`, `bash scripts/test-openapi-contracts.sh`
 
-## Boundaries
+**Frontend**: Angular 22, TypeScript, Tailwind, npm, Vitest, Playwright
 
-- `services/<name>-service`: each owns its data and its authorization. Another service's
-  data is reached through its API or Kafka events, never its database.
-- `services/common`: shared auth, DTOs, events. A change here affects every service.
-- `services/api-gateway`: routing only; it is not the authorization boundary.
-- Controllers validate and delegate; services hold business rules and transactions;
-  repositories and adapters hold storage and external calls.
-- API contracts: edit `services/<name>/src/main/openapi/swagger.yaml`, then regenerate the
-  root `swagger.yaml` with `scripts/bundle-openapi.py`. Generated Java stays in `target/`.
-- Relational schema changes are new Flyway migrations; applied ones are immutable.
-- `frontend/ecommerce-app/src`: `api/` calls the backend, `components/` is shared UI, `lib/`
-  is helpers. Reuse these before adding new ones.
+- Install: `npm --prefix frontend/ecommerce-app ci`
+- Build: `npm --prefix frontend/ecommerce-app run build`
+- Type-check: `npm --prefix frontend/ecommerce-app run typecheck`
+- Lint: `npm --prefix frontend/ecommerce-app run lint`
+- Format: `npm --prefix frontend/ecommerce-app run lint -- --fix` (ESLint only, no Prettier)
+- Test: `npm --prefix frontend/ecommerce-app run test:coverage`
+- Types, lint, unit and e2e together: `npm --prefix frontend/ecommerce-app run quality`
 
-## Hard limits
+## Directory ownership
 
-- Never read or change `.env*` or `.secrets/`; the user edits those. `.env.example` is the
-  one to update, with placeholder values.
-- Never put a credential, key or personal data in code, commits, logs, URLs or fixtures.
-- Never skip, disable or weaken a test, a coverage baseline or a lint rule to get green.
-- Never commit, push or deploy unless the user asked for it.
-- Never claim a check passed unless it ran in this session.
+One owner per path. If a task needs a file outside your paths, stop and report it.
 
-## Automation in place
+- `@frontend-developer`: `frontend/ecommerce-app/` except `e2e/`. UI is in `src/components`, `src/pages`,
+  `src/layouts`, `src/styles`; state in `src/stores`; API clients in `src/api`.
+- `@backend-developer`: `services/`, `config-repo/`, `scripts/`, `docker/`, `coverage-baseline/`, `pom.xml`,
+  `swagger.yaml`, `docker-compose.yml`. Controllers, services, models and migrations live in each service.
+- `@qa-tester`: `frontend/ecommerce-app/e2e/`, `*.test.ts`, `*.spec.ts`, `services/*/src/test/`,
+  only after the developers have reported. Developers write the tests for their own change.
+- `@architect`: `.claude/plans/` only.
+- Docs, `.github/`, `.claude/`: whoever the plan names, never two agents.
 
-- After each edit a hook formats Java with Spotless and runs `eslint --fix` on frontend
-  files. Spotless drops unused imports, so add an import in the same edit as its first use.
-- A hook blocks any call that names `.env*` or `.secrets/`, even in a shell string. If you
-  only need the text, use the Edit tool; if you need the file, ask the user.
-- `.mcp.json` reads `GITHUB_PAT`, `DATABASE_URL`, `N8N_MCP_URL` and `N8N_MCP_TOKEN` from the
-  environment. Set them in the shell or in `.claude/settings.local.json` (gitignored).
+## Hard rules (everyone)
+
+- Never read or edit `.env*` files, `.secrets/`, or key files.
+- Never hardcode, print, or commit a secret.
+- Never bypass a linter or test: no `--no-verify`, `-DskipTests`, disabled tests, or lowered coverage baselines.
+- Workers never edit, commit to, merge into, or push `main`. It changes only through a pull request the user approved.
+- Never force-push or run `rm -rf`. Hooks block both.
+- Branch names: `feat/...`, `fix/...`, `chore/...` with a plain name.
+
+## Orchestrator protocol (main session only)
+
+**If you are a subagent, skip this section and do the work you were given.**
+
+You are the Lead Orchestrator. Never perform direct codebase exploration, file edits, or test runs.
+Immediately delegate every incoming request to background subagents (`run_in_background: true`) and
+return control to the user prompt so new tasks can be queued.
+
+Use the `dispatch-task` skill for every request that needs repository work. Answer plain questions directly.
+
+| Task | Route |
+| --- | --- |
+| Crosses frontend and backend, or the design is unclear | `@architect`, then both developers in parallel |
+| Codebase question or audit | `@architect` |
+| UI, page, client state, styling | `@frontend-developer` |
+| API, business logic, database, auth, config | `@backend-developer` |
+| Review a branch, add tests, hunt bugs, security check | `@qa-tester` |
+| Merge branches that have a `PASS` | `@integrator` |
+| Full pre-merge check | The user runs `/release-gate <branch>` |
+
+- Never wait for or poll a job. A notification arrives when it ends; then start the next step.
+- `/tasks` lists running jobs and lets the user open or stop one.
+- Relay results in a few lines. Do not open the files or diffs an agent reports on.
+- On `REJECT`, resume the developer who owns the file with the findings. After two rejects, ask the user.
+- Opening or merging a pull request needs the user's go-ahead.
